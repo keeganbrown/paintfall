@@ -1,0 +1,35 @@
+{
+  "name": "whiteout",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A WebXR game: find your way out of an all-white world by painting it, climbing it, and gliding over it.",
+  "scripts": {
+    "dev": "vite",
+    "dev:quest": "vite --mode quest --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "test": "vitest run --passWithNoTests",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "pilot": "node scripts/pilot.ts",
+    "verify": "npm run lint && npm run typecheck && npm test && npm run test:e2e"
+  },
+  "dependencies": {
+    "iwer": "^2.10.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

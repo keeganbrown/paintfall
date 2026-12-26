@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { Game, type GameEvent } from '../src/core/game.ts';
+import { fromYawPitch, vec3 } from '../src/core/math.ts';
+import { flyPaintball } from '../src/core/paint/paintball.ts';
+import { Autopilot } from '../src/core/pilot/autopilot.ts';
+import { type FlatControls, FlatPilot, IDLE_CONTROLS } from '../src/core/pilot/flatPilot.ts';
+import { type BodyInput, RESTING_INPUT } from '../src/core/player/bodyInput.ts';
+import { createSurface } from '../src/core/world/surface.ts';
+
+const DT = 1 / 60;
+
+function run(game: Game, seconds: number, input: BodyInput): GameEvent[] {
+  const events: GameEvent[] = [];
+  for (let t = 0; t < seconds; t += DT) events.push(...game.step(input, DT));
+  return events;
+}
+
+const count = (events: GameEvent[], type: GameEvent['type']): number =>
+  events.filter((e) => e.type === type).length;
+
+const firing = (hand: 'left' | 'right'): BodyInput => ({
+  ...RESTING_INPUT,
+  hands: {
+    ...RESTING_INPUT.hands,
+    [hand]: { ...RESTING_INPUT.hands[hand], aim: fromYawPitch(0, -0.6), trigger: true },
+  },
+});
+
+describe('painting', () => {
+  it('fires while the trigger is held and splats what it hits', () => {
+    const game = new Game(1);
+    const events = run(game, 1, firing('right'));
+    expect(count(events, 'fired')).toBeGreaterThan(5);
+    expect(count(events, 'splatted')).toBeGreaterThan(4);
+    expect(game.paint.total).toBeGreaterThan(0);
+  });
+
+  it('moves the gun to whichever hand pulls its trigger', () => {
+    const game = new Game(1);
+    expect(game.gunHand).toBe('right');
+    const events = run(game, 0.1, firing('left'));
+    expect(game.gunHand).toBe('left');
+    expect(count(events, 'fired')).toBe(1);
+  });
+
+  it('does not shoot through thin walls', () => {
+    const wall = createSurface([
+      { kind: 'box', center: vec3(0, 0, -1), half: vec3(5, 5, 0.02), yaw: 0 },
+    ]);
+    const ball = { position: vec3(0, 0, 0), velocity: vec3(0, 0, -200), hue: 0, splatRadius: 1 };
+    const flight = flyPaintball(ball, wall, 1 / 30);
+    expect(flight.hit && flight.position.z).toBeCloseTo(-0.98, 1);
+    expect(flight.hit && flight.normal.z).toBeCloseTo(1);
+  });
+});
+
+function play(game: Game, controls: (t: number) => FlatControls, seconds: number): GameEvent[] {
+  const pilot = new FlatPilot();
+  const events: GameEvent[] = [];
+  for (let t = 0; t < seconds; t += DT) {
+    events.push(...game.step(pilot.pose(controls(t), game.player, game.surface, DT), DT));
+  }
+  return events;
+}
+
+it('returns the player to their last footing after falling into a chasm', () => {
+  const game = new Game(1);
+  // Face away from the exit and walk off the back of the first island.
+  const events = play(game, () => ({ ...IDLE_CONTROLS, yaw: Math.PI, moveY: 1 }), 2.5);
+  const more = play(game, () => IDLE_CONTROLS, 4);
+  expect(count([...events, ...more], 'fellIntoChasm')).toBe(1);
+  expect(game.player.mode).toBe('grounded');
+  expect(game.player.origin.y).toBeCloseTo(0);
+});
+
+describe('finishing levels', () => {
+  // Seeds 134 and 159 have slabs overhanging a launch tower, which must be climbed around.
+  // Seed 325 has a pillar capped by a slab, which must be let go of.
+  const seeds = [...Array.from({ length: 24 }, (_, seed) => seed), 134, 159, 325];
+  const cases = seeds.map((seed) => ({ seed, number: 1 + (seed % 5) }));
+
+  it.each(cases)('seed $seed level $number can be completed', ({ seed, number }) => {
+    const game = new Game(seed, number);
+    const pilot = new FlatPilot();
+    const autopilot = new Autopilot();
+    const modes = new Set<string>();
+    const limit = 240;
+    while (game.level.number === number && game.time < limit) {
+      const controls = autopilot.steer(game.level, game.player, game.surface, DT);
+      game.step(pilot.pose(controls, game.player, game.surface, DT), DT);
+      modes.add(game.player.mode);
+    }
+    expect(game.level.number, `stuck at ${JSON.stringify(game.player.origin)}`).toBe(number + 1);
+    expect(modes).toContain('climbing');
+    expect(modes).toContain('gliding');
+  });
+});

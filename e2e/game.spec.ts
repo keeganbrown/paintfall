@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, devices, expect, type Page } from '@playwright/test';
 import type { PilotApi, PilotState } from '../src/agent/pilotApi.ts';
 
 /** A seed whose first level is one of the quickest for the autopilot to finish. */
@@ -150,6 +150,36 @@ test.describe('on a flat screen', () => {
     await page.waitForTimeout(1000);
     await page.mouse.up();
     expect(await countPaintedPixels(page)).toBeGreaterThan(GUN_TANK_PIXELS);
+  });
+
+  test('a person can play with a touchscreen', async ({ browser, baseURL }) => {
+    const { defaultBrowserType: _, ...phone } = devices['iPhone 15 landscape'];
+    const context = await browser.newContext({ ...phone, baseURL });
+    const page = await context.newPage();
+    await page.goto('/?seed=3');
+    await page.getByRole('button', { name: 'Play here' }).tap();
+    await expect(page.locator('#menu')).toBeHidden();
+    const before = await countPaintedPixels(page);
+
+    // Playwright has no multi-touch, so speak to the browser directly: paint while aiming down.
+    const box = await page.getByRole('button', { name: 'Paint' }).boundingBox();
+    if (!box) throw new Error('The paint button is not on screen');
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const browserTouch = await context.newCDPSession(page);
+    const touch = (
+      type: 'touchStart' | 'touchMove' | 'touchEnd',
+      points: { x: number; y: number }[],
+    ) => browserTouch.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+    await touch('touchStart', [{ x, y }]);
+    await touch('touchMove', [{ x, y: y + 40 }]);
+    await page.waitForTimeout(1000);
+    await touch('touchEnd', []);
+    expect(await countPaintedPixels(page)).toBeGreaterThan(before + 5000);
+
+    await page.getByRole('button', { name: 'Pause' }).tap();
+    await expect(page.locator('#menu')).toBeVisible();
+    await context.close();
   });
 
   test('agent controls are not exposed to ordinary players', async ({ page }) => {

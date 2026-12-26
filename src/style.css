@@ -117,3 +117,133 @@ dd {
 [data-state="playing"] #menu {
   display: none;
 }
+
+[data-controls="touch"] .for-keyboard,
+[data-controls="keyboard"] .for-touch {
+  display: none;
+}
+
+#touch {
+  display: none;
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+[data-controls="touch"][data-state="playing"] #touch {
+  display: block;
+}
+
+.half {
+  position: absolute;
+  inset: 0 50% 0 0;
+  touch-action: none;
+}
+
+.half.right {
+  inset: 0 0 0 50%;
+}
+
+#thumbstick {
+  position: absolute;
+  width: calc(2 * var(--radius));
+  height: calc(2 * var(--radius));
+  translate: -50% -50%;
+  border: 2px solid var(--quiet);
+  border-radius: 50%;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+#thumbstick::after {
+  content: "";
+  position: absolute;
+  inset: 30%;
+  border-radius: 50%;
+  background: var(--ink);
+  translate: calc(var(--x) * var(--radius)) calc(var(--y) * var(--radius));
+}
+
+.round {
+  --size: 4.5rem;
+  position: absolute;
+  right: calc(var(--from-right) + env(safe-area-inset-right));
+  bottom: calc(var(--from-bottom) + env(safe-area-inset-bottom));
+  width: var(--size);
+  height: var(--size);
+  padding: 0;
+  font-size: 0.9rem;
+  color: var(--ink);
+  background: rgb(255 255 255 / 0.75);
+  touch-action: none;
+}
+
+.round.held {
+  color: #fff;
+  background: var(--ink);
+}
+
+.fire {
+  --size: 5.5rem;
+  --from-right: 1.25rem;
+  --from-bottom: 1.5rem;
+}
+
+.climb {
+  --from-right: 7.5rem;
+  --from-bottom: 1.25rem;
+}
+
+.jump {
+  --from-right: 1.75rem;
+  --from-bottom: 8rem;
+}
+
+#pause {
+  position: absolute;
+  top: calc(0.75rem + env(safe-area-inset-top));
+  left: calc(1rem + env(safe-area-inset-left));
+  padding: 0.5rem 1rem;
+  font-size: 0.9rem;
+  color: var(--ink);
+  background: rgb(255 255 255 / 0.75);
+}
+
+/* Phones held sideways: controls beside the title, with the door in view between them. */
+@media (max-height: 480px) {
+  #menu {
+    inset: 0;
+    max-width: none;
+    padding: 1.25rem calc(2rem + env(safe-area-inset-right)) 1.25rem
+      calc(2rem + env(safe-area-inset-left));
+    display: grid;
+    grid-template-columns: 42% 42%;
+    justify-content: space-between;
+    align-content: center;
+  }
+
+  #menu > :not(dl) {
+    grid-column: 1;
+  }
+
+  #menu > dl {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    align-self: center;
+  }
+
+  #menu dl div {
+    grid-template-columns: 6.5rem 1fr;
+  }
+
+  h1 {
+    font-size: 3.25rem;
+  }
+
+  .actions {
+    margin: 0.25rem 0;
+  }
+}

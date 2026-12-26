@@ -1,6 +1,8 @@
 import { App } from './app.ts';
 import { RealTimeClock } from './clock.ts';
+import type { FlatSource } from './input/flatSource.ts';
 import { KeyboardMouse } from './input/keyboardMouse.ts';
+import { TouchScreen } from './input/touchScreen.ts';
 
 const MAX_SEED = 99999;
 
@@ -54,23 +56,31 @@ async function startForAgent(options: Options, canvas: HTMLCanvasElement): Promi
   window.pilot = new PilotApi(app, headset);
 }
 
+function createFlatSource(canvas: HTMLCanvasElement): FlatSource {
+  const isTouchDevice = matchMedia('(hover: none) and (pointer: coarse)').matches;
+  document.body.dataset.controls = isTouchDevice ? 'touch' : 'keyboard';
+  return isTouchDevice
+    ? new TouchScreen(element('touch'), element('pause'), element('thumbstick'))
+    : new KeyboardMouse(canvas);
+}
+
 function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
   const app = new App(canvas, options.seed, options.level);
-  const keyboardMouse = new KeyboardMouse(canvas);
-  app.controls = keyboardMouse.read;
-  app.clock = new RealTimeClock(() => !app.isInVr && !keyboardMouse.isActive);
+  const player = createFlatSource(canvas);
+  app.controls = player.read;
+  app.clock = new RealTimeClock(() => !app.isInVr && !player.isActive);
 
   const showState = (): void => {
-    document.body.dataset.state = keyboardMouse.isActive ? 'playing' : 'menu';
-    app.areFlatHandsVisible = keyboardMouse.isActive;
+    document.body.dataset.state = player.isActive ? 'playing' : 'menu';
+    app.areFlatHandsVisible = player.isActive;
   };
   const showProblem = (problem: unknown): void => {
     element('problem').textContent = problem instanceof Error ? problem.message : String(problem);
   };
   trackLevel(app);
   showState();
-  document.addEventListener('pointerlockchange', showState);
-  element('play').addEventListener('click', () => keyboardMouse.activate().catch(showProblem));
+  player.onActiveChange = showState;
+  element('play').addEventListener('click', () => player.activate().catch(showProblem));
 
   const vrButton = element<HTMLButtonElement>('enter-vr');
   vrButton.addEventListener('click', () => app.enterVr().catch(showProblem));

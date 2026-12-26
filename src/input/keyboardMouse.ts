@@ -1,5 +1,6 @@
 import { clamp } from '../core/math.ts';
 import type { FlatControls } from '../core/pilot/flatPilot.ts';
+import type { FlatSource } from './flatSource.ts';
 
 const RADIANS_PER_PIXEL = 0.0022;
 const MAX_PITCH = Math.PI / 2 - 0.01;
@@ -7,7 +8,8 @@ const LEFT_BUTTON = 0;
 const RIGHT_BUTTON = 2;
 
 /** Mouse look and WASD. Active only while the canvas has the pointer locked. */
-export class KeyboardMouse {
+export class KeyboardMouse implements FlatSource {
+  onActiveChange: () => void = () => {};
   readonly #canvas: HTMLCanvasElement;
   readonly #keys = new Set<string>();
   readonly #buttons = new Set<number>();
@@ -32,7 +34,10 @@ export class KeyboardMouse {
       this.#yaw -= event.movementX * RADIANS_PER_PIXEL;
       this.#pitch = clamp(this.#pitch - event.movementY * RADIANS_PER_PIXEL, -MAX_PITCH, MAX_PITCH);
     });
-    document.addEventListener('pointerlockchange', () => this.#release());
+    document.addEventListener('pointerlockchange', () => {
+      this.#release();
+      this.onActiveChange();
+    });
     window.addEventListener('blur', () => this.#release());
   }
 

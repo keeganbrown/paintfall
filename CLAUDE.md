@@ -13,6 +13,7 @@ way by shooting paint at it, climbing it, and gliding over it. Also playable on 
 | Lint, types, all tests                | `npm run verify`                                 |
 | Fix formatting                        | `npm run lint:fix`                               |
 | Run on this computer                  | `npm run dev`                                    |
+| Run for a phone (HTTP, on the LAN)    | `npm run dev:phone`                              |
 | Run for a headset (HTTPS, on the LAN) | `npm run dev:quest`                              |
 | Production build                      | `npm run build`                                  |
 | Play from the command line            | `npm run pilot -- --help`                        |

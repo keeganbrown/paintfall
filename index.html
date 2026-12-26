@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content="A white world you can only see by painting it." />
     <link rel="icon" href="data:," />
     <title>Whiteout</title>
@@ -19,7 +19,7 @@
         <button id="play" type="button">Play here</button>
       </div>
       <p id="problem" role="alert"></p>
-      <dl>
+      <dl class="for-keyboard">
         <div><dt>Mouse</dt><dd>look</dd></div>
         <div><dt>Click</dt><dd>shoot paint</dd></div>
         <div><dt>W A S D</dt><dd>move</dd></div>
@@ -27,7 +27,24 @@
         <div><dt>Right mouse or E</dt><dd>hold to climb, with W A S D</dd></div>
         <div><dt>Esc</dt><dd>pause</dd></div>
       </dl>
+      <dl class="for-touch">
+        <div><dt>Left thumb</dt><dd>move</dd></div>
+        <div><dt>Right thumb</dt><dd>look</dd></div>
+        <div><dt>Paint</dt><dd>hold, and drag to aim</dd></div>
+        <div><dt>Climb</dt><dd>hold near a wall, then move up</dd></div>
+        <div><dt>Jump</dt><dd>tap, or hold while falling to glide</dd></div>
+      </dl>
     </main>
+
+    <div id="touch">
+      <div class="half" data-zone="stick"></div>
+      <div class="half right" data-zone="look"></div>
+      <div id="thumbstick" hidden></div>
+      <button class="round climb" type="button" data-zone="climb">Climb</button>
+      <button class="round jump" type="button" data-zone="jump">Jump</button>
+      <button class="round fire" type="button" data-zone="fire">Paint</button>
+      <button id="pause" type="button">Pause</button>
+    </div>
 
     <div id="crosshair" aria-hidden="true"></div>
     <div id="hud">Level <span id="level"></span></div>

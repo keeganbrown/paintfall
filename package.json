@@ -6,6 +6,7 @@
   "description": "A WebXR game: find your way out of an all-white world by painting it, climbing it, and gliding over it.",
   "scripts": {
     "dev": "vite",
+    "dev:phone": "vite --host",
     "dev:quest": "vite --mode quest --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",

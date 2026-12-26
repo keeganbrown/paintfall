@@ -25,6 +25,11 @@ Open the address it prints. To play the same world again, add `?seed=` and a num
 | Climb       | Hold right mouse or E, and use W A S D   | Grip near any surface, and pull                       |
 | Glide       | Hold Space while falling, steer with A D | Hold your arms out while falling, dip a hand to steer |
 
+### On a phone
+
+With the phone on the same Wi-Fi as your computer, run `npm run dev:phone` and open the "Network"
+address it prints. Hold the phone sideways. The controls are on the menu.
+
 ### On a headset
 
 Headsets only allow VR on secure pages. With the headset on the same Wi-Fi as your computer:

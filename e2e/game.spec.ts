@@ -1,0 +1,160 @@
+import { test as base, expect, type Page } from '@playwright/test';
+import type { PilotApi, PilotState } from '../src/agent/pilotApi.ts';
+
+/** A seed whose first level is one of the quickest for the autopilot to finish. */
+const SHORT_SEED = 4;
+/** The paint tank on the player's own gun is always coloured. */
+const GUN_TANK_PIXELS = 8000;
+
+/** Fails any test whose page logs an error, which is how shader and WebXR faults show up. */
+const test = base.extend<{ failOnPageErrors: undefined }>({
+  failOnPageErrors: [
+    async ({ page }, use) => {
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      page.on('console', (message) => {
+        if (message.type() === 'error') errors.push(message.text());
+      });
+      await use(undefined);
+      expect(errors).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+async function open(page: Page, mode: 'flat' | 'vr', seed: number): Promise<void> {
+  await page.goto(`/?agent=${mode}&seed=${seed}`);
+  await page.waitForFunction(() => window.pilot !== undefined);
+  if (mode === 'vr') await drive(page, (pilot) => pilot.enterVr());
+}
+
+function drive<T>(page: Page, script: (pilot: PilotApi) => T | Promise<T>): Promise<T> {
+  return page.evaluate(`(${script.toString()})(window.pilot)`) as Promise<T>;
+}
+
+/** Counts pixels that are clearly coloured, as opposed to white, grey or ink. */
+async function countPaintedPixels(page: Page): Promise<number> {
+  const png = (await page.screenshot()).toString('base64');
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = new OffscreenCanvas(image.width, image.height);
+    const context = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D;
+    context.drawImage(image, 0, 0);
+    const { data: pixels } = context.getImageData(0, 0, image.width, image.height);
+    let painted = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const [r = 0, g = 0, b = 0] = pixels.subarray(i, i + 3);
+      if (Math.max(r, g, b) - Math.min(r, g, b) > 60) painted++;
+    }
+    return painted;
+  }, png);
+}
+
+test.describe('in VR', () => {
+  test('painting makes the world visible', async ({ page }) => {
+    await open(page, 'vr', 3);
+    // Look away from the player's own gun, whose tank is coloured.
+    await drive(page, (pilot) => pilot.move({ head: { yaw: 90 } }));
+    expect(await countPaintedPixels(page)).toBe(0);
+    const state = await drive(page, async (pilot) => {
+      await pilot.move({ right: { yaw: 90, trigger: true } }, 1);
+      return pilot.move({ right: { trigger: false } }, 0.5);
+    });
+    expect(state.splats).toBeGreaterThan(0);
+    expect(await countPaintedPixels(page)).toBeGreaterThan(500);
+  });
+
+  test('climbs a wall hand over hand', async ({ page }) => {
+    await open(page, 'vr', 3);
+    const [atWall, hanging, higher] = await drive(page, async (pilot) => {
+      await pilot.move({ head: { yaw: 90 } });
+      await pilot.move({ walk: { y: 1 } }, 1.2);
+      const atWall = await pilot.move({ walk: { y: 0 } }, 0.1);
+      const x = -(pilot.probe() ?? 0);
+      await pilot.move({ right: { x, y: 1.8, z: -0.15 } }, 0.2);
+      await pilot.move({ right: { grip: true } });
+      const hanging = await pilot.move({ right: { y: 1.0 } }, 0.6);
+      await pilot.move({ left: { x, y: 1.8, z: 0.15 } }, 0.2);
+      await pilot.move({ left: { grip: true } });
+      await pilot.move({ right: { grip: false } });
+      const higher = await pilot.move({ left: { y: 1.0 } }, 0.6);
+      return [atWall, hanging, higher] as PilotState[];
+    });
+    expect(atWall?.mode).toBe('grounded');
+    expect(hanging?.mode).toBe('climbing');
+    expect(hanging?.feet.y).toBeCloseTo(0.8, 1);
+    expect(higher?.hands.left.gripping).toBe(true);
+    expect(higher?.feet.y).toBeCloseTo(1.6, 1);
+  });
+
+  test('glides with arms out, and falls with arms down', async ({ page }) => {
+    await open(page, 'vr', 3);
+    const [gliding, falling] = await drive(page, async (pilot) => {
+      // Back off the edge of the first island.
+      await pilot.move({ walk: { y: -1 } }, 1.5);
+      const gliding = await pilot.spreadArms(0, 0.2).then(() => pilot.run(0.6));
+      const falling = await pilot.move(
+        { walk: { y: 0 }, left: { x: -0.2, y: 0.9 }, right: { x: 0.2, y: 0.9 } },
+        0.6,
+      );
+      return [gliding, falling] as PilotState[];
+    });
+    expect(gliding?.mode).toBe('gliding');
+    expect(gliding?.velocity.y).toBeCloseTo(-1.8, 1);
+    expect(falling?.mode).not.toBe('gliding');
+    expect(falling?.velocity.y).toBeLessThan(-4);
+  });
+
+  test('a whole level can be played through WebXR', async ({ page }) => {
+    await open(page, 'vr', SHORT_SEED);
+    const state = await drive(page, async (pilot) => {
+      pilot.autopilot();
+      let state = pilot.state();
+      while (state.level === 1 && state.time < 90) state = await pilot.run(2);
+      return state;
+    });
+    expect(state.inVr).toBe(true);
+    expect(state.level).toBe(2);
+    expect(state.splats).toBe(0);
+  });
+});
+
+test.describe('on a flat screen', () => {
+  test('a whole level can be played, and the next starts unpainted', async ({ page }) => {
+    await open(page, 'flat', SHORT_SEED);
+    const state = await drive(page, async (pilot) => {
+      pilot.hold({ fire: true, pitch: -30 });
+      await pilot.run(1);
+      pilot.autopilot();
+      let state = pilot.state();
+      while (state.level === 1 && state.time < 90) state = await pilot.run(2);
+      return state;
+    });
+    expect(state.inVr).toBe(false);
+    expect(state.level).toBe(2);
+    expect(state.splats).toBe(0);
+    await expect(page.locator('#level')).toHaveText('2');
+  });
+
+  test('a person can play with mouse and keyboard', async ({ page }) => {
+    await page.goto('/?seed=3');
+    await expect(page.getByRole('heading', { name: 'Whiteout' })).toBeVisible();
+    expect(await countPaintedPixels(page)).toBe(0);
+
+    await page.getByRole('button', { name: 'Play here' }).click();
+    await expect(page.locator('#menu')).toBeHidden();
+    await page.mouse.move(480, 420, { steps: 5 });
+    await page.mouse.down();
+    await page.waitForTimeout(1000);
+    await page.mouse.up();
+    expect(await countPaintedPixels(page)).toBeGreaterThan(GUN_TANK_PIXELS);
+  });
+
+  test('agent controls are not exposed to ordinary players', async ({ page }) => {
+    await page.goto('/?seed=3');
+    await expect(page.locator('#menu')).toBeVisible();
+    expect(await page.evaluate(() => window.pilot)).toBeUndefined();
+  });
+});

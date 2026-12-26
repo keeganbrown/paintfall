@@ -1,0 +1,72 @@
+# Whiteout
+
+A WebXR game. The player starts in an all-white world where only the exit is visible, and finds the
+way by shooting paint at it, climbing it, and gliding over it. Also playable on a flat screen.
+
+## Commands
+
+|                                       |                                                  |
+| ------------------------------------- | ------------------------------------------------ |
+| Install                               | `npm install && npx playwright install chromium` |
+| Unit tests (~2 s)                     | `npm test`                                       |
+| End-to-end tests (~1 min)             | `npm run test:e2e`                               |
+| Lint, types, all tests                | `npm run verify`                                 |
+| Fix formatting                        | `npm run lint:fix`                               |
+| Run on this computer                  | `npm run dev`                                    |
+| Run for a headset (HTTPS, on the LAN) | `npm run dev:quest`                              |
+| Production build                      | `npm run build`                                  |
+| Play from the command line            | `npm run pilot -- --help`                        |
+
+## Architecture
+
+`src/core` is the whole game as plain data and maths: no DOM, Three.js or WebXR. Everything else is
+a thin shell around it. Keep it that way; it is why the rules can be tested in seconds.
+
+- **Everything becomes a `BodyInput`** (`core/player/bodyInput.ts`): head pose, hand poses, buttons.
+  VR reads it from WebXR. On a flat screen, `FlatPilot` puppeteers a virtual body whose hands reach
+  and grip and whose arms spread. So there is **one set of movement rules**; never add a
+  flat-screen shortcut to `player.ts`.
+- **The world is a distance field** (`core/world/surface.ts`). Walking, climbing, paintballs and
+  hand contact all ask it the same question. A new shape needs a `solidDistance` and `solidBounds`
+  case and a mesh in `render/worldView.ts`, and is then climbable and paintable.
+- **Paint** (`core/paint/splatStore.ts`, `render/paintShader.ts`): splats are listed per 2 m cell in
+  a texture; each pixel checks the splats in its own cell. The store's array layout and the shader's
+  indexing must change together.
+- **Movement feel** lives in `core/player/tuning.ts`. The level generator uses the glide numbers
+  from there to keep chasms crossable.
+
+## Playing the game as an agent
+
+Load the page with `?agent=vr` or `?agent=flat` (plus `&seed=` and `&level=`) and `window.pilot`
+appears. Use it from a browser tool, or through the CLI, which starts everything for you:
+
+```sh
+npm run pilot -- --vr --seed 3 \
+  'await pilot.move({ head: { yaw: 90 } })' \
+  'return pilot.move({ right: { yaw: 90, trigger: true } }, 1)' \
+  shot:painted        # writes .pilot/painted.png
+```
+
+- **Time only passes while you run it.** `pilot.run(seconds)` and `pilot.move(command, seconds)`
+  advance the game and return its state. Between calls it is frozen, so take as long as you like.
+- `?agent=vr` emulates a Quest 3 with IWER, so the real WebXR code runs. Call `pilot.enterVr()`
+  first (the CLI does it for you).
+- **VR:** `pilot.move({ head, left, right, walk, turn, jump }, seconds)`. Positions are metres from
+  the player's floor origin (x right, y up, **-z forward**). Angles are degrees (yaw left, pitch up).
+  Buttons and sticks stay as set until changed. A pose blends over `seconds`, so turn the head
+  _before_ walking, or the path will curve. `pilot.spreadArms(dip)` makes wings.
+- **To climb:** put a hand within 0.15 m of a surface (`state().hands.right.surfaceDistance`), set
+  `grip: true`, then move that hand down.
+- **Flat:** `pilot.hold({ moveY: 1, yaw: 30, climb: true, fire: true, glide: true })`, then `run`.
+- **You cannot see white on white either.** `pilot.reveal()` shades unpainted surfaces,
+  `pilot.probe(yaw, pitch)` measures distances, and `state().surroundings` has the basics.
+- `pilot.autopilot()` plays toward the exit by itself in either mode. It is good for reaching a
+  later point quickly. It finishes over 99% of levels but can get lost under overhangs, so its
+  failing does not prove that a level is impossible.
+
+## Testing
+
+- Movement or generation changes: `test/game.test.ts` plays 27 generated levels from start to exit.
+- Anything visual: take a screenshot and look at it. Unit tests cannot see the shader.
+- Emulated VR does not cover comfort, frame rate on the headset, or how controllers feel. Say so
+  when reporting VR work as tested.

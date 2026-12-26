@@ -68,6 +68,10 @@ export class Game {
   get gunHand(): HandName {
     return this.#gunHand;
   }
+  /** Colour of the last shot; the next will be one step along. */
+  get hue(): number {
+    return this.#hue;
+  }
   /** Seconds of simulated play. */
   get time(): number {
     return this.#time;

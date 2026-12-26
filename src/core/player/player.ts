@@ -3,7 +3,6 @@ import {
   addScaled,
   approach,
   approachVec,
-  distanceBetween,
   horizontal,
   length,
   lerp,
@@ -268,16 +267,5 @@ function moveBody(
   return { origin, grounded };
 }
 
-/** Distance from a hand to the nearest surface; at or below GRAB_REACH it can grip. */
-export const handDistance = (
-  player: Player,
-  input: BodyInput,
-  hand: HandName,
-  surface: Surface,
-): number => surface.distance(toWorld(player, input.hands[hand].position));
-
 export const headPosition = (player: Player, input: BodyInput): Vec3 =>
   toWorld(player, input.head.position);
-
-export const distanceToHead = (player: Player, input: BodyInput, point: Vec3): number =>
-  distanceBetween(headPosition(player, input), point);

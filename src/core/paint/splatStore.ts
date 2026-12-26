@@ -12,6 +12,10 @@ export type Splat = Readonly<{
 /** A run of changed array elements that the GPU copy needs to pick up. */
 export type DirtyRange = Readonly<{ start: number; count: number }>;
 
+/** Both arrays are whole rows of a four-channel texture this many texels wide. */
+export const TEXTURE_WIDTH = 1024;
+const ELEMENTS_PER_ROW = TEXTURE_WIDTH * 4;
+
 export const MAX_SPLATS = 16384;
 export const FLOATS_PER_SPLAT = 8;
 export const CELL_SIZE = 2;
@@ -52,7 +56,8 @@ export class SplatStore {
     this.gridOrigin = vec3(min.x - GRID_MARGIN, min.y - GRID_MARGIN, min.z - GRID_MARGIN);
     this.gridSize = vec3(cells(min.x, max.x), cells(min.y, max.y), cells(min.z, max.z));
     const { x, y, z } = this.gridSize;
-    this.cellData = new Uint16Array(x * y * z * SLOTS_PER_CELL);
+    const rows = Math.ceil((x * y * z * SLOTS_PER_CELL) / ELEMENTS_PER_ROW);
+    this.cellData = new Uint16Array(rows * ELEMENTS_PER_ROW);
   }
 
   /** Splats ever created, not counting those that pooled into others. */

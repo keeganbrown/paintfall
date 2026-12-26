@@ -19,7 +19,7 @@ import {
   ZERO,
 } from '../math.ts';
 import type { BodyInput, HandInput, HandName } from '../player/bodyInput.ts';
-import { type Player, toWorld } from '../player/player.ts';
+import type { Player } from '../player/player.ts';
 import { raycast, type Surface } from '../world/surface.ts';
 
 /** What someone at a flat screen can express with a keyboard and mouse. */
@@ -49,7 +49,7 @@ export const IDLE_CONTROLS: FlatControls = {
 
 const EYE_HEIGHT = 1.6;
 const CHEST_DROP = 0.35;
-const HAND_REST = vec3(0.2, -0.22, -0.42);
+const HAND_REST = vec3(0.24, -0.27, -0.5);
 const WING_HALF_SPAN = 0.75;
 const WING_DROP = 0.15;
 const WING_DIP = 0.2;
@@ -61,6 +61,8 @@ const STANDOFF_GAIN = 4;
 /** Reach for a new hold once the current one is this far from the chest's nearest surface. */
 const HOLD_LENGTH = 0.45;
 const HAND_SPACING = 0.18;
+/** Hands reach above the chest, where the player can see them. */
+const REACH_UP = 0.25;
 /** Surfaces flatter than this are for standing on. */
 const STANDABLE_SLOPE = 0.7;
 
@@ -144,7 +146,9 @@ export class FlatPilot {
     const contact = addScaled(chest, normal, -gap);
     const reachFor = (hand: HandName): Vec3 => {
       const along = normalize(cross(normal, UP), cross(heading, UP));
-      const beside = addScaled(contact, along, -sideOf(hand) * HAND_SPACING);
+      const upSurface = normalize(addScaled(UP, normal, -normal.y));
+      const above = addScaled(contact, upSurface, REACH_UP);
+      const beside = addScaled(above, along, -sideOf(hand) * HAND_SPACING);
       const onSurface = addScaled(beside, surface.normal(beside), -surface.distance(beside));
       return toTracking(onSurface);
     };
@@ -173,6 +177,3 @@ function climbVelocity(controls: FlatControls, heading: Vec3, normal: Vec3, gap:
   const keepClose = scale(normal, (CHEST_STANDOFF - gap) * STANDOFF_GAIN);
   return add(scale(direction, CLIMB_SPEED), keepClose);
 }
-
-/** The flat body's head position in the world. */
-export const flatEye = (player: Player): Vec3 => toWorld(player, vec3(0, EYE_HEIGHT, 0));

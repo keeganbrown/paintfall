@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="A white world you can only see by painting it." />
+    <link rel="icon" href="data:," />
+    <title>Whiteout</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body data-state="menu">
+    <canvas id="view"></canvas>
+
+    <main id="menu">
+      <h1>Whiteout</h1>
+      <p>The way out is the black door. Everything in between is white. You have paint.</p>
+      <div class="actions">
+        <button id="enter-vr" type="button" hidden>Enter VR</button>
+        <button id="play" type="button">Play here</button>
+      </div>
+      <p id="problem" role="alert"></p>
+      <dl>
+        <div><dt>Mouse</dt><dd>look</dd></div>
+        <div><dt>Click</dt><dd>shoot paint</dd></div>
+        <div><dt>W A S D</dt><dd>move</dd></div>
+        <div><dt>Space</dt><dd>jump, then hold to glide</dd></div>
+        <div><dt>Right mouse or E</dt><dd>hold to climb, with W A S D</dd></div>
+        <div><dt>Esc</dt><dd>pause</dd></div>
+      </dl>
+    </main>
+
+    <div id="crosshair" aria-hidden="true"></div>
+    <div id="hud">Level <span id="level"></span></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

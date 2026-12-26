@@ -1,0 +1,86 @@
+import { App } from './app.ts';
+import { RealTimeClock } from './clock.ts';
+import { KeyboardMouse } from './input/keyboardMouse.ts';
+
+const MAX_SEED = 99999;
+
+type AgentMode = 'flat' | 'vr';
+
+interface Options {
+  readonly seed: number;
+  readonly level: number;
+  readonly agent: AgentMode | null;
+}
+
+function readOptions(): Options {
+  const params = new URLSearchParams(location.search);
+  const wholeNumber = (name: string): number | null => {
+    const value = Number.parseInt(params.get(name) ?? '', 10);
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  };
+  const agent = params.get('agent');
+  return {
+    seed: wholeNumber('seed') ?? Math.floor(Math.random() * MAX_SEED),
+    level: Math.max(1, wholeNumber('level') ?? 1),
+    agent: agent === 'flat' || agent === 'vr' ? agent : null,
+  };
+}
+
+function element<T extends HTMLElement>(id: string): T {
+  const found = document.getElementById(id);
+  if (!found) throw new Error(`Missing #${id} in index.html`);
+  return found as T;
+}
+
+function trackLevel(app: App): void {
+  const show = (): void => {
+    element('level').textContent = `${app.game.level.number}`;
+  };
+  app.onLevelStarted = show;
+  show();
+}
+
+async function startForAgent(options: Options, canvas: HTMLCanvasElement): Promise<void> {
+  const { PilotApi } = await import('./agent/pilotApi.ts');
+  // The emulator has to replace navigator.xr before the renderer looks at it.
+  const headset =
+    options.agent === 'vr'
+      ? new (await import('./agent/emulatedHeadset.ts')).EmulatedHeadset()
+      : null;
+  const app = new App(canvas, options.seed, options.level);
+  trackLevel(app);
+  document.body.dataset.state = 'playing';
+  app.start();
+  window.pilot = new PilotApi(app, headset);
+}
+
+function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
+  const app = new App(canvas, options.seed, options.level);
+  const keyboardMouse = new KeyboardMouse(canvas);
+  app.controls = keyboardMouse.read;
+  app.clock = new RealTimeClock(() => !app.isInVr && !keyboardMouse.isActive);
+
+  const showState = (): void => {
+    document.body.dataset.state = keyboardMouse.isActive ? 'playing' : 'menu';
+    app.areFlatHandsVisible = keyboardMouse.isActive;
+  };
+  const showProblem = (problem: unknown): void => {
+    element('problem').textContent = problem instanceof Error ? problem.message : String(problem);
+  };
+  trackLevel(app);
+  showState();
+  document.addEventListener('pointerlockchange', showState);
+  element('play').addEventListener('click', () => keyboardMouse.activate().catch(showProblem));
+
+  const vrButton = element<HTMLButtonElement>('enter-vr');
+  vrButton.addEventListener('click', () => app.enterVr().catch(showProblem));
+  void navigator.xr?.isSessionSupported('immersive-vr').then((isSupported) => {
+    vrButton.hidden = !isSupported;
+  });
+  app.start();
+}
+
+const options = readOptions();
+const canvas = element<HTMLCanvasElement>('view');
+if (options.agent) await startForAgent(options, canvas);
+else startForPerson(options, canvas);

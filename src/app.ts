@@ -1,0 +1,190 @@
+import {
+  Color,
+  Group,
+  HemisphereLight,
+  type Mesh,
+  PerspectiveCamera,
+  Scene,
+  WebGLRenderer,
+} from 'three';
+import { type Clock, RealTimeClock } from './clock.ts';
+import { Game, type GameEvent } from './core/game.ts';
+import { type FlatControls, FlatPilot, IDLE_CONTROLS } from './core/pilot/flatPilot.ts';
+import { type BodyInput, RESTING_INPUT } from './core/player/bodyInput.ts';
+import { headPosition } from './core/player/player.ts';
+import type { Level } from './core/world/level.ts';
+import { pulseHand, VrInput } from './input/vrInput.ts';
+import { BallsView } from './render/ballsView.ts';
+import { BodyView } from './render/bodyView.ts';
+import { createExitView } from './render/exitView.ts';
+import { createSignView } from './render/signView.ts';
+import { WindView } from './render/windView.ts';
+import { WorldView } from './render/worldView.ts';
+
+const FIELD_OF_VIEW = 75;
+const NEAR = 0.03;
+const FAR = 700;
+const MAX_PIXEL_RATIO = 2;
+const FOVEATION = 0.5;
+
+const FIRE_HAPTIC = { strength: 0.25, ms: 20 };
+const GRIP_HAPTIC = { strength: 0.6, ms: 45 };
+
+/** Joins the game to the screen, the headset, and whoever is at the controls. */
+export class App {
+  readonly game: Game;
+  readonly renderer: WebGLRenderer;
+  /** Supplies controls when playing on a flat screen. */
+  controls: () => FlatControls = () => IDLE_CONTROLS;
+  clock: Clock = new RealTimeClock(() => false);
+  /** Called before each simulation step. */
+  beforeStep: (dt: number) => void = () => {};
+  /** Whether a flat-screen player's hands are drawn; off while the menu covers the view. */
+  areFlatHandsVisible = true;
+  onLevelStarted: (level: Level) => void = () => {};
+
+  readonly #scene = new Scene();
+  readonly #camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, NEAR, FAR);
+  /** Carries the camera and hands: the player's tracking space placed in the world. */
+  readonly #rig = new Group();
+  readonly #body = new BodyView();
+  readonly #balls = new BallsView();
+  readonly #wind = new WindView();
+  readonly #flatPilot = new FlatPilot();
+  readonly #vrInput = new VrInput();
+  #world: WorldView;
+  #exit: Group;
+  #sign: Mesh | null = null;
+  #input: BodyInput = RESTING_INPUT;
+  #isRevealed = false;
+  #lastFrameAt = 0;
+
+  constructor(canvas: HTMLCanvasElement, seed: number, levelNumber: number) {
+    this.game = new Game(seed, levelNumber);
+    this.renderer = new WebGLRenderer({ canvas, antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
+    this.renderer.xr.enabled = true;
+    this.renderer.xr.setReferenceSpaceType('local-floor');
+    this.renderer.xr.setFoveation(FOVEATION);
+
+    this.#scene.background = new Color(0xffffff);
+    this.#rig.add(this.#camera, this.#body.group);
+    this.#scene.add(
+      this.#rig,
+      this.#balls.mesh,
+      this.#wind.lines,
+      new HemisphereLight(0xffffff, 0x777788, 3),
+    );
+    this.#world = new WorldView(this.game.level.solids, this.game.paint);
+    this.#exit = createExitView(this.game.level.exit);
+    this.#scene.add(this.#world.mesh, this.#exit);
+    if (levelNumber === 1) {
+      this.#sign = createSignView(this.game.level.spawn);
+      this.#scene.add(this.#sign);
+    }
+
+    this.#resize();
+    window.addEventListener('resize', () => this.#resize());
+  }
+
+  /** The most recent input, from whichever source is driving. */
+  get input(): BodyInput {
+    return this.#input;
+  }
+
+  get isInVr(): boolean {
+    return this.renderer.xr.isPresenting;
+  }
+
+  /** Debug aid: shades unpainted surfaces so the whole world can be seen. */
+  set revealed(on: boolean) {
+    this.#isRevealed = on;
+    this.#world.revealed = on;
+  }
+
+  start(): void {
+    this.renderer.setAnimationLoop((time, frame) => this.#frame(time, frame));
+  }
+
+  async enterVr(): Promise<void> {
+    if (!navigator.xr) throw new Error('This browser does not support WebXR.');
+    const session = await navigator.xr.requestSession('immersive-vr', {
+      requiredFeatures: ['local-floor'],
+    });
+    await this.renderer.xr.setSession(session);
+  }
+
+  async exitVr(): Promise<void> {
+    await this.renderer.xr.getSession()?.end();
+  }
+
+  #frame(time: number, frame: XRFrame | undefined): void {
+    const elapsed = (time - this.#lastFrameAt) / 1000;
+    this.#lastFrameAt = time;
+    const steps = this.clock.steps(elapsed);
+    for (const dt of steps) {
+      this.beforeStep(dt);
+      this.#input = this.#readInput(frame, dt);
+      for (const event of this.game.step(this.#input, dt)) this.#show(event);
+    }
+    if (steps.length === 0) this.#input = this.#readInput(frame, 0);
+    this.#draw();
+  }
+
+  #readInput(frame: XRFrame | undefined, dt: number): BodyInput {
+    const space = this.renderer.xr.getReferenceSpace();
+    if (this.isInVr) return frame && space ? this.#vrInput.read(frame, space) : this.#input;
+    return this.#flatPilot.pose(this.controls(), this.game.player, this.game.surface, dt);
+  }
+
+  #show(event: GameEvent): void {
+    const session = this.renderer.xr.getSession();
+    if (event.type === 'fired' && session) {
+      pulseHand(session, event.hand, FIRE_HAPTIC.strength, FIRE_HAPTIC.ms);
+    } else if (event.type === 'gripped' && session) {
+      pulseHand(session, event.hand, GRIP_HAPTIC.strength, GRIP_HAPTIC.ms);
+    } else if (event.type === 'levelStarted') {
+      this.#replaceLevel(event.level);
+      this.onLevelStarted(event.level);
+    }
+  }
+
+  #replaceLevel(level: Level): void {
+    this.#scene.remove(this.#world.mesh, this.#exit);
+    this.#world.dispose();
+    if (this.#sign) this.#scene.remove(this.#sign);
+    this.#sign = null;
+    this.#world = new WorldView(level.solids, this.game.paint);
+    this.#world.revealed = this.#isRevealed;
+    this.#exit = createExitView(level.exit);
+    this.#scene.add(this.#world.mesh, this.#exit);
+  }
+
+  #draw(): void {
+    const { player, gunHand, hue, balls } = this.game;
+    const { head } = this.#input;
+    this.#rig.position.set(player.origin.x, player.origin.y, player.origin.z);
+    this.#rig.rotation.y = player.yaw;
+    if (!this.isInVr) {
+      const { position: p, orientation: q } = head;
+      this.#camera.position.set(p.x, p.y, p.z);
+      this.#camera.quaternion.set(q.x, q.y, q.z, q.w);
+    }
+    if (this.#sign) this.#sign.visible = this.isInVr;
+    this.#body.group.visible = this.isInVr || this.areFlatHandsVisible;
+    this.#body.update(this.#input, player, gunHand, hue);
+    this.#balls.update(balls);
+    const isAirborne = player.mode === 'gliding' || player.mode === 'airborne';
+    this.#wind.update(headPosition(player, this.#input), player.velocity, isAirborne);
+    this.#world.update();
+    this.renderer.render(this.#scene, this.#camera);
+  }
+
+  #resize(): void {
+    if (this.isInVr) return;
+    const { innerWidth, innerHeight } = window;
+    this.#camera.aspect = innerWidth / innerHeight;
+    this.#camera.updateProjectionMatrix();
+    this.renderer.setSize(innerWidth, innerHeight);
+  }
+}

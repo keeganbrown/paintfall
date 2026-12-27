@@ -82,12 +82,16 @@ void main() {
   vec2 end = (vPlace.xy - focus * (1.0 - uShare)) / uShare;
   float white = doorway(end);
 
-  // Slow ripples cross the floor, and stir as the player comes near.
+  // Slow ripples cross the floor, and stir as the player comes near. The reflection is sharp and still
+  // where it meets the far doorway, and loosens and fades on its way here.
   float floorDepth = slope.y < 0.0 ? vPlace.y / -slope.y : 1e3;
-  float ripple = sin(floorDepth * 5.0 + uTime * 1.3) + sin(floorDepth * 8.3 - uTime * 0.9);
-  vec2 mirrored = vec2(end.x + ripple * uOpening.x * mix(0.05, 0.12, uNearness), -end.y);
-  float grazing = 1.0 - clamp(mirrored.y / uOpening.z, 0.0, 1.0);
-  white += doorway(mirrored) * REFLECTION * grazing * grazing * uDetail;
+  float ripple = sin(floorDepth * 3.1 + uTime * 1.1) + 0.6 * sin(floorDepth * 5.3 - uTime * 0.7);
+  float loose = clamp(-end.y / uOpening.z, 0.0, 1.0);
+  float stir = uOpening.x * mix(0.06, 0.1, uNearness) * smoothstep(0.0, 0.45, loose);
+  vec2 mirrored = vec2(end.x + ripple * stir, -end.y);
+  float softness = uOpening.x * mix(0.03, 0.4, loose);
+  float reflected = 1.0 - smoothstep(-softness, softness, outside(mirrored));
+  white += reflected * REFLECTION * (1.0 - loose) * (1.0 - loose) * uDetail;
 
   // Two sheets of smoke at different depths, so that they slide across each other.
   float far = uDetail * smoke(vPlace.xy + slope * 2.6, 3.0);

@@ -9,10 +9,9 @@ import {
   SphereGeometry,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { distanceBetween, length, type Vec3 } from '../core/math.ts';
+import { distanceBetween, length, smoothstep, type Vec3 } from '../core/math.ts';
 import type { Paintball } from '../core/paint/paintball.ts';
 import type { Particles } from '../core/show/particles.ts';
-import { smoothstep } from '../core/show/spring.ts';
 import { paintColor } from './palette.ts';
 
 const CAPACITY = 288;

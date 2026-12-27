@@ -1,13 +1,14 @@
 import { MathUtils, type PerspectiveCamera } from 'three';
 import type { GameEvent } from '../core/game.ts';
 import type { Vec3 } from '../core/math.ts';
-import { length, rotateY, sub } from '../core/math.ts';
+import { length, rotateY, smoothstep, sub } from '../core/math.ts';
 import type { Pose } from '../core/player/bodyInput.ts';
 import type { Player } from '../core/player/player.ts';
 import { GLIDE_SPEED, RUN_SPEED } from '../core/player/tuning.ts';
-import { ease, smoothstep } from '../core/show/spring.ts';
+import { ease } from '../core/show/spring.ts';
 import { heft, nearness } from '../core/show/touchdown.ts';
 import { CALM, shake, stepTremor, type Tremor } from '../core/show/tremor.ts';
+import { prefersReducedMotion } from './motionPreference.ts';
 
 export const FIELD_OF_VIEW = 75;
 /** Degrees by which the view widens at a full glide. */
@@ -20,7 +21,6 @@ const WIDENING_RATE = 2.2;
  */
 export class FlatCamera {
   readonly #camera: PerspectiveCamera;
-  readonly #stillness = matchMedia('(prefers-reduced-motion: reduce)');
   #tremor: Tremor = CALM;
   #widening = 0;
 
@@ -34,7 +34,7 @@ export class FlatCamera {
   }
 
   react(event: GameEvent, head: Vec3, yaw: number): void {
-    if (event.type !== 'pieceLanded' || this.#stillness.matches) return;
+    if (event.type !== 'pieceLanded' || prefersReducedMotion) return;
     const strength = nearness(event.drop, head) ** 2 * (0.4 + 0.6 * heft(event.drop));
     const side = rotateY(sub(event.drop.at, head), -yaw).x < 0 ? 1 : -1;
     this.#tremor = shake(this.#tremor, strength, side);
@@ -42,7 +42,7 @@ export class FlatCamera {
 
   update({ position: p, orientation: q }: Pose, { mode, velocity }: Player, dt: number): void {
     this.#tremor = stepTremor(this.#tremor, dt);
-    const isRushing = mode === 'gliding' && !this.#stillness.matches;
+    const isRushing = mode === 'gliding' && !prefersReducedMotion;
     const rush = isRushing ? smoothstep(RUN_SPEED, GLIDE_SPEED, length(velocity)) : 0;
     this.#widening = ease(this.#widening, rush, WIDENING_RATE, dt);
 

@@ -266,16 +266,23 @@ test.describe('on a flat screen', () => {
   test('a person can play with mouse and keyboard', async ({ page }) => {
     await page.goto('/?seed=3');
     await expect(page.getByRole('heading', { name: 'Whiteout' })).toBeVisible();
-    expect(await countPaintedPixels(page)).toBe(0);
+    // The title is white on white until paint lands on it.
+    await expect.poll(() => countPaintedPixels(page), { timeout: 30_000 }).toBeGreaterThan(10_000);
 
     await page.getByRole('button', { name: 'Play here' }).click();
     await expect(page.locator('#menu')).toBeHidden();
     const before = await countPaintedPixels(page);
-    await page.mouse.move(480, 500, { steps: 5 });
+    // Look down at the ground: the mouse is held, so only how far it moves from the button counts.
+    await page.mouse.move(480, 700, { steps: 5 });
     await page.mouse.down();
     await page.waitForTimeout(1000);
     await page.mouse.up();
     expect(await countPaintedPixels(page)).toBeGreaterThan(before + 1000);
+
+    await page.evaluate(() => document.exitPointerLock());
+    await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Resume' })).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'Whiteout' })).toBeHidden();
   });
 
   test('a person can play with a touchscreen', async ({ browser, baseURL }) => {
@@ -304,7 +311,9 @@ test.describe('on a flat screen', () => {
     expect(await countPaintedPixels(page)).toBeGreaterThan(before + 5000);
 
     await page.getByRole('button', { name: 'Pause' }).tap();
-    await expect(page.locator('#menu')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
+    await page.getByRole('button', { name: 'Resume' }).tap();
+    await expect(page.locator('#menu')).toBeHidden();
     await context.close();
   });
 

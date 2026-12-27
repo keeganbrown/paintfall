@@ -1,5 +1,6 @@
+import { smoothstep } from '../math.ts';
 import { GRAB_REACH } from '../player/tuning.ts';
-import { ease, smoothstep } from './spring.ts';
+import { ease } from './spring.ts';
 
 export const FINGERS = ['thumb', 'index', 'middle', 'ring', 'little'] as const;
 export type Finger = (typeof FINGERS)[number];

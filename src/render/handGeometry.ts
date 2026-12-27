@@ -1,8 +1,7 @@
 import { Bone, type BufferGeometry, Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { clamp } from '../core/math.ts';
+import { clamp, smoothstep } from '../core/math.ts';
 import { FINGERS, type Finger } from '../core/show/fingers.ts';
-import { smoothstep } from '../core/show/spring.ts';
 import { type Ring, ring, tube } from './tube.ts';
 
 /**

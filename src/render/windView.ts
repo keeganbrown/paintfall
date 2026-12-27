@@ -7,10 +7,10 @@ import {
   ShaderMaterial,
   Vector3,
 } from 'three';
-import { length, type Vec3 } from '../core/math.ts';
+import { length, smoothstep, type Vec3 } from '../core/math.ts';
 import { GLIDE_SPEED, WALK_SPEED } from '../core/player/tuning.ts';
 import { createRng } from '../core/rng.ts';
-import { ease, smoothstep } from '../core/show/spring.ts';
+import { ease } from '../core/show/spring.ts';
 
 const STREAKS = 120;
 const SEED = 7;

@@ -1,12 +1,4 @@
-import {
-  Color,
-  Group,
-  HemisphereLight,
-  type Mesh,
-  PerspectiveCamera,
-  Scene,
-  WebGLRenderer,
-} from 'three';
+import { Color, Group, HemisphereLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { GameSound } from './audio/gameSound.ts';
 import { type Clock, RealTimeClock } from './clock.ts';
 import { Game, type GameEvent } from './core/game.ts';
@@ -25,15 +17,16 @@ import { type FlatControls, FlatPilot, IDLE_CONTROLS } from './core/pilot/flatPi
 import { type BodyInput, RESTING_INPUT } from './core/player/bodyInput.ts';
 import { eyeRise, type Gait, STANDING, stepGait } from './core/player/gait.ts';
 import { headPosition, toWorld } from './core/player/player.ts';
+import { type Veil, veilOver } from './core/veil.ts';
 import type { Level } from './core/world/level.ts';
 import { shadowStrength } from './core/world/skyfall.ts';
 import { pulseHand, VrInput } from './input/vrInput.ts';
 import { BodyView } from './render/bodyView.ts';
 import { CardView } from './render/cardView.ts';
 import { EffectsView } from './render/effectsView.ts';
-import { createExitView } from './render/exitView.ts';
+import { ExitView } from './render/exitView.ts';
 import { FIELD_OF_VIEW, FlatCamera } from './render/flatCamera.ts';
-import { createSignView } from './render/signView.ts';
+import { SignView } from './render/signView.ts';
 import { VeilView } from './render/veilView.ts';
 import { WindView } from './render/windView.ts';
 import { WorldView } from './render/worldView.ts';
@@ -62,6 +55,8 @@ export class App {
   /** Whether to draw a flat-screen player's hands and level text; off while the menu is up. */
   isFlatPlayerPresent = true;
   onLevelStarted: (level: Level) => void = () => {};
+  /** Called every frame with how far the ink between levels has closed, from 0 to 1. */
+  onVeil: (closed: number) => void = () => {};
 
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, NEAR, FAR);
@@ -72,12 +67,12 @@ export class App {
   readonly #flatCamera = new FlatCamera(this.#camera);
   readonly #wind = new WindView();
   readonly #card = new CardView();
+  readonly #sign = new SignView();
   readonly #veil = new VeilView();
   readonly #flatPilot = new FlatPilot();
   readonly #vrInput = new VrInput();
   #world: WorldView;
-  #exit: Group;
-  #sign: Mesh | null = null;
+  #exit: ExitView;
   #input: BodyInput = RESTING_INPUT;
   #gait: Gait = STANDING;
   #isRevealed = false;
@@ -98,12 +93,13 @@ export class App {
       this.#effects.group,
       this.#wind.mesh,
       this.#card.mesh,
+      this.#sign.mesh,
       this.#veil.mesh,
       new HemisphereLight(0xffffff, 0x777788, 3),
     );
     this.#world = new WorldView(this.game.level, this.game.paint);
-    this.#exit = createExitView(this.game.level.exit);
-    this.#scene.add(this.#world.mesh, this.#exit);
+    this.#exit = new ExitView(this.game.level.exit, this.game.level.number);
+    this.#scene.add(this.#world.mesh, this.#exit.group);
     this.#introduce(this.game.level);
 
     this.#resize();
@@ -194,22 +190,19 @@ export class App {
   }
 
   #replaceLevel(level: Level): void {
-    this.#scene.remove(this.#world.mesh, this.#exit);
+    this.#scene.remove(this.#world.mesh, this.#exit.group);
     this.#world.dispose();
-    if (this.#sign) this.#scene.remove(this.#sign);
-    this.#sign = null;
+    this.#exit.dispose();
     this.#world = new WorldView(level, this.game.paint);
     this.#world.revealed = this.#isRevealed;
-    this.#exit = createExitView(level.exit);
-    this.#scene.add(this.#world.mesh, this.#exit);
+    this.#exit = new ExitView(level.exit, level.number);
+    this.#scene.add(this.#world.mesh, this.#exit.group);
     this.#introduce(level);
   }
 
   #introduce({ number, spawn, exit }: Level): void {
     this.#card.write(levelCard(number, distanceBetween(spawn, exit), this.game.journey));
-    if (number !== 1) return;
-    this.#sign = createSignView(spawn);
-    this.#scene.add(this.#sign);
+    this.#sign.placeBeside(spawn);
   }
 
   /** `elapsed` is how much game time has passed since the last frame. */
@@ -220,7 +213,7 @@ export class App {
     this.#rig.position.set(player.origin.x, player.origin.y + rise, player.origin.z);
     this.#rig.rotation.y = player.yaw;
     if (!this.isInVr) this.#flatCamera.update(this.#input.head, player, elapsed);
-    if (this.#sign) this.#sign.visible = this.isInVr;
+    this.#sign.mesh.visible = this.isInVr && this.game.level.number === 1;
     this.#body.group.visible = this.isInVr || this.isFlatPlayerPresent;
     const head = headPosition(player, this.#input);
     const threat = sky.threatTo(head);
@@ -249,11 +242,19 @@ export class App {
     this.#wind.update(head, player.velocity, player.mode === 'climbing', elapsed);
     this.#card.update(levelTime, head, player.yaw + yawOf(this.#input.head.orientation));
     this.#card.mesh.visible &&= this.isInVr || this.isFlatPlayerPresent;
-    this.#veil.update(this.game.doom, head);
+    const veil = this.#veilNow(head);
+    this.#veil.update(veil, head);
+    this.onVeil(veil.closed);
+    this.#exit.update(this.game.time, head);
     this.#world.update(sky, levelTime, threat?.drop ?? null);
     const facing = multiply(fromYawPitch(player.yaw, 0), this.#input.head.orientation);
     this.sound.update(sky, levelTime, head, facing);
     this.renderer.render(this.#scene, this.#camera);
+  }
+
+  #veilNow(head: Vec3): Veil {
+    const { journey, levelTime, doom, level } = this.game;
+    return veilOver({ journey, levelTime, falling: doom, exit: level.exit, head });
   }
 
   #resize(): void {

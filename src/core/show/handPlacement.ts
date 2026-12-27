@@ -15,6 +15,7 @@ import {
   rollBy,
   rotate,
   scale,
+  smoothstep,
   sub,
   UP,
   type Vec3,
@@ -23,7 +24,6 @@ import {
   ZERO,
 } from '../math.ts';
 import type { BodyInput, HandInput, HandName } from '../player/bodyInput.ts';
-import { smoothstep } from './spring.ts';
 import { armSwing, type Sway, shownLag } from './sway.ts';
 
 /** Where to draw a hand, in tracking space. */

@@ -1,49 +1,45 @@
-import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
+import type { Mesh } from 'three';
 import type { Vec3 } from '../core/math.ts';
+import { VR_CONTROLS } from '../core/vrControls.ts';
+import { font, INK_ON_PAGE, QUIET_ON_PAGE, TextPanel, writeLine } from './textPanel.ts';
 
-const SIZE = { width: 1024, height: 640 };
-const WIDTH_METRES = 1.5;
+/** In millimetres. */
+const SIZE = { width: 1120, height: 910 };
+const ROW = SIZE.height / VR_CONTROLS.length;
+const TYPE = { action: 76, control: 58 };
+const COLUMN = 290;
+const RULE = 2.5;
+const MARGIN = 10;
 
-const LINES: readonly (readonly [string, string])[] = [
-  ['Trigger', 'shoot paint'],
-  ['Grip near anything', 'grab it, and climb'],
-  ['Arms out while falling', 'glide'],
-  ['Dip a hand', 'steer'],
-  ['Left stick / right stick', 'walk / turn'],
-  ['Click left stick', 'run'],
-  ['A or X', 'jump'],
-];
+/** In metres from the player's feet: left of the way out, and turned to face them. */
+const PLACE = { x: -1.1, y: 1.5, z: -2.15 };
 
 /** VR players cannot see the web page, so the controls hang in the air beside the first spawn. */
-export function createSignView(spawn: Vec3): Mesh {
-  const canvas = document.createElement('canvas');
-  canvas.width = SIZE.width;
-  canvas.height = SIZE.height;
-  const context = canvas.getContext('2d');
-  if (context) drawLines(context);
+export class SignView {
+  readonly mesh: Mesh;
 
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 4;
-  const geometry = new PlaneGeometry(WIDTH_METRES, (WIDTH_METRES * SIZE.height) / SIZE.width);
-  const sign = new Mesh(geometry, new MeshBasicMaterial({ map: texture, transparent: true }));
-  sign.position.set(spawn.x - 1.3, spawn.y + 1.5, spawn.z - 1.7);
-  sign.rotation.y = 0.65;
-  return sign;
+  constructor() {
+    const panel = new TextPanel(SIZE.width, SIZE.height);
+    panel.draw(drawControls);
+    this.mesh = panel.mesh;
+    this.mesh.rotation.y = Math.atan2(-PLACE.x, -PLACE.z);
+  }
+
+  placeBeside(spawn: Vec3): void {
+    this.mesh.position.set(spawn.x + PLACE.x, spawn.y + PLACE.y, spawn.z + PLACE.z);
+  }
 }
 
-function drawLines(context: CanvasRenderingContext2D): void {
-  const rowHeight = SIZE.height / LINES.length;
-  context.textBaseline = 'middle';
-  LINES.forEach(([control, effect], row) => {
-    const y = (row + 0.5) * rowHeight;
-    context.fillStyle = '#15141a';
-    context.font = '600 44px system-ui, sans-serif';
-    context.textAlign = 'right';
-    context.fillText(control, 530, y);
-    context.fillStyle = '#6a6875';
-    context.font = '400 44px system-ui, sans-serif';
-    context.textAlign = 'left';
-    context.fillText(effect, 560, y);
+function drawControls(context: CanvasRenderingContext2D): void {
+  VR_CONTROLS.forEach(([action, control], row) => {
+    const baseline = (row + 0.5) * ROW + TYPE.action * 0.36;
+    context.font = font(600, TYPE.action);
+    writeLine(context, action, MARGIN, baseline, INK_ON_PAGE);
+    context.font = font(450, TYPE.control);
+    writeLine(context, control, COLUMN, baseline, QUIET_ON_PAGE);
+    if (row > 0) {
+      context.fillStyle = '#d9d8de';
+      context.fillRect(MARGIN, row * ROW - RULE / 2, SIZE.width - 2 * MARGIN, RULE);
+    }
   });
 }

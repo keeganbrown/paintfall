@@ -48,8 +48,3 @@ export const ease = (value: number, target: number, rate: number, dt: number): n
 
 /** Close to `value` when small, but never beyond `limit`. */
 export const softLimit = (value: number, limit: number): number => limit * Math.tanh(value / limit);
-
-export const smoothstep = (from: number, to: number, value: number): number => {
-  const t = Math.min(1, Math.max(0, (value - from) / (to - from)));
-  return t * t * (3 - 2 * t);
-};

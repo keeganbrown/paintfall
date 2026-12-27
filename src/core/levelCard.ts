@@ -1,4 +1,4 @@
-import { clamp } from './math.ts';
+import { smoothstep } from './math.ts';
 
 export type CauseOfDeath = 'fell' | 'crushed';
 
@@ -17,33 +17,37 @@ export type Journey = Readonly<{
 /** The words shown at the start of a level. */
 export type LevelCard = Readonly<{ title: string; lines: readonly string[] }>;
 
-/** Time for the player to get their bearings, in seconds. */
-const DELAY = 0.3;
-const FADE = 0.5;
-const HOLD = 5;
+/** In seconds. The words wait until the ink has lifted, and the player has seen the door. */
+const DELAY = 0.8;
+const FADE_IN = 0.7;
+const HOLD = 4.2;
+const FADE_OUT = 1.2;
 
 export function levelCard(level: number, metresToExit: number, journey: Journey): LevelCard {
   const { cleared, metres, furthest, death } = journey;
   if (death) {
-    const fate = death.cause === 'crushed' ? 'were crushed' : 'fell';
+    const isFurthest = death.level === furthest;
     return {
-      title: `You ${fate} on level ${death.level}`,
-      lines: [`Back to level ${level}`, `Furthest so far: level ${furthest}`],
+      title: death.cause === 'crushed' ? 'You were crushed' : 'You fell',
+      lines: [
+        `Level ${death.level}${isFurthest ? ', your furthest.' : `. Your furthest is ${furthest}.`}`,
+        `Back to level ${level}.`,
+      ],
     };
   }
   const doors = cleared === 1 ? '1 door' : `${cleared} doors`;
   return {
     title: `Level ${level}`,
     lines: [
-      ...(cleared > 0 ? [`${doors} and ${Math.round(metres)} m behind you`] : []),
-      `The way out is ${Math.round(metresToExit)} m away`,
+      `The door is ${Math.round(metresToExit)} m away.`,
+      ...(cleared > 0 ? [`${doors} and ${Math.round(metres)} m behind you.`] : []),
     ],
   };
 }
 
-/** Fades the card in, holds it long enough to read, and fades it out. */
+/** Eases the card in, holds it long enough to read, and lets it go more slowly than it came. */
 export function cardOpacity(levelTime: number): number {
-  const fadeIn = (levelTime - DELAY) / FADE;
-  const fadeOut = (DELAY + FADE + HOLD + FADE - levelTime) / FADE;
-  return clamp(Math.min(fadeIn, fadeOut), 0, 1);
+  const shown = DELAY + FADE_IN + HOLD;
+  const fadeIn = smoothstep(DELAY, DELAY + FADE_IN, levelTime);
+  return fadeIn * (1 - smoothstep(shown, shown + FADE_OUT, levelTime));
 }

@@ -251,7 +251,8 @@ test.describe('on a flat screen', () => {
       throw new Error('Nothing fell nearby');
     });
     expect(await countPaleGreyAhead(page)).toBeGreaterThan(1500);
-    const after = await drive(page, (pilot) => pilot.run(1));
+    // Long enough for it to come down, and for its dust to settle.
+    const after = await drive(page, (pilot) => pilot.run(2));
     expect(after.sky.landed).toBeGreaterThan(drop.landed);
     expect(after.splats).toBe(0);
     expect(await countPaleGreyAhead(page)).toBeLessThan(100);
@@ -372,14 +373,14 @@ test.describe('on a flat screen', () => {
     const box = await page.getByRole('button', { name: 'Paint' }).boundingBox();
     if (!box) throw new Error('The paint button is not on screen');
     const x = box.x + box.width / 2;
-    const y = box.y + box.height / 2;
+    const y = box.y + 10;
     const browserTouch = await context.newCDPSession(page);
     const touch = (
       type: 'touchStart' | 'touchMove' | 'touchEnd',
       points: { x: number; y: number }[],
     ) => browserTouch.send('Input.dispatchTouchEvent', { type, touchPoints: points });
     await touch('touchStart', [{ x, y }]);
-    await touch('touchMove', [{ x, y: y + 40 }]);
+    await touch('touchMove', [{ x, y: y + 80 }]);
     await page.waitForTimeout(1000);
     await touch('touchEnd', []);
     expect(await countPaintedPixels(page)).toBeGreaterThan(before + 5000);

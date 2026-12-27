@@ -57,7 +57,7 @@ export function dustRing(drop: Drop, strength: number, rng: Rng): Particle[] {
         position: vec3(position.x, drop.at.y, position.z),
         velocity: scale(outward, rng.range(3, 9) * scaleUp),
         size: rng.range(1.8, 3.6) * scaleUp,
-        life: rng.range(1.2, 2) * (0.6 + 0.4 * weight),
+        life: rng.range(1.1, 1.7) * (0.6 + 0.4 * weight),
         strength,
       };
     });

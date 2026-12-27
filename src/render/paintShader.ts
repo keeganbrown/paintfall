@@ -130,6 +130,8 @@ const float DRIP_WEBBING = 0.05;
 /** How many times wider they spread where they meet a floor, once this much more has run down. */
 const float PUDDLE = 2.6;
 const float PUDDLE_DEPTH = 0.08;
+/** Further to the side than this, a column would have curved away from where the puddle would be. */
+const float PUDDLE_SPAN = 0.33;
 /** Seconds for them to run all the way down. */
 const float DRIP_TIME = 1.6;
 
@@ -218,6 +220,7 @@ void addDrip(inout Film film, vec3 at, bool isFloor, vec3 side, vec3 down, float
   float width = mix(thin, bead, smoothstep(tip - 5.0 * bead, tip, at.y));
   vec2 fromSpine = vec2(at.x - middle, at.y - clamp(at.y, DRIP_TOP, tip));
   if (isFloor) {
+    if (abs(middle) > PUDDLE_SPAN) return;
     width = PUDDLE * bead * smoothstep(0.0, PUDDLE_DEPTH, tip - at.y) + 1e-4;
     fromSpine.y = at.z;
   }

@@ -135,7 +135,10 @@ function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
   player.onActiveChange = showState;
   element('play').addEventListener('click', () => {
     app.sound.play();
-    player.activate().catch(() => showProblem(NO_POINTER));
+    player.activate().catch(() => {
+      app.sound.pause();
+      showProblem(NO_POINTER);
+    });
   });
   for (const change of ['sessionstart', 'sessionend'] as const) {
     app.renderer.xr.addEventListener(change, showState);

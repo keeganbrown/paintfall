@@ -26,8 +26,9 @@ const LOUDEST_INPUT = 4;
  */
 export const echoOf = (nearness: number): number => Math.sqrt(nearness);
 
-/** The whole range of hearing, and what is left of it in the dark. */
-const CLEAR = 20_000;
+/** As much as the context can carry, up to the whole range of hearing. */
+const clearest = ({ sampleRate }: BaseAudioContext): number => Math.min(20_000, sampleRate / 2);
+/** What is left of that in the dark. */
 const MUFFLED = 380;
 
 const HUSHED = 0.5;
@@ -75,7 +76,7 @@ export class Stage {
 
     const makeUp = new GainNode(context, { gain: LIMITER_MAKE_UP });
     const limiter = new DynamicsCompressorNode(context, LIMITER);
-    this.#ears = new BiquadFilterNode(context, { frequency: CLEAR, Q: 0 });
+    this.#ears = new BiquadFilterNode(context, { frequency: clearest(context), Q: 0 });
     inSteps(this.#ears.frequency);
     this.#hush = new GainNode(context);
     this.#ears.connect(this.#hush).connect(limiter).connect(makeUp).connect(this.#volume);
@@ -98,7 +99,8 @@ export class Stage {
 
   /** From 0, hearing clearly, to 1, hearing as if from the bottom of a well. */
   muffle(amount: number): void {
-    this.ease(this.#ears.frequency, CLEAR * (MUFFLED / CLEAR) ** amount);
+    const clear = clearest(this.context);
+    this.ease(this.#ears.frequency, clear * (MUFFLED / clear) ** amount);
   }
 
   /** Turns the world down, so that what is played over it stands out. */

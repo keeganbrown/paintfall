@@ -108,6 +108,8 @@ export class App {
 
     this.#resize();
     window.addEventListener('resize', () => this.#resize());
+    // The window may have changed while the headset had the picture.
+    this.renderer.xr.addEventListener('sessionend', () => this.#resize());
 
     // Shaders take a while to compile, and what first appears mid-game must not hold up a frame.
     void this.renderer.compileAsync(this.#scene, this.#camera).then(() => {

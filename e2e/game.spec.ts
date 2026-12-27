@@ -327,6 +327,38 @@ test.describe('on a flat screen', () => {
     await expect(page.getByRole('heading', { name: 'Whiteout' })).toBeHidden();
   });
 
+  test('stays quiet if the browser will not let the player back in', async ({ page }) => {
+    const warnings: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'warning') warnings.push(message.text());
+    });
+    await page.addInitScript(() => {
+      const Original = window.AudioContext;
+      window.AudioContext = class extends Original {
+        constructor(options?: AudioContextOptions) {
+          super(options);
+          Object.assign(window, { soundOutput: this });
+        }
+      };
+    });
+    const soundState = () =>
+      page.evaluate(() => (window as unknown as { soundOutput: AudioContext }).soundOutput.state);
+    await page.goto('/?seed=3');
+    await page.getByRole('button', { name: 'Play here' }).click();
+    await expect(page.locator('#menu')).toBeHidden();
+    await expect.poll(soundState).toBe('running');
+    await page.waitForTimeout(500);
+    expect(warnings.filter((text) => text.includes('nominal range'))).toEqual([]);
+
+    await page.evaluate(() => {
+      document.exitPointerLock();
+      HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new Error('Too soon'));
+    });
+    await page.getByRole('button', { name: 'Resume' }).click();
+    await expect(page.locator('#problem')).toHaveText(/try again/);
+    await expect.poll(soundState).toBe('suspended');
+  });
+
   test('a person can play with a touchscreen', async ({ browser, baseURL }) => {
     const { defaultBrowserType: _, ...phone } = devices['iPhone 15 landscape'];
     const context = await browser.newContext({ ...phone, baseURL });

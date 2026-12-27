@@ -10,6 +10,7 @@ import { BREATH, NOTE_PITCH } from './recipes.ts';
 import { evenVolume, keyOf } from './scale.ts';
 import { SkySound } from './skySound.ts';
 import type { Stage } from './stage.ts';
+import { SwarmHum } from './swarmHum.ts';
 
 /** Leaves room for whatever ended the last level to be heard first. */
 const BREATH_AFTER = 0.9;
@@ -18,7 +19,8 @@ const BREATH_AFTER = 0.9;
 const HUSH_SECONDS = 0.5;
 
 /** The game, as far as it can be heard. */
-export type Audible = Pick<Game, 'level' | 'sky' | 'levelTime' | 'doom'>;
+export type Audible = Pick<Game, 'level' | 'sky' | 'levelTime' | 'doom'> &
+  Readonly<{ swarm: Pick<Game['swarm'], 'isLoose' | 'intensity'> }>;
 
 /** Everything the player hears. */
 export class Soundscape {
@@ -26,6 +28,7 @@ export class Soundscape {
   readonly #kit: Kit;
   readonly #sky: SkySound;
   readonly #air: Air;
+  readonly #swarm: SwarmHum;
   #level: Level | null = null;
   #hum: DoorHum | null = null;
   #warnedAt = Number.NEGATIVE_INFINITY;
@@ -35,6 +38,7 @@ export class Soundscape {
     this.#kit = new Kit(stage);
     this.#sky = new SkySound(stage);
     this.#air = new Air(stage);
+    this.#swarm = new SwarmHum(stage);
   }
 
   /** Call every frame, with the player's head in the world and how fast it is flying. */
@@ -46,6 +50,7 @@ export class Soundscape {
     this.#hum?.update();
     this.#air.update(airspeed, game.doom);
     this.#sky.update(game.sky, game.levelTime);
+    this.#swarm.update(game.swarm);
   }
 
   /** Call when something happens. */

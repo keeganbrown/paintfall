@@ -62,7 +62,8 @@ export class Kit {
     const sinceLast = now - (this.#playedAt.get(recipe) ?? Number.NEGATIVE_INFINITY);
     const isTooSoon = sinceLast < gap;
     const isTooMuch = this.#playing >= MOST_AT_ONCE && !isUrgent;
-    if (isTooSoon || isTooMuch) return;
+    const isTooFar = place && 'at' in place && !this.#stage.isInRange(place.at, place.reach);
+    if (isTooSoon || isTooMuch || isTooFar) return;
     this.#playedAt.set(recipe, now);
 
     const isRepeat = repeats && sinceLast < repeats.within;

@@ -9,6 +9,8 @@ export type Pulse = Readonly<{ hand: HandName | 'both'; strength: number; ms: nu
 
 /** A piece landing within this many metres shakes the ground underfoot. */
 const TREMOR_RANGE = 14;
+/** A dart bursting within this many metres is felt as a tap. */
+const BLAST_FELT = 7;
 const HARD_LANDING = 16;
 
 /** What the player's hands feel of something that happened. The head is where they are. */
@@ -40,10 +42,16 @@ export function pulseOf(event: GameEvent | Cue, head: Vec3): Pulse | null {
       const nearness = clamp(1 - distanceBetween(event.drop.at, head) / TREMOR_RANGE, 0, 1);
       return nearness > 0 ? both(0.65 * nearness, 40 + 60 * nearness) : null;
     }
+    case 'dartBurst': {
+      const nearness = clamp(1 - distanceBetween(event.dart.at, head) / BLAST_FELT, 0, 1);
+      return nearness > 0 ? both(0.45 * nearness, 18 + 14 * nearness) : null;
+    }
+    case 'swarmBegan':
+      return both(0.3, 240);
     case 'levelCleared':
       return both(0.4, 120);
     case 'died':
-      return event.cause === 'crushed' ? both(1, 220) : both(0.4, 160);
+      return event.cause === 'fell' ? both(0.4, 160) : both(1, 220);
     default:
       return null;
   }

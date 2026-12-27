@@ -21,6 +21,7 @@ import {
 import type { BodyInput, HandInput, HandName } from '../player/bodyInput.ts';
 import type { Player } from '../player/player.ts';
 import { raycast, type Surface } from '../world/surface.ts';
+import { aimAt, Marksman } from './marksman.ts';
 
 /** What someone at a flat screen can express with a keyboard and mouse. */
 export type FlatControls = Readonly<{
@@ -77,8 +78,16 @@ const sideOf = (hand: HandName): number => (hand === 'left' ? -1 : 1);
  */
 export class FlatPilot {
   #nextHand: HandName = 'right';
+  readonly #marksman = new Marksman();
 
-  pose(controls: FlatControls, player: Player, surface: Surface, dt: number): BodyInput {
+  /** `surface` is what can be held on to, and `targets` everything that paint can hit. */
+  pose(
+    controls: FlatControls,
+    player: Player,
+    surface: Surface,
+    dt: number,
+    targets: Surface = surface,
+  ): BodyInput {
     const look = fromYawPitch(controls.yaw, controls.pitch);
     const head = { position: vec3(0, EYE_HEIGHT, 0), orientation: look };
 
@@ -112,6 +121,13 @@ export class FlatPilot {
       };
       hands = { left: wing('left'), right: wing('right') };
     }
+
+    const target = this.#marksman.look(head.position, look, player, targets, dt);
+    const aimed = (hand: HandInput): HandInput => ({
+      ...hand,
+      aim: aimAt(target, hand.position, look, player, dt),
+    });
+    hands = { left: aimed(hands.left), right: aimed(hands.right) };
 
     if (controls.fire) {
       // Shoot with a hand that is not busy holding on.

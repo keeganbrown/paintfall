@@ -5,6 +5,7 @@ import {
   dot,
   FORWARD,
   fromYawPitch,
+  normalize,
   rotate,
   sub,
   UP,
@@ -25,6 +26,7 @@ import {
 import {
   applyHandover,
   beginHandover,
+  elbowFor,
   type FlatPose,
   type FlatView,
   liftOff,
@@ -38,6 +40,7 @@ const LEFT = vec3(-1, 0, 0);
 
 const IDLE: HandSituation = {
   isGripping: false,
+  isSqueezing: false,
   hasGun: false,
   isPullingTrigger: false,
   isGliding: false,
@@ -58,6 +61,15 @@ describe('fingers', () => {
     expect(reaching.spread).toBeGreaterThan(idle.spread);
     expect(curl(gripping)).toBeGreaterThan(curl(idle));
     expect(curl(gliding)).toBeLessThan(0.3);
+  });
+
+  it('make a fist when squeezed on nothing, unlike a hold, and without letting go of the gun', () => {
+    const missed: HandSituation = { ...IDLE, isSqueezing: true, holdsController: true };
+    const fist = fingersFor(missed);
+    expect(curl(fist)).toBeGreaterThan(curl(fingersFor({ ...IDLE, holdsController: true })) + 1.2);
+    expect(curl(fist)).toBeGreaterThan(curl(fingersFor({ ...missed, isGripping: true })) + 1);
+    expect(stepDip(0, missed, 1)).toBeCloseTo(0);
+    expect(fingersFor({ ...missed, hasGun: true })).toEqual(fingersFor({ ...IDLE, hasGun: true }));
   });
 
   it('move smoothly, and arrive', () => {
@@ -150,6 +162,19 @@ describe('hands on a flat screen', () => {
     }
   });
 
+  it('stay above the buttons of a phone held upright', () => {
+    const PHONE = 0.355;
+    /** The top of the Jump button, below the middle of the view, one metre away. */
+    const BUTTONS = 0.385;
+    /** From the middle of the fist to the heel of the gun. */
+    const HANDLE = 0.06;
+    for (const name of ['left', 'right'] as const) {
+      const { position } = placeOnFlat(name, 'resting', true, WALL, flat(STILL, PHONE));
+      const seen = sub(position, RESTING_INPUT.head.position);
+      expect((HANDLE - seen.y) / -seen.z).toBeLessThan(BUTTONS);
+    }
+  });
+
   it('lie flat on what they hold, reaching up a wall and forward over a ledge', () => {
     const wall = placeOnFlat('right', 'holding', false, WALL, flat());
     expect(rotate(wall.glove, UP).z).toBeCloseTo(1);
@@ -157,6 +182,16 @@ describe('hands on a flat screen', () => {
     const ledge = placeOnFlat('right', 'holding', false, { ...WALL, normal: UP }, flat());
     expect(rotate(ledge.glove, UP).y).toBeCloseTo(1);
     expect(rotate(ledge.glove, FORWARD).z).toBeLessThan(-0.9);
+  });
+
+  it('never bend a wrist so far that the sleeve would be wrung', () => {
+    const hand = placeOnFlat('right', 'holding', false, WALL, flat());
+    for (const elbow of [vec3(0, 3, 0), vec3(0.3, 1, 0.5), vec3(0, 0, -2), hand.position]) {
+      const forearm = normalize(sub(hand.position, elbowFor(hand, elbow)));
+      expect(dot(forearm, rotate(hand.glove, FORWARD))).toBeGreaterThan(0.3);
+    }
+    const easy = add(hand.position, vec3(0.2, -0.8, 0.1));
+    expect(distanceBetween(elbowFor(hand, easy), easy)).toBeCloseTo(0);
   });
 
   it('swing from one pose to the next without a jump', () => {

@@ -12,7 +12,7 @@ import { GLIDE_SPEED, WALK_SPEED } from '../core/player/tuning.ts';
 import { createRng } from '../core/rng.ts';
 import { ease } from '../core/show/spring.ts';
 
-const STREAKS = 120;
+const STREAKS = 100;
 const SEED = 7;
 /** Streaks fill a cube this wide, centred on the head, and wrap around as it moves. */
 const RANGE = 16;
@@ -52,13 +52,13 @@ void main() {
   vec3 gap = abs(fromHead) / (0.5 * RANGE);
   float inside = 1.0 - smoothstep(0.6, 0.95, max(gap.x, max(gap.y, gap.z)));
 
-  float span = speed * mix(0.09, 0.2, anchor.w);
+  float span = speed * mix(0.12, 0.26, anchor.w);
   vec3 place = middle + ahead * span * (0.5 - at.x);
   vec3 toEye = cameraPosition - place;
   vec3 across = normalize(cross(ahead, toEye));
   // Wider further off, so that it stays about as wide on the screen, and tapered like a brushstroke.
   float taper = sin(3.14159 * pow(at.x, 0.7));
-  float width = (0.0012 + 0.0014 * length(toEye)) * mix(0.7, 1.3, anchor.w) * taper;
+  float width = (0.002 + 0.0034 * length(toEye)) * mix(0.7, 1.3, anchor.w) * taper;
   vStrength = uStrength * clear * inside * mix(0.45, 1.0, anchor.w);
   vAt = at;
   gl_Position = projectionMatrix * viewMatrix * vec4(place + across * at.y * width, 1.0);
@@ -70,8 +70,10 @@ varying float vStrength;
 varying vec2 vAt;
 
 void main() {
+  // Soft at its edges as well as its ends: a breath of air, not a scratch.
+  float across = 1.0 - vAt.y * vAt.y;
   float ends = smoothstep(0.0, 0.35, vAt.x) * (1.0 - smoothstep(0.45, 1.0, vAt.x));
-  gl_FragColor = vec4(vec3(0.2, 0.2, 0.24), 0.62 * ends * vStrength);
+  gl_FragColor = vec4(vec3(0.2, 0.2, 0.24), 0.4 * ends * across * across * vStrength);
   #include <colorspace_fragment>
 }
 `;

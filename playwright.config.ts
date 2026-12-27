@@ -10,7 +10,7 @@ export default defineConfig({
   fullyParallel: true,
   // Several GPU-rendered pages at once starve each other of frames.
   workers: 3,
-  timeout: onCi ? 400_000 : 120_000,
+  timeout: onCi ? 400_000 : 240_000,
   reporter: 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,

@@ -6,7 +6,7 @@ import { GRAVITY } from '../core/player/tuning.ts';
 import { createRng } from '../core/rng.ts';
 import { Particles } from '../core/show/particles.ts';
 import { muzzleDroplets, splash } from '../core/show/splash.ts';
-import { dustRing, nearness } from '../core/show/touchdown.ts';
+import { dustRing, landingRing, nearness } from '../core/show/touchdown.ts';
 import { BlobsView } from './blobsView.ts';
 import type { Muzzle } from './bodyView.ts';
 import { DustView } from './dustView.ts';
@@ -28,7 +28,7 @@ export class EffectsView {
   readonly group = new Group();
   readonly #rng = createRng(SEED);
   readonly #droplets = new Particles({ capacity: 160, gravity: GRAVITY, drag: 1 });
-  readonly #dust = new Particles({ capacity: 140, gravity: 0, drag: 3.2 });
+  readonly #dust = new Particles({ capacity: 200, gravity: 0, drag: 3.2 });
   readonly #blobsView = new BlobsView();
   readonly #dustView = new DustView(this.#dust);
   /** Colours of shots fired since the last frame, whose droplets wait to know where the gun is. */
@@ -38,8 +38,8 @@ export class EffectsView {
     this.group.add(this.#blobsView.mesh, this.#dustView.mesh);
   }
 
-  /** `head` is where the player is watching from. */
-  react(event: GameEvent, head: Vec3): void {
+  /** `head` is where the player is watching from, and `feet` where they stand. */
+  react(event: GameEvent, head: Vec3, feet: Vec3): void {
     if (event.type === 'fired') {
       this.#shots.push(event.hue);
     } else if (event.type === 'splatted') {
@@ -48,6 +48,8 @@ export class EffectsView {
       const strength = nearness(event.drop, head);
       if (strength === 0) return;
       for (const puff of dustRing(event.drop, strength, this.#rng)) this.#dust.add(puff);
+    } else if (event.type === 'landed') {
+      for (const puff of landingRing(feet, event.speed, this.#rng)) this.#dust.add(puff);
     } else if (event.type === 'levelStarted') {
       this.#droplets.clear();
       this.#dust.clear();

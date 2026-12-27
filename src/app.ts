@@ -211,7 +211,8 @@ export class App {
   #readInput(frame: XRFrame | undefined, dt: number): BodyInput {
     const space = this.renderer.xr.getReferenceSpace();
     if (this.isInVr) return frame && space ? this.#vrInput.read(frame, space) : this.#input;
-    return this.#flatPilot.pose(this.controls(), this.game.player, this.game.surface, dt);
+    const { player, surface, sky } = this.game;
+    return this.#flatPilot.pose(this.controls(), player, surface, dt, sky.targets);
   }
 
   #show(event: GameEvent): void {
@@ -220,7 +221,7 @@ export class App {
     if (event.type === 'fired') this.#dismissCard();
     const head = headPosition(this.game.player, this.#input);
     this.#body.react(event);
-    this.#effects.react(event, head);
+    this.#effects.react(event, head, this.game.player.origin);
     this.#flatCamera.react(event, head, this.game.player.yaw);
     if (event.type === 'levelStarted') {
       this.#replaceLevel(event.level);

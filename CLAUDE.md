@@ -75,6 +75,9 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   that keeps a step up or down from lurching in a headset.
 - **Every level starts facing the exit**, whichever way the player has physically turned, so yaw 0 is
   not always toward -Z; `state().exit.bearing` says where the door is.
+- **On a flat screen paint lands on the crosshair** (`core/pilot/marksman.ts`). `FlatPilot` points its
+  hands to allow for where they are, gravity and the player's own speed. That is input, like someone
+  aiming by eye in a headset; how paint flies is the same for both.
 - **The player's own body is only for show** (`core/show`, drawn by `render/bodyView.ts`). In VR hands
   are drawn where they are held. On a flat screen they are arranged to be seen, with sway, and need
   not be where the rules have them; paint is drawn leaving the muzzle and easing onto its true path.

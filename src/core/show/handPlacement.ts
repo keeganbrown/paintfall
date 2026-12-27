@@ -5,8 +5,10 @@ import {
   clamp,
   conjugate,
   dot,
+  FORWARD,
   facing,
   fromYawPitch,
+  length,
   lerp,
   multiply,
   normalize,
@@ -24,6 +26,7 @@ import {
   ZERO,
 } from '../math.ts';
 import type { BodyInput, HandInput, HandName } from '../player/bodyInput.ts';
+import { softLimit } from './spring.ts';
 import { armSwing, type Sway, shownLag } from './sway.ts';
 
 /** Where to draw a hand, in tracking space. */
@@ -77,6 +80,17 @@ export type FlatPose = 'resting' | 'ready' | 'holding' | 'gliding';
 /** The surface under a hand, in tracking space. */
 export type Hold = Readonly<{ normal: Vec3; heading: Vec3 }>;
 
+/** The rules may aim a gun well off to one side to hit something close. It is not shown past this. */
+const MOST_TURNED = 13 * DEGREES;
+
+/** How far the gun is turned from straight ahead, going by where the rules have it aimed. */
+function gunTurn(look: Quat, aim: Quat): Quat {
+  const turn = multiply(conjugate(look), aim);
+  const angle = 2 * Math.acos(clamp(Math.abs(turn.w), 0, 1));
+  if (angle < 1e-4) return turn;
+  return blendQuat(rollBy(0), turn, softLimit(angle, MOST_TURNED) / angle);
+}
+
 /** Positions are relative to the eyes and turn with them. x is outward. */
 const EMPTY_AT = vec3(0.22, -0.265, -0.44);
 const GUN_AT = vec3(0.175, -0.212, -0.41);
@@ -88,8 +102,12 @@ const GLIDING_AT = vec3(0.52, -0.18, -0.5);
 const NARROWEST_REST = 0.62;
 const NARROWEST_WING = 0.8;
 
-/** They are also held further off, so as not to fill it. */
-const SHRINK = 0.45;
+/**
+ * A phone held upright has its buttons at the bottom, where hands would otherwise be. There they are
+ * held further off, and no lower than this many metres for each metre away.
+ */
+const UPRIGHT_AWAY = 0.85;
+const UPRIGHT_LOWEST = 0.27;
 
 const EMPTY = multiply(fromYawPitch(16 * DEGREES, 2 * DEGREES), rollBy(14 * DEGREES));
 const READY = multiply(fromYawPitch(6 * DEGREES, 50 * DEGREES), rollBy(-12 * DEGREES));
@@ -108,6 +126,9 @@ export type FlatView = Readonly<{
   halfWidth: number;
 }>;
 
+/** From 0 for a wide window to 1 for one that is much taller than it is wide. */
+export const uprightness = (halfWidth: number): number => 1 - smoothstep(0.45, 0.8, halfWidth);
+
 /** On a flat screen, hands are arranged to be seen, and need not be where the rules have them. */
 export function placeOnFlat(
   name: HandName,
@@ -120,15 +141,18 @@ export function placeOnFlat(
   const { position: eye, orientation: look } = input.head;
   const yawLag = shownLag(sway.yawLag, halfWidth);
   const lag = fromYawPitch(yawLag, shownLag(sway.pitchLag, halfWidth));
-  const aim = multiply(multiply(look, lag), rollBy(-TURN_ROLL * yawLag));
+  const ahead = multiply(multiply(look, lag), rollBy(-TURN_ROLL * yawLag));
+  const aim = hasGun ? multiply(ahead, gunTurn(look, input.hands[name].aim)) : ahead;
   if (pose === 'holding') {
     return { position: input.hands[name].position, aim, glove: palmOn(hold, side) };
   }
 
-  const away = 1 + SHRINK * (1 - Math.min(1, halfWidth));
+  const upright = uprightness(halfWidth);
+  const away = 1 + UPRIGHT_AWAY * upright;
   const place = (at: Vec3, turned: Quat, narrowest: number): HandPlacement => {
     const x = side * Math.min(at.x, -at.z * halfWidth * narrowest);
-    const offset = scale(add(vec3(x, at.y, at.z), swayOf(sway, side, hasGun)), away);
+    const y = at.y + upright * Math.max(0, at.z * UPRIGHT_LOWEST - at.y);
+    const offset = scale(add(vec3(x, y, at.z), swayOf(sway, side, hasGun)), away);
     return {
       position: add(eye, rotate(multiply(look, lag), offset)),
       aim,
@@ -153,6 +177,22 @@ export const fallingShare = ({ float }: Sway): number => smoothstep(0, 1, float.
 
 const averageHeight = ({ hands }: BodyInput): number =>
   (hands.left.position.y + hands.right.position.y) / 2;
+
+/** As far as a wrist can bend, in radians, before the sleeve over it would be wrung thin. */
+const MOST_BENT = 70 * DEGREES;
+/** Arms are never drawn shorter than this, so that their far ends stay out of sight. */
+const SHORTEST_ARM = 0.55;
+
+/** Where to end an arm that should come from `elbow`, without bending the wrist too far. */
+export function elbowFor({ position, glove }: HandPlacement, elbow: Vec3): Vec3 {
+  const reach = sub(position, elbow);
+  const pointing = rotate(glove, FORWARD);
+  const straight = normalize(reach, pointing);
+  const across = normalize(addScaled(straight, pointing, -dot(straight, pointing)));
+  const bend = Math.min(MOST_BENT, Math.acos(clamp(dot(straight, pointing), -1, 1)));
+  const forearm = add(scale(pointing, Math.cos(bend)), scale(across, Math.sin(bend)));
+  return addScaled(position, forearm, -Math.max(SHORTEST_ARM, length(reach)));
+}
 
 /** Metres that pushing off a jump leaves the hands behind. */
 const PUSH_OFF_DROP = 0.12;

@@ -1,5 +1,5 @@
 import { ATLAS_SIZE, DEPTH_RANGE, SHAPE_COUNT, SLOPE_RANGE } from '../core/paint/splatRelief.ts';
-import { FLAT, SHAPE_REACH } from '../core/paint/splatShape.ts';
+import { SHAPE_REACH } from '../core/paint/splatShape.ts';
 import {
   DRIP_REACH,
   DRIP_STEEPNESS,
@@ -98,12 +98,8 @@ const float SLOPE_RANGE = ${float(SLOPE_RANGE)};
  */
 const float WRAPS_FROM = 0.05;
 const float WRAPS_TO = -0.4;
-/** Turned by less than FLAT. */
-const float FACES_SAME = 0.9998;
 /** Flutes begin to blur together once a pixel covers this many metres. */
 const float FLUTES_FADE = 0.012;
-/** Slopes gentler than this are as good as flat. */
-const float FLAT = ${float(FLAT)};
 /** Seconds for paint to spread out once it hits. */
 const float SPREAD_TIME = ${float(SPREAD_TIME)};
 /** Paint is a slightly different hue where it is thin. */
@@ -125,8 +121,12 @@ const float DRIP_WIDTH = 0.026;
 const float DRIP_TOP = 0.45;
 const float DRIP_SHORTEST = 0.8;
 const float DRIP_SPAN = 0.66;
+/** How soon a step in or out stops them. */
+const float DRIP_GAP = 2.5;
 /** How smoothly they leave the splat. */
 const float DRIP_WEBBING = 0.05;
+/** Slopes this level stop them. On anything steeper they run on. */
+const float FLOOR = 0.95;
 /** How many times wider they spread where they meet a floor, once this much more has run down. */
 const float PUDDLE = 2.6;
 const float PUDDLE_DEPTH = 0.08;
@@ -204,9 +204,10 @@ Film splatShape(int id, vec3 offset, vec3 along, vec3 across, vec2 size, float p
 
 /**
  * Lets paint on a wall run straight down. The place is given as (across, down, out from the wall), in
- * radii. Where a run meets the floor, it gathers there.
+ * radii. Where a run meets the floor, it gathers there. Runs end within the splat's reach, or they would
+ * be cut off.
  */
-void addDrip(inout Film film, vec3 at, bool isFloor, vec3 side, vec3 down, float id, float age) {
+void addDrip(inout Film film, vec3 at, float turn, bool isFloor, vec3 side, vec3 down, float id, float age) {
   if (abs(at.x) > DRIP_SPAN) return;
   float column = floor(at.x / DRIP_SPACING);
   vec3 luck = randoms(vec2(id, column + 9.0));
@@ -215,7 +216,11 @@ void addDrip(inout Film film, vec3 at, bool isFloor, vec3 side, vec3 down, float
   float middle = (column + 0.3 + 0.4 * luck.y) * DRIP_SPACING;
   float thin = DRIP_WIDTH * (0.8 + 0.6 * luck.y);
   float bead = thin * 1.7;
-  float furthest = mix(DRIP_SHORTEST, DRIP_REACH - bead, luck.z * luck.z);
+  // Nor do they get far on something else altogether, that only happens to face the same way.
+  float setBack = at.z * (1.0 + DRIP_GAP * max(turn, 0.0));
+  float aside = middle * middle + setBack * setBack;
+  float longest = sqrt(max(DRIP_REACH * DRIP_REACH - aside, 0.0)) - 1.5 * bead;
+  float furthest = min(mix(DRIP_SHORTEST, DRIP_REACH, luck.z * luck.z), longest);
   float tip = mix(DRIP_TOP, furthest, settle(age / DRIP_TIME - 0.2 * luck.x));
   float width = mix(thin, bead, smoothstep(tip - 5.0 * bead, tip, at.y));
   vec2 fromSpine = vec2(at.x - middle, at.y - clamp(at.y, DRIP_TOP, tip));
@@ -237,13 +242,21 @@ bool isOn(float layer) {
 }
 
 /** Finds the point on a flat splat that ends up here. Matches unfold in the core, which says more. */
-vec3 unfold(vec3 offset, vec3 facing, vec3 fold) {
+vec3 unfold(vec3 offset, vec3 facing, vec3 normal, float turn) {
   float height = dot(offset, facing);
   vec3 flatOffset = offset - facing * height;
-  vec3 over = -fold * height;
-  float inward = max(-dot(over, flatOffset), 0.0) / max(dot(flatOffset, flatOffset), 1e-6);
+  vec3 outward = normal - facing * turn;
+  vec3 over = -outward * height;
+  float across = dot(flatOffset, flatOffset);
+  float inward = max(-dot(over, flatOffset), 0.0) / max(across, 1e-6);
   vec3 onward = over + flatOffset * (1.0 + 2.0 * inward);
-  return flatOffset + onward * (abs(height) / max(length(onward), 1e-6));
+  float further = mix(length(offset) - sqrt(across), abs(height), length(outward));
+  return flatOffset + onward * (further / max(length(onward), 1e-6));
+}
+
+/** Turns a direction along a splat by as much as the surface here is turned from where it hit. */
+vec3 foldedLean(vec3 lean, vec3 facing, vec3 normal, float turn) {
+  return lean - (facing + normal) * (dot(lean, normal) / (1.0 + turn));
 }
 
 /**
@@ -275,9 +288,7 @@ void lay(inout Coat coat, int id, vec3 normal, float pixel) {
   bool isInReach = distanceSquared < SHAPE_REACH * SHAPE_REACH * size.x * size.x;
   if (!isInReach && !isUnderDrips) return;
 
-  vec3 fold = normal - facing * turn;
-  fold /= max(length(fold), FLAT);
-  vec3 flatOffset = turn > FACES_SAME ? offset : unfold(offset, facing, fold);
+  vec3 flatOffset = unfold(offset, facing, normal, turn);
   Film film = Film(-DEPTH_RANGE, vec3(0.0), 0.0);
   if (isInReach) {
     vec3 along = smear.xyz / stretch;
@@ -286,10 +297,12 @@ void lay(inout Coat coat, int id, vec3 normal, float pixel) {
   if (isUnderDrips) {
     vec3 side = normalize(vec3(facing.z, 0.0, -facing.x));
     vec3 down = cross(side, facing);
-    bool isFloor = normal.y > DRIP_STEEPNESS;
-    vec3 from = isFloor ? offset : flatOffset;
-    vec3 at = vec3(dot(from, side), dot(from, down), dot(from, facing)) / radius;
-    addDrip(film, at, isFloor, side, down, float(id), uTime - past.w);
+    bool isFloor = normal.y > FLOOR;
+    float height = dot(offset, facing);
+    // Drips follow a surface around, but whatever is only set back or stands out they run straight over.
+    vec3 around = isFloor ? offset : offset - (normal - facing * turn) * height;
+    vec3 at = vec3(dot(around, side), dot(around, down), height) / radius;
+    addDrip(film, at, turn, isFloor, side, down, float(id), uTime - past.w);
   }
 
   film.depth -= 2.0 * DEPTH_RANGE * (1.0 - smoothstep(WRAPS_TO, WRAPS_FROM, turn));
@@ -303,7 +316,7 @@ void lay(inout Coat coat, int id, vec3 normal, float pixel) {
 
   float amount = smoothstep(-edge, edge, film.depth) * (1.0 - coat.paint.a);
   coat.paint += vec4(paint * coat.below, 1.0) * amount;
-  coat.lean += (film.lean - facing * dot(film.lean, fold)) * amount;
+  coat.lean += foldedLean(film.lean, facing, normal, turn) * amount;
   coat.below *= 1.0 - TUCK_SHADE * smoothstep(-TUCK, 0.0, film.depth);
 }
 

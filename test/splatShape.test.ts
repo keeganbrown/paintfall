@@ -122,7 +122,18 @@ describe('unfolding paint that has folded over an edge', () => {
     expect(distanceBetween(unfold(offset, UP, UP), offset)).toBeCloseTo(0);
   });
 
-  it('never brings anything nearer to the middle, so that nothing is cut off at its reach', () => {
+  it('changes smoothly as a surface curves, even one set back from what the paint hit', () => {
+    const offset = vec3(0.3, -0.15, 0.5);
+    const at = (degrees: number): Vec3 => {
+      const angle = (degrees * Math.PI) / 180;
+      return unfold(offset, UP, vec3(Math.sin(angle), Math.cos(angle), 0));
+    };
+    for (let degrees = -100; degrees < 100; degrees++) {
+      expect(distanceBetween(at(degrees), at(degrees + 1))).toBeLessThan(0.01);
+    }
+  });
+
+  it('brings nothing noticeably nearer to the middle, so that nothing is cut off at its reach', () => {
     const rng = createRng(5);
     const any = (): Vec3 => vec3(rng.range(-1, 1), rng.range(-1, 1), rng.range(-1, 1));
     for (let i = 0; i < 2000; i++) {
@@ -130,7 +141,7 @@ describe('unfolding paint that has folded over an edge', () => {
       const facing = normalize(any());
       const normal = normalize(any());
       if (dot(facing, normal) > 0.99) continue;
-      expect(length(unfold(offset, facing, normal))).toBeGreaterThan(length(offset) - 1e-6);
+      expect(length(unfold(offset, facing, normal))).toBeGreaterThan(0.96 * length(offset));
     }
   });
 });

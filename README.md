@@ -4,9 +4,9 @@ You are standing somewhere completely white. You can see one thing: a black door
 up. You have a gun that shoots paint.
 
 Paint what is in front of you to find out what it is. Climb anything. Hold your arms out and glide.
-Watch the sky: new pieces of the world keep falling out of it, more and more of them the further you
-get. You will hear them coming. Each casts a shadow exactly where it will land, and if the ground
-turns red, that is you. Gliding is twice as fast as running, so get up high when you can.
+Watch the sky: new pieces of the world keep falling out of it, faster, thicker and closer to you the
+further you get. You will hear them coming. Each casts a shadow exactly where it will land, and if the
+ground turns red, that is you. Gliding is twice as fast as running, so get up high when you can.
 
 Every world is generated from a seed, and each door leads to a longer one. Fall off the world, or get
 landed on, and you are back at level 1.
@@ -33,7 +33,7 @@ Open the address it prints. To play the same world again, add `?seed=` and a num
 | Run         | Hold Shift                               | Click the left stick while moving                     |
 | Turn        | Mouse                                    | Right stick                                           |
 | Jump        | Space                                    | A or X                                                |
-| Climb       | Hold right mouse or E, and use W A S D   | Grip near any surface, and pull                       |
+| Climb       | Hold right mouse or E, and use W A S D   | Grip near any surface, and pull. Let go to be thrown  |
 | Glide       | Hold Space while falling, steer with A D | Hold your arms out while falling, dip a hand to steer |
 
 ### Running it yourself for a phone

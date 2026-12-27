@@ -163,13 +163,46 @@ describe('climbing', () => {
     expect(swapped.origin.y).toBeCloseTo(lifted.origin.y, 1);
   });
 
-  it('throws the player on release, within limits', () => {
-    const flung = simulate(atWall, 0.2, [floor, block], (t) =>
-      gripAt(addScaled(onWall, vec3(0, -1, 0), t * 4)),
+  /** Pulls down at `speed` for 0.2 s, stops for `pause` seconds, lets go, and flies up. */
+  const throwHeight = (speed: number, pause = 0, dt = DT): number => {
+    const pull = 0.2;
+    const wall: Solid = { ...block, center: vec3(0, 20, -4), half: vec3(3, 20, 3) };
+    const pulled = simulate(
+      atWall,
+      pull + pause,
+      [floor, wall],
+      (t) => gripAt(addScaled(onWall, vec3(0, -1, 0), Math.min(t, pull) * speed)),
+      dt,
     );
-    const released = simulate(flung, DT, [floor, block], RESTING_INPUT);
-    expect(released.velocity.y).toBeGreaterThan(2);
-    expect(released.velocity.y).toBeLessThan(5);
+    let flying = simulate(pulled, dt, [floor, wall], RESTING_INPUT, dt);
+    while (flying.velocity.y > 0) flying = simulate(flying, dt, [floor, wall], RESTING_INPUT, dt);
+    return flying.origin.y - pulled.origin.y;
+  };
+
+  it('throws the player well up the wall when they pull hard and let go', () => {
+    expect(throwHeight(3)).toBeGreaterThan(0.9);
+    expect(throwHeight(4)).toBeGreaterThan(1.6);
+    expect(throwHeight(40)).toBeLessThan(3.5);
+  });
+
+  it('barely lifts a player who climbs gently', () => {
+    expect(throwHeight(0.8)).toBeLessThan(0.15);
+  });
+
+  it('forgives letting go a moment after the pull, but not much later', () => {
+    expect(throwHeight(4, 0.05)).toBeGreaterThan(throwHeight(4) * 0.4);
+    expect(throwHeight(4, 0.6)).toBeLessThan(0.1);
+  });
+
+  it('throws as far at any frame rate', () => {
+    expect(throwHeight(4, 0, 1 / 120)).toBeCloseTo(throwHeight(4, 0, 1 / 60), 0);
+  });
+
+  it('forgets how fast the player was falling when they catch hold', () => {
+    const falling: Player = { ...atWall, origin: vec3(0, 2, -0.5), velocity: vec3(0, -9, 0) };
+    const caught = simulate({ ...falling, mode: 'airborne' }, DT, [floor, block], gripAt(onWall));
+    expect(caught.mode).toBe('climbing');
+    expect(simulate(caught, DT, [floor, block], RESTING_INPUT).velocity.y).toBeGreaterThan(-1);
   });
 
   it('stands the player up after they pull themselves over a ledge', () => {

@@ -17,8 +17,10 @@ export const BODY_RADIUS = 0.25;
 
 /** How close a hand must be to a surface to grip it. */
 export const GRAB_REACH = 0.15;
-/** Caps the throw you get from letting go mid-pull. */
-export const MAX_FLING_SPEED = 5;
+/** Letting go mid-pull throws the player this many times faster than they were pulling. */
+export const FLING_BOOST = 1.5;
+/** Caps that throw. Enough to rise about 3 m. */
+export const MAX_FLING_SPEED = 7.5;
 
 /** Twice as fast as running, so that climbing up to glide is always worth it. */
 export const GLIDE_SPEED = 13;

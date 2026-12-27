@@ -21,6 +21,7 @@ import { glideDirection } from './glidePose.ts';
 import {
   AIR_ACCELERATION,
   BODY_RADIUS,
+  FLING_BOOST,
   GLIDE_ACCELERATION,
   GLIDE_SINK,
   GLIDE_SPEED,
@@ -82,8 +83,12 @@ const LEG_CENTER = STEP_HEIGHT + BODY_RADIUS;
 const GROUND_STICK = 0.3;
 const TURN_THRESHOLD = 0.6;
 const TURN_RELEASE = 0.3;
-/** Smooths tracking jitter out of the velocity you keep when you let go. */
-const FLING_SMOOTHING = 0.35;
+/**
+ * Seconds over which the speed of a pull is averaged, to smooth out tracking jitter. It is forgotten
+ * more slowly than it builds up, because people tend to let go just after the end of a pull.
+ */
+const PULL_BUILDS_OVER = 0.03;
+const PULL_FADES_OVER = 0.12;
 
 export function stepPlayer(player: Player, input: BodyInput, surface: Surface, dt: number): Player {
   const turned = applySnapTurn(player, input);
@@ -116,7 +121,7 @@ const holdAt = (player: Player, input: BodyInput, hand: HandName): Hold => ({
 /** Works out which hands are gripping. The most recent grip bears the weight. */
 function updateHold(player: Player, input: BodyInput, surface: Surface): Player {
   const gripping = { ...player.gripping };
-  let hold = player.hold;
+  let { hold, velocity } = player;
   for (const hand of HAND_NAMES) {
     const wantsGrip = input.hands[hand].grip;
     const justGrabbed =
@@ -124,27 +129,34 @@ function updateHold(player: Player, input: BodyInput, surface: Surface): Player 
       !gripping[hand] &&
       surface.distance(toWorld(player, input.hands[hand].position)) < GRAB_REACH;
     gripping[hand] = wantsGrip && (gripping[hand] || justGrabbed);
-    if (justGrabbed) hold = holdAt(player, input, hand);
+    if (justGrabbed) {
+      // Catching hold stops a fall dead, so that it does not count against the next throw.
+      if (!hold) velocity = ZERO;
+      hold = holdAt(player, input, hand);
+    }
   }
   if (hold && !gripping[hold.hand]) {
     const other: HandName = hold.hand === 'left' ? 'right' : 'left';
     hold = gripping[other] ? holdAt(player, input, other) : null;
+    if (!hold) velocity = fling(velocity);
   }
-  return { ...player, gripping, hold };
+  return { ...player, velocity, gripping, hold };
+}
+
+/** The throw a player gets from letting go while pulling themselves along at `pull`. */
+function fling(pull: Vec3): Vec3 {
+  const speed = length(pull) * FLING_BOOST;
+  return scale(pull, speed > MAX_FLING_SPEED ? MAX_FLING_SPEED / length(pull) : FLING_BOOST);
 }
 
 function climb(player: Player, hold: Hold, input: BodyInput, surface: Surface, dt: number): Player {
   const pull = sub(hold.anchor, toWorld(player, input.hands[hold.hand].position));
   const origin = moveHead(player.origin, player, input, pull, surface);
   const measured = scale(sub(origin, player.origin), 1 / dt);
-  const velocity = lerp(player.velocity, measured, FLING_SMOOTHING);
-  const speed = length(velocity);
-  return {
-    ...player,
-    origin,
-    velocity: speed > MAX_FLING_SPEED ? scale(velocity, MAX_FLING_SPEED / speed) : velocity,
-    mode: 'climbing',
-  };
+  const isSpeedingUp = length(measured) > length(player.velocity);
+  const averagedOver = isSpeedingUp ? PULL_BUILDS_OVER : PULL_FADES_OVER;
+  const velocity = lerp(player.velocity, measured, 1 - Math.exp(-dt / averagedOver));
+  return { ...player, origin, velocity, mode: 'climbing' };
 }
 
 /** While climbing only the head collides, so legs never snag on the ledge being climbed. */

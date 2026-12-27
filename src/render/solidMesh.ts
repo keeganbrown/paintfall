@@ -1,5 +1,5 @@
 import { ShapeUtils, Vector2 } from 'three';
-import { fluteCutter, type Loop, type Point } from '../core/world/outlines.ts';
+import { fluteCutter, type Point, signedArea } from '../core/world/outlines.ts';
 import type { Arc, Box, Cylinder, Prism, Shell, Solid } from '../core/world/solids.ts';
 
 /** Triangles ready for the GPU. */
@@ -31,18 +31,34 @@ function sidesFor(radius: number, turn = 2 * Math.PI): number {
 const steps = (from: number, to: number, count: number): number[] =>
   Array.from({ length: count + 1 }, (_, i) => from + ((to - from) * i) / count);
 
+const circles = new Map<number, readonly Point[]>();
+
+/** Points around a circle. Remembered, as thousands of round things are made of the same few. */
+function unitCircle(sides: number): readonly Point[] {
+  const known = circles.get(sides);
+  if (known) return known;
+  const circle = steps(0, 2 * Math.PI, sides)
+    .slice(1)
+    .map((angle) => ({ x: Math.cos(angle), z: Math.sin(angle) }));
+  circles.set(sides, circle);
+  return circle;
+}
+
 /** A point on an outline, and which way its edge faces there. */
 type RimPoint = Readonly<{ x: number; z: number; nx: number; nz: number }>;
 /** The same for the outline that something round has when cut down its middle. */
 type ProfilePoint = Readonly<{ r: number; y: number; nr: number; ny: number }>;
 type Corners = readonly [number, number, number];
 
+/** Corners, and triangles, to begin with room for. */
+const INITIAL_ROOM = 1 << 16;
+
 /** Collects many solids into one mesh, whose surfaces are where `solidDistance` says they are. */
 export class MeshBuilder {
-  #positions = new Float32Array(3 * 8192);
-  #normals = new Int8Array(4 * 8192);
-  #pieces = new Uint16Array(8192);
-  #indices = new Uint32Array(3 * 16384);
+  #positions = new Float32Array(3 * INITIAL_ROOM);
+  #normals = new Int8Array(4 * INITIAL_ROOM);
+  #pieces = new Uint16Array(INITIAL_ROOM);
+  #indices = new Uint32Array(3 * INITIAL_ROOM);
   #corners = 0;
   #indexCount = 0;
   #solid: Solid = { kind: 'sphere', center: { x: 0, y: 0, z: 0 }, radius: 0 };
@@ -97,16 +113,15 @@ export class MeshBuilder {
 
   #addBox({ half, bevel = 0, taper = 1 }: Box): void {
     const first = this.#corners;
+    const lean = (1 - taper) / (2 * half.y);
     for (const { at, facing } of BOX_CORNERS) {
       // Each face stops short of the edges, leaving a gap for the bevel to fill.
-      const reach = (axis: 'x' | 'y' | 'z'): number =>
-        at[axis] * (facing[axis] === 0 ? half[axis] - bevel : half[axis]);
-      const y = reach('y');
-      const scale = 1 + ((taper - 1) * (y + half.y)) / (2 * half.y);
-      const lean = (across: 'x' | 'z'): number =>
-        Math.abs(facing[across]) * ((1 - taper) / (2 * half.y)) * half[across];
-      const up = facing.y + lean('x') + lean('z');
-      this.#corner(reach('x') * scale, y, reach('z') * scale, facing.x, up, facing.z);
+      const y = at.y * (half.y - (facing.y === 0 ? bevel : 0));
+      const scale = 1 - lean * (y + half.y);
+      const x = at.x * (half.x - (facing.x === 0 ? bevel : 0)) * scale;
+      const z = at.z * (half.z - (facing.z === 0 ? bevel : 0)) * scale;
+      const across = Math.abs(facing.x) * half.x + Math.abs(facing.z) * half.z;
+      this.#corner(x, y, z, facing.x, facing.y + lean * across, facing.z);
     }
     const triangles = bevel > 0 ? BEVELLED_BOX : PLAIN_BOX;
     for (const [a, b, c] of triangles) this.#triangle(first + a, first + b, first + c);
@@ -158,10 +173,11 @@ export class MeshBuilder {
 
   #addPrism({ loops, halfHeight, taper = 1 }: Prism): void {
     for (const loop of loops) {
+      const isOuter = loop === loops[0];
+      const isRightOutward = signedArea(loop) > 0 === isOuter;
       loop.forEach((from, i) => {
         const to = loop[(i + 1) % loop.length] as Point;
-        const isOuter = loop === loops[0];
-        this.#wall(flatEdge(from, to, turnsLeft(loop) === isOuter), halfHeight, taper);
+        this.#wall(flatEdge(from, to, isRightOutward), halfHeight, taper);
       });
     }
     const flat = loops.map((loop) => loop.map(({ x, z }) => new Vector2(x, z)));
@@ -219,12 +235,9 @@ export class MeshBuilder {
   /** Spins a profile about the upright axis. */
   #revolve(profile: readonly ProfilePoint[], sides: number): void {
     const first = this.#corners;
+    const circle = unitCircle(sides);
     for (const { r, y, nr, ny } of profile) {
-      for (let i = 0; i < sides; i++) {
-        const angle = (2 * Math.PI * i) / sides;
-        const [x, z] = [Math.cos(angle), Math.sin(angle)];
-        this.#corner(r * x, y, r * z, nr * x, ny, nr * z);
-      }
+      for (const { x, z } of circle) this.#corner(r * x, y, r * z, nr * x, ny, nr * z);
     }
     for (let ring = 0; ring < profile.length - 1; ring++) {
       const a = profile[ring] as ProfilePoint;
@@ -291,9 +304,6 @@ function grown<T extends Float32Array | Int8Array | Uint16Array | Uint32Array>(f
   roomier.set(full);
   return roomier;
 }
-
-const turnsLeft = (loop: Loop): boolean => ShapeUtils.area(loop.map(toVector)) > 0;
-const toVector = ({ x, z }: Point): Vector2 => new Vector2(x, z);
 
 function flatEdge(from: Point, to: Point, isRightOutward: boolean): RimPoint[] {
   const length = Math.hypot(to.x - from.x, to.z - from.z);

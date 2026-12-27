@@ -61,6 +61,12 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   the map, which `core/world/footprint.ts` reduces to a few patches, each with the height of its
   underside; it is left off ground too far below to be in danger, such as inside an arch. It turns red
   when `Skyfall.warningTo` says it will hit the player. Both use the same footprints, so they agree.
+- **Nobody can be stuck** (`core/player/rescue.ts`). `followHead` in `player.ts` keeps a head that has
+  really moved, in the player's room, from passing through walls. Someone who stands up where there is no
+  headroom is `isStooping`: only their legs collide until they are out. `Skyfall` drops nothing that would
+  shut the player in (`core/world/shutIn.ts`). Should they be trapped anyway, `Lookout` notices that they
+  keep trying, rehearses every way out on a copy of them, a few steps per frame, and if there is none,
+  `Game` moves them to the nearest open ground while ink covers the view, and says `rescued`.
 - **Sound** (`src/audio`) is synthesised, with no files to load. Short sounds are plain data in
   `recipes.ts`, played by `Kit`; `foley.ts` says which event makes which. `Soundscape` adds what goes
   on all the time: wind, the exit's hum, falling pieces. `Stage` is the way out to the speakers: the

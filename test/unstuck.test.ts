@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { Game, type GameEvent } from '../src/core/game.ts';
 import { type Vec3, vec3 } from '../src/core/math.ts';
 import { type BodyInput, RESTING_INPUT } from '../src/core/player/bodyInput.ts';
 import { headPosition, type Player, spawnPlayer, stepPlayer } from '../src/core/player/player.ts';
-import { Lookout, nearestSafeSpot } from '../src/core/player/rescue.ts';
+import { Lookout, nearestSafeSpot, RESCUE } from '../src/core/player/rescue.ts';
 import { BODY_RADIUS } from '../src/core/player/tuning.ts';
 import { generateLevel, type Level } from '../src/core/world/level.ts';
 import { block } from '../src/core/world/masonry.ts';
@@ -249,4 +250,48 @@ it('no piece lands so as to shut in someone standing between walls', () => {
   for (let t = 0; t < 60; t += DT) sky.advance(t, player);
   expect(sky.drops.length).toBeGreaterThan(20);
   expect(isShutIn(sky.terrain, vec3(0, 1.6, -12), BODY_RADIUS)).toBe(false);
+});
+
+describe('a game in which the player is trapped', () => {
+  const base = generateLevel(1, 1);
+  const { x, z } = base.spawn;
+  const cell = [-1, 1].flatMap((side) => [
+    block(vec3(x + side * 0.7, 0, z), 0.2, 2.6, 0.9),
+    block(vec3(x, 0, z + side * 0.7), 0.9, 2.6, 0.2),
+  ]);
+  const lid = block(vec3(x, 2.6, z), 0.9, 0.3, 0.9);
+  const level: Level = { ...base, solids: [...base.solids, ...cell, lid], shapes: [] };
+  const walking: BodyInput = { ...RESTING_INPUT, move: { x: 0, y: 1 } };
+
+  /** Plays until they are free, or for `seconds`. */
+  function play(game: Game, input: BodyInput, seconds: number): GameEvent[] {
+    const events: GameEvent[] = [];
+    for (let t = 0; t < seconds; t += DT) events.push(...game.step(input, DT));
+    return events;
+  }
+
+  it('puts them down just outside, once, behind closed ink', () => {
+    const game = new Game(1, 1, () => level);
+    const before = headPosition(game.player, RESTING_INPUT);
+    let rescues = 0;
+    let movedAt: number | null = null;
+    for (let t = 0; t < 12 && movedAt === null; t += DT) {
+      const { origin } = game.player;
+      rescues += game.step(walking, DT).filter(({ type }) => type === 'rescued').length;
+      const leap = Math.hypot(game.player.origin.x - origin.x, game.player.origin.z - origin.z);
+      if (leap > 0.5) movedAt = game.rescueTime;
+    }
+    expect(rescues).toBe(1);
+    expect(movedAt).toBeCloseTo(RESCUE.closing, 1);
+    const after = headPosition(game.player, RESTING_INPUT);
+    expect(isShutIn(game.surface, after, BODY_RADIUS)).toBe(false);
+    expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeLessThan(4);
+    expect(play(game, RESTING_INPUT, 2).map(({ type }) => type)).not.toContain('rescued');
+    expect(game.rescueTime).toBeNull();
+  });
+
+  it('leaves them be while they are only standing there', () => {
+    const game = new Game(1, 1, () => level);
+    expect(play(game, RESTING_INPUT, 20)).toEqual([]);
+  });
 });

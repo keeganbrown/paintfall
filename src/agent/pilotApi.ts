@@ -1,6 +1,7 @@
 import type { App } from '../app.ts';
 import { TurnClock } from '../clock.ts';
 import {
+  blendQuat,
   distanceBetween,
   FORWARD,
   fromYawPitch,
@@ -327,15 +328,6 @@ function blend(from: BodyInput, to: BodyInput, t: number): BodyInput {
     },
     hands,
   };
-}
-
-/** Normalised linear blend, taking the shorter way round. */
-function blendQuat(a: Quat, b: Quat, t: number): Quat {
-  const sign = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -1 : 1;
-  const mix = (p: number, q: number): number => p * (1 - t) * sign + q * t;
-  const q = { x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z), w: mix(a.w, b.w) };
-  const size = Math.hypot(q.x, q.y, q.z, q.w);
-  return { x: q.x / size, y: q.y / size, z: q.z / size, w: q.w / size };
 }
 
 const round = (n: number): number => Math.round(n * 100) / 100;

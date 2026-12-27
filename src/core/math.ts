@@ -60,12 +60,48 @@ export const rotate = (q: Quat, v: Vec3): Vec3 => {
   return add(addScaled(v, t, q.w), cross(u, t));
 };
 
+export const pitchBy = (angle: number): Quat => ({
+  x: Math.sin(angle / 2),
+  y: 0,
+  z: 0,
+  w: Math.cos(angle / 2),
+});
+export const yawBy = (angle: number): Quat => ({
+  x: 0,
+  y: Math.sin(angle / 2),
+  z: 0,
+  w: Math.cos(angle / 2),
+});
+/** Positive roll leans left. */
+export const rollBy = (angle: number): Quat => ({
+  x: 0,
+  y: 0,
+  z: Math.sin(angle / 2),
+  w: Math.cos(angle / 2),
+});
+
 /** Positive yaw turns left; positive pitch looks up. */
 export const fromYawPitch = (yaw: number, pitch: number): Quat =>
-  multiply(
-    { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) },
-    { x: Math.sin(pitch / 2), y: 0, z: 0, w: Math.cos(pitch / 2) },
-  );
+  multiply(yawBy(yaw), pitchBy(pitch));
+
+export const conjugate = ({ x, y, z, w }: Quat): Quat => ({ x: -x, y: -y, z: -z, w });
+
+/** Normalised linear blend, taking the shorter way round. */
+export function blendQuat(a: Quat, b: Quat, t: number): Quat {
+  const sign = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -1 : 1;
+  const mix = (p: number, q: number): number => p * (1 - t) * sign + q * t;
+  const q = { x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z), w: mix(a.w, b.w) };
+  const size = Math.hypot(q.x, q.y, q.z, q.w);
+  return { x: q.x / size, y: q.y / size, z: q.z / size, w: q.w / size };
+}
+
+/** The orientation that points forward along `forward` (a unit vector), with its top toward `up`. */
+export function facing(forward: Vec3, up: Vec3): Quat {
+  const yaw = Math.atan2(-forward.x, -forward.z);
+  const level = fromYawPitch(yaw, Math.asin(clamp(forward.y, -1, 1)));
+  const top = rotate(conjugate(level), up);
+  return multiply(level, rollBy(Math.atan2(-top.x, top.y)));
+}
 
 /** The compass heading an orientation faces, ignoring pitch and roll. */
 export const yawOf = (q: Quat): number => {

@@ -24,20 +24,20 @@ import {
 import { type FlatControls, FlatPilot, IDLE_CONTROLS } from './core/pilot/flatPilot.ts';
 import { type BodyInput, RESTING_INPUT } from './core/player/bodyInput.ts';
 import { eyeRise, type Gait, STANDING, stepGait } from './core/player/gait.ts';
-import { headPosition } from './core/player/player.ts';
+import { headPosition, toWorld } from './core/player/player.ts';
 import type { Level } from './core/world/level.ts';
 import { shadowStrength } from './core/world/skyfall.ts';
 import { pulseHand, VrInput } from './input/vrInput.ts';
-import { BallsView } from './render/ballsView.ts';
 import { BodyView } from './render/bodyView.ts';
 import { CardView } from './render/cardView.ts';
+import { EffectsView } from './render/effectsView.ts';
 import { createExitView } from './render/exitView.ts';
+import { FIELD_OF_VIEW, FlatCamera } from './render/flatCamera.ts';
 import { createSignView } from './render/signView.ts';
 import { VeilView } from './render/veilView.ts';
 import { WindView } from './render/windView.ts';
 import { WorldView } from './render/worldView.ts';
 
-const FIELD_OF_VIEW = 75;
 const NEAR = 0.03;
 const FAR = 700;
 const MAX_PIXEL_RATIO = 2;
@@ -68,7 +68,8 @@ export class App {
   /** Carries the camera and hands: the player's tracking space placed in the world. */
   readonly #rig = new Group();
   readonly #body = new BodyView();
-  readonly #balls = new BallsView();
+  readonly #effects = new EffectsView();
+  readonly #flatCamera = new FlatCamera(this.#camera);
   readonly #wind = new WindView();
   readonly #card = new CardView();
   readonly #veil = new VeilView();
@@ -94,8 +95,8 @@ export class App {
     this.#rig.add(this.#camera, this.#body.group);
     this.#scene.add(
       this.#rig,
-      this.#balls.mesh,
-      this.#wind.lines,
+      this.#effects.group,
+      this.#wind.mesh,
       this.#card.mesh,
       this.#veil.mesh,
       new HemisphereLight(0xffffff, 0x777788, 3),
@@ -158,7 +159,7 @@ export class App {
       this.#gait = stepGait(this.#gait, this.#groundSpeed(before, dt), dt);
     }
     if (steps.length === 0) this.#input = this.#readInput(frame, 0);
-    this.#draw();
+    this.#draw(steps.reduce((sum, dt) => sum + dt, 0));
   }
 
   /** How fast the player really moved: walking into a wall is not walking. */
@@ -175,13 +176,17 @@ export class App {
   }
 
   #show(event: GameEvent): void {
+    const head = headPosition(this.game.player, this.#input);
+    this.#body.react(event);
+    this.#effects.react(event, head);
+    this.#flatCamera.react(event, head, this.game.player.yaw);
     const session = this.renderer.xr.getSession();
     if (event.type === 'fired' && session) {
       pulseHand(session, event.hand, FIRE_HAPTIC.strength, FIRE_HAPTIC.ms);
     } else if (event.type === 'gripped' && session) {
       pulseHand(session, event.hand, GRIP_HAPTIC.strength, GRIP_HAPTIC.ms);
     } else if (event.type === 'died' && event.cause === 'crushed') {
-      this.sound.crush(headPosition(this.game.player, this.#input));
+      this.sound.crush(head);
     } else if (event.type === 'levelStarted') {
       this.#replaceLevel(event.level);
       this.onLevelStarted(event.level);
@@ -207,25 +212,41 @@ export class App {
     this.#scene.add(this.#sign);
   }
 
-  #draw(): void {
-    const { player, gunHand, hue, balls } = this.game;
-    const { sky, levelTime } = this.game;
+  /** `elapsed` is how much game time has passed since the last frame. */
+  #draw(elapsed: number): void {
+    const { player, gunHand, hue, balls, surface } = this.game;
+    const { sky, levelTime, time } = this.game;
     const rise = eyeRise(this.#gait) * (this.isInVr ? VR_STEP_SHARE : 1);
     this.#rig.position.set(player.origin.x, player.origin.y + rise, player.origin.z);
     this.#rig.rotation.y = player.yaw;
-    if (!this.isInVr) {
-      const { position: p, orientation: q } = this.#input.head;
-      this.#camera.position.set(p.x, p.y, p.z);
-      this.#camera.quaternion.set(q.x, q.y, q.z, q.w);
-    }
+    if (!this.isInVr) this.#flatCamera.update(this.#input.head, player, elapsed);
     if (this.#sign) this.#sign.visible = this.isInVr;
     this.#body.group.visible = this.isInVr || this.isFlatPlayerPresent;
     const head = headPosition(player, this.#input);
     const threat = sky.threatTo(head);
     const danger = threat ? shadowStrength(threat.height, 1) : 0;
-    this.#body.update(this.#input, player, gunHand, hue, danger);
-    this.#balls.update(balls);
-    this.#wind.update(head, player.velocity, player.mode === 'climbing');
+    const { isInVr } = this;
+    const { halfWidth } = this.#flatCamera;
+    this.#body.update(
+      {
+        input: this.#input,
+        player,
+        surface,
+        gait: this.#gait,
+        gunHand,
+        hue,
+        danger,
+        isInVr,
+        halfWidth,
+        rise,
+        time,
+      },
+      elapsed,
+    );
+    const { muzzle } = this.#body;
+    const source = toWorld(player, this.#input.hands[gunHand].position);
+    this.#effects.update({ balls, source, muzzle, carried: player.velocity }, elapsed);
+    this.#wind.update(head, player.velocity, player.mode === 'climbing', elapsed);
     this.#card.update(levelTime, head, player.yaw + yawOf(this.#input.head.orientation));
     this.#card.mesh.visible &&= this.isInVr || this.isFlatPlayerPresent;
     this.#veil.update(this.game.doom, head);

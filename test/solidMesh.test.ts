@@ -217,6 +217,25 @@ describe('curved walls laid on one another', () => {
     return Math.max(...crossings);
   }
 
+  it('share exactly the same corners, apart from at their ends', () => {
+    // A wall from a real level.
+    const halfHeight = 0.4313513796866154;
+    const height = 2 * halfHeight;
+    const [below, above] = [
+      { halfAngle: 1.2721949175000191, y: 0.4313513796866154 },
+      { halfAngle: 1.0972681163437665, y: 1.2940541390598463 },
+    ].map(({ halfAngle, y }) => {
+      const center = vec3(-7.248182640813076, y, -3.9604380016723275);
+      const wall = { ...course(halfAngle, 4.736851805805274, 0), center, halfHeight };
+      const corners = trianglesOf(wall as Solid).flatMap((triangle) => triangle.corners);
+      const isOnJoint = ({ y }: Vec3): boolean => Math.abs(y - height) < 1e-3;
+      return new Set(corners.filter(isOnJoint).map(({ x, y, z }) => `${x} ${y} ${z}`));
+    }) as [Set<string>, Set<string>];
+    // All but the four at its ends, where the one below carries on.
+    expect([...above].filter((corner) => !below.has(corner))).toHaveLength(4);
+    expect(above.size).toBeGreaterThan(12);
+  });
+
   it.each([
     { upper: 0.7, yaw: 0.4 },
     { upper: 0.53, yaw: 0.4 },

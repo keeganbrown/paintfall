@@ -1,8 +1,6 @@
 import {
-  BoxGeometry,
   BufferAttribute,
-  type BufferGeometry,
-  CylinderGeometry,
+  BufferGeometry,
   DataTexture,
   FloatType,
   GLSL3,
@@ -12,11 +10,9 @@ import {
   RGBAIntegerFormat,
   ShaderMaterial,
   Sphere,
-  SphereGeometry,
   UnsignedShortType,
   Vector3,
 } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   CELL_SIZE,
   type DirtyRange,
@@ -29,6 +25,7 @@ import { type Solid, solidBounds } from '../core/world/solids.ts';
 import { paintFragmentShader, paintVertexShader } from './paintShader.ts';
 import { createPaletteTexture } from './palette.ts';
 import { ShadowUniforms } from './shadowUniforms.ts';
+import { MeshBuilder, type MeshData } from './solidMesh.ts';
 import { splatAtlas } from './splatAtlas.ts';
 
 /** Column for what was there from the start. Shapes that fall come after it. */
@@ -68,6 +65,8 @@ export class WorldView {
   readonly #pieces: DataTexture;
   /** How many of the earliest pieces are as they will stay. Placing each of hundreds takes a while. */
   #settled = 0;
+  /** Per column of the pieces' texture: where in the mesh that piece ends. */
+  readonly #drawnUpTo: number[];
 
   constructor({ solids, shapes }: Level, paint: SplatStore) {
     this.#paint = paint;
@@ -80,11 +79,14 @@ export class WorldView {
     const { gridOrigin, gridSize } = paint;
     uniforms.uGridOrigin.value.set(gridOrigin.x, gridOrigin.y, gridOrigin.z);
     uniforms.uGridSize.value.set(gridSize.x, gridSize.y, gridSize.z);
-    const parts = [
-      ...highestFirst(solids).map((solid) => toGeometry(solid, PERMANENT)),
-      ...shapes.flatMap((shape, i) => shape.map((solid) => toGeometry(solid, i + 1))),
-    ];
-    this.mesh = new Mesh(mergeGeometries(parts), material);
+    const builder = new MeshBuilder();
+    for (const solid of highestFirst(solids)) builder.add(solid, PERMANENT);
+    this.#drawnUpTo = [builder.indexCount];
+    shapes.forEach((shape, i) => {
+      for (const solid of shape) builder.add(solid, i + 1);
+      this.#drawnUpTo.push(builder.indexCount);
+    });
+    this.mesh = new Mesh(toGeometry(builder.finish()), material);
     // Hands, gun and door go first, so that nothing is spent on what is behind them.
     this.mesh.renderOrder = 1;
     // Three.js works this out from every corner, only to sort by it.
@@ -109,6 +111,9 @@ export class WorldView {
       if (isSettled && i === this.#settled) this.#settled++;
       this.#pieces.needsUpdate = true;
     }
+    // Pieces fall in order, so whatever comes after the last one need not be drawn at all.
+    const lastColumn = (drops.at(-1)?.shape ?? PERMANENT - 1) + 1;
+    this.mesh.geometry.setDrawRange(0, this.#drawnUpTo[lastColumn] ?? 0);
     shadows.update(falling, time, threat);
     uniforms.uTime.value = time;
 
@@ -190,23 +195,10 @@ function createPieceTexture(count: number): DataTexture {
   return texture;
 }
 
-/** Tags every vertex with the column that says where it goes. */
-function toGeometry(solid: Solid, piece: number): BufferGeometry {
-  const { x, y, z } = solid.center;
-  const geometry = shapeOf(solid).translate(x, y, z);
-  const tags = new Float32Array(geometry.getAttribute('position').count).fill(piece);
-  return geometry.setAttribute('piece', new BufferAttribute(tags, 1));
-}
-
-function shapeOf(solid: Solid): BufferGeometry {
-  switch (solid.kind) {
-    case 'box': {
-      const { x, y, z } = solid.half;
-      return new BoxGeometry(2 * x, 2 * y, 2 * z).rotateY(solid.yaw);
-    }
-    case 'cylinder':
-      return new CylinderGeometry(solid.radius, solid.radius, 2 * solid.halfHeight, 40);
-    case 'sphere':
-      return new SphereGeometry(solid.radius, 48, 32);
-  }
+function toGeometry({ positions, normals, pieces, indices }: MeshData): BufferGeometry {
+  return new BufferGeometry()
+    .setAttribute('position', new BufferAttribute(positions, 3))
+    .setAttribute('normal', new BufferAttribute(normals, 4, true))
+    .setAttribute('piece', new BufferAttribute(pieces, 1))
+    .setIndex(new BufferAttribute(indices, 1));
 }

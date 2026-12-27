@@ -1,5 +1,6 @@
 import { addScaled, normalize, UP, type Vec3, vec3 } from '../math.ts';
-import { type Solid, solidBounds, solidDistance, solidTop } from './solids.ts';
+import { solidTop } from './heights.ts';
+import { type Bounds, mergeBounds, type Solid, solidBounds, solidDistance } from './solids.ts';
 
 /** Everything the game needs to know about geometry: how far away it is, and which way it faces. */
 export interface Surface {
@@ -12,11 +13,7 @@ export interface Surface {
 /** Distances beyond this are not resolved, which lets each lookup consider only nearby solids. */
 export const MAX_DISTANCE = 2;
 
-const CELL_SIZE = 4;
 const NORMAL_EPSILON = 1e-3;
-
-const cellOf = (v: number): number => Math.floor(v / CELL_SIZE);
-const cellKey = (cx: number, cz: number): string => `${cx},${cz}`;
 
 /** The direction in which a distance grows fastest: straight out from the nearest surface. */
 export function gradient(distance: (p: Vec3) => number, p: Vec3): Vec3 {
@@ -28,9 +25,82 @@ export function gradient(distance: (p: Vec3) => number, p: Vec3): Vec3 {
   );
 }
 
-/** The union of solids, bucketed into vertical columns for fast lookup. Solids can be added. */
+/** Bounds are kept because most solids nearby can be ruled out by them alone. */
+type Placed = Readonly<{ solid: Solid; bounds: Bounds }>;
+
+/** A few solids that move together, such as a piece that is falling. */
+export class Cluster {
+  readonly #parts: readonly Placed[];
+  readonly #bounds: Bounds;
+
+  constructor(solids: readonly Solid[]) {
+    this.#parts = solids.map((solid) => ({ solid, bounds: solidBounds(solid) }));
+    this.#bounds = mergeBounds(this.#parts.map(({ bounds }) => bounds));
+  }
+
+  /** Signed distance to the nearest of them, or `limit` if that is nearer. */
+  distance(p: Vec3, limit: number): number {
+    if (!isWithin(limit, p, this.#bounds)) return limit;
+    let nearest = limit;
+    for (const { solid, bounds } of this.#parts) {
+      if (isWithin(nearest, p, bounds)) nearest = Math.min(nearest, solidDistance(solid, p));
+    }
+    return nearest;
+  }
+}
+
+/** Numbers make far faster keys than strings. No level is anywhere near this many cells long. */
+const MAX_CELLS = 1 << 16;
+
+/** Sorts solids into square columns by where they are on the map, for fast lookup. */
+class Columns {
+  readonly #cellSize: number;
+  /** Solids are listed wherever they are within this distance of. */
+  readonly #margin: number;
+  readonly #lists = new Map<number, Placed[]>();
+
+  constructor(cellSize: number, margin: number) {
+    this.#cellSize = cellSize;
+    this.#margin = margin;
+  }
+
+  add(placed: Placed): void {
+    const { min, max } = placed.bounds;
+    const [fromX, toX] = [this.#cellOf(min.x - this.#margin), this.#cellOf(max.x + this.#margin)];
+    const [fromZ, toZ] = [this.#cellOf(min.z - this.#margin), this.#cellOf(max.z + this.#margin)];
+    for (let cx = fromX; cx <= toX; cx++) {
+      for (let cz = fromZ; cz <= toZ; cz++) {
+        const key = cx * MAX_CELLS + cz;
+        const list = this.#lists.get(key);
+        if (list) insertByTop(list, placed);
+        else this.#lists.set(key, [placed]);
+      }
+    }
+  }
+
+  at(x: number, z: number): readonly Placed[] {
+    return this.#lists.get(this.#cellOf(x) * MAX_CELLS + this.#cellOf(z)) ?? NOTHING;
+  }
+
+  #cellOf(v: number): number {
+    return Math.floor(v / this.#cellSize);
+  }
+}
+const NOTHING: readonly Placed[] = [];
+
+/** Keeps the highest first, so that whoever wants the highest can stop early. */
+function insertByTop(list: Placed[], placed: Placed): void {
+  const top = placed.bounds.max.y;
+  const place = list.findIndex(({ bounds }) => bounds.max.y < top);
+  if (place === -1) list.push(placed);
+  else list.splice(place, 0, placed);
+}
+
+/** The union of solids. More can be added. */
 export class Terrain implements Surface {
-  readonly #columns = new Map<string, Solid[]>();
+  readonly #nearby = new Columns(4, MAX_DISTANCE);
+  /** Only what is directly above or below, which is far less. */
+  readonly #overhead = new Columns(2, 0);
 
   constructor(solids: readonly Solid[]) {
     this.add(solids);
@@ -38,22 +108,16 @@ export class Terrain implements Surface {
 
   add(solids: readonly Solid[]): void {
     for (const solid of solids) {
-      const { min, max } = solidBounds(solid);
-      for (let cx = cellOf(min.x - MAX_DISTANCE); cx <= cellOf(max.x + MAX_DISTANCE); cx++) {
-        for (let cz = cellOf(min.z - MAX_DISTANCE); cz <= cellOf(max.z + MAX_DISTANCE); cz++) {
-          const key = cellKey(cx, cz);
-          const column = this.#columns.get(key);
-          if (column) column.push(solid);
-          else this.#columns.set(key, [solid]);
-        }
-      }
+      const placed = { solid, bounds: solidBounds(solid) };
+      this.#nearby.add(placed);
+      this.#overhead.add(placed);
     }
   }
 
   distance(p: Vec3): number {
     let nearest = MAX_DISTANCE;
-    for (const solid of this.#columnAt(p.x, p.z)) {
-      nearest = Math.min(nearest, solidDistance(solid, p));
+    for (const { solid, bounds } of this.#nearby.at(p.x, p.z)) {
+      if (isWithin(nearest, p, bounds)) nearest = Math.min(nearest, solidDistance(solid, p));
     }
     return nearest;
   }
@@ -65,16 +129,25 @@ export class Terrain implements Surface {
   /** The highest surface at (x, z), or null over a chasm. */
   heightAt(x: number, z: number): number | null {
     let highest: number | null = null;
-    for (const solid of this.#columnAt(x, z)) {
+    for (const { solid, bounds } of this.#overhead.at(x, z)) {
+      const { min, max } = bounds;
+      if (highest !== null && max.y <= highest) break;
+      if (x < min.x || x > max.x || z < min.z || z > max.z) continue;
       const top = solidTop(solid, x, z);
       if (top !== null && (highest === null || top > highest)) highest = top;
     }
     return highest;
   }
+}
 
-  #columnAt(x: number, z: number): readonly Solid[] {
-    return this.#columns.get(cellKey(cellOf(x), cellOf(z))) ?? [];
-  }
+/** Whether a point is nearer than `distance` to a solid's bounds, or inside them. */
+export function isWithin(distance: number, { x, y, z }: Vec3, { min, max }: Bounds): boolean {
+  if (distance <= 0)
+    return x > min.x && x < max.x && y > min.y && y < max.y && z > min.z && z < max.z;
+  const dx = Math.max(min.x - x, 0, x - max.x);
+  const dy = Math.max(min.y - y, 0, y - max.y);
+  const dz = Math.max(min.z - z, 0, z - max.z);
+  return dx * dx + dy * dy + dz * dz < distance * distance;
 }
 
 export const createSurface = (solids: readonly Solid[]): Terrain => new Terrain(solids);

@@ -15,6 +15,9 @@ import {
   record,
 } from './listening.ts';
 
+/** Nothing here looks at the picture, and without a GPU, pixels are what takes the time. */
+test.use({ viewport: { width: 320, height: 180 } });
+
 test.beforeEach(({ page }) => page.goto('/?agent=flat&seed=3').then(() => {}));
 
 const FAR_AWAY = 500;

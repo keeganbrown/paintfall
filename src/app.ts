@@ -35,6 +35,7 @@ import { EffectsView } from './render/effectsView.ts';
 import { ExitView } from './render/exitView.ts';
 import { FIELD_OF_VIEW, FlatCamera } from './render/flatCamera.ts';
 import { SignView } from './render/signView.ts';
+import { SwarmView } from './render/swarmView.ts';
 import { VeilView } from './render/veilView.ts';
 import { WindView } from './render/windView.ts';
 import { WorldView } from './render/worldView.ts';
@@ -81,6 +82,7 @@ export class App {
   readonly #wind = new WindView();
   readonly #card = new CardView();
   readonly #sign = new SignView();
+  readonly #swarm = new SwarmView();
   readonly #veil: VeilView;
   readonly #flatPilot = new FlatPilot();
   readonly #vrInput = new VrInput();
@@ -118,6 +120,7 @@ export class App {
       this.#wind.mesh,
       this.#card.mesh,
       this.#sign.mesh,
+      this.#swarm.group,
       this.#veil.mesh,
     );
     this.#world = this.#viewOf(this.game.level);
@@ -232,6 +235,7 @@ export class App {
     this.#body.react(event);
     this.#effects.react(event, head, this.game.player.origin);
     this.#flatCamera.react(event, head, this.game.player.yaw);
+    this.#swarm.react(event, this.game.surface, head);
     if (event.type === 'levelStarted') {
       this.#replaceLevel(event.level);
       this.onLevelStarted(event.level);
@@ -271,7 +275,7 @@ export class App {
   /** `elapsed` is how much game time has passed since the last frame. */
   #draw(elapsed: number): void {
     const { player, gunHand, hue, balls, surface } = this.game;
-    const { sky, levelTime, time } = this.game;
+    const { sky, swarm, levelTime, time } = this.game;
     const rise = this.#footing + eyeRise(this.#gait) * (this.isInVr ? VR_STEP_SHARE : 1);
     this.#rig.position.set(player.origin.x, player.origin.y + rise, player.origin.z);
     this.#rig.rotation.y = player.yaw;
@@ -282,7 +286,8 @@ export class App {
     /** Where the player sees from, which steps along more smoothly than they do. */
     const eyes = add(head, vec3(0, rise, 0));
     const threat = sky.warningTo(head, player);
-    const danger = threat ? shadowStrength(threat.height, 1) : 0;
+    const alarm = this.#swarm.alarmAt(swarm.warningTo(head, player), elapsed);
+    const danger = Math.max(alarm, threat ? shadowStrength(threat.height, 1) : 0);
     const { isInVr } = this;
     const { halfWidth } = this.#flatCamera;
     this.#body.update(
@@ -308,10 +313,12 @@ export class App {
     const veil = this.#veilNow(eyes);
     const { spawn } = this.game.level;
     if (length(horizontal(sub(head, spawn))) > MOVED_OFF) this.#dismissCard();
+    const heading = player.yaw + yawOf(this.#input.head.orientation);
+    this.#swarm.update(swarm, levelTime, eyes, heading, elapsed);
     this.#card.update(
       { levelTime, dismissedAt: this.#cardDismissedAt, veiled: veil.closed },
       eyes,
-      player.yaw + yawOf(this.#input.head.orientation),
+      heading,
       !isInVr && halfWidth < NARROW_VIEW,
     );
     this.#card.mesh.visible &&= this.isInVr || this.isFlatPlayerPresent;

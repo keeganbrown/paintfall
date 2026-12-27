@@ -1,6 +1,6 @@
 import { smoothstep } from './math.ts';
 
-export type CauseOfDeath = 'fell' | 'crushed';
+export type CauseOfDeath = 'fell' | 'crushed' | 'swarmed';
 
 /** How far the player has come since they last started from the beginning. */
 export type Journey = Readonly<{
@@ -28,6 +28,12 @@ const DISMISSAL = 0.7;
 /** How far ink may have closed over the view before the words are gone. */
 const GONE_BY = 0.35;
 
+const EPITAPHS: Record<CauseOfDeath, string> = {
+  fell: 'You fell',
+  crushed: 'You were crushed',
+  swarmed: 'You were swarmed',
+};
+
 /** `hint` is one line for a player who is still finding out how things work. */
 export function levelCard(
   level: number,
@@ -43,7 +49,7 @@ export function levelCard(
         ? `${reached}, your furthest.`
         : `${reached}. Your furthest is ${furthest}.`;
     return {
-      title: death.cause === 'crushed' ? 'You were crushed' : 'You fell',
+      title: EPITAPHS[death.cause],
       lines: [hint ?? worth, `Back to level ${level}.`],
     };
   }

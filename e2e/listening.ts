@@ -16,6 +16,7 @@ const SOURCES = [
   ['/src/core/player/senses.ts', 'Senses'],
   ['/src/core/player/gait.ts', 'stepGait'],
   ['/src/core/player/player.ts', 'headPosition'],
+  ['/src/core/player/bodyInput.ts', 'RESTING_INPUT'],
   ['/src/core/pilot/autopilot.ts', 'Autopilot'],
   ['/src/core/pilot/flatPilot.ts', 'FlatPilot'],
 ] as const;
@@ -34,6 +35,7 @@ export type Studio = Readonly<{
   Senses: typeof import('../src/core/player/senses.ts').Senses;
   stepGait: typeof import('../src/core/player/gait.ts').stepGait;
   headPosition: typeof import('../src/core/player/player.ts').headPosition;
+  RESTING_INPUT: typeof import('../src/core/player/bodyInput.ts').RESTING_INPUT;
   Autopilot: typeof import('../src/core/pilot/autopilot.ts').Autopilot;
   FlatPilot: typeof import('../src/core/pilot/flatPilot.ts').FlatPilot;
 }>;
@@ -224,6 +226,8 @@ export type Performance = Readonly<{
   seed: number;
   level: number;
   only?: string;
+  /** Has it begin with the swarm, as fierce as after this many seconds. */
+  swarm?: number;
 }>;
 export type Noticed = Readonly<{ time: number; type: string; secondsLeft?: number }>;
 
@@ -231,9 +235,10 @@ export type Noticed = Readonly<{ time: number; type: string; secondsLeft?: numbe
  * For `record`: the autopilot plays the game, painting as it goes. Its log is all that happened.
  * Given `only` one type of event, nothing else is heard.
  */
-export function playGame(studio: Studio, { seed, level, only }: Performance): Noticed[] {
+export function playGame(studio: Studio, { seed, level, only, swarm }: Performance): Noticed[] {
   const { stage, Soundscape, Game, Senses, stepGait, headPosition, Autopilot, FlatPilot } = studio;
   const game = new Game(seed, level);
+  if (swarm !== undefined) game.skipToSwarm(studio.RESTING_INPUT, swarm);
   const [soundscape, senses] = [new Soundscape(stage), new Senses()];
   const [autopilot, body] = [new Autopilot(), new FlatPilot()];
   const noticed: Noticed[] = [];

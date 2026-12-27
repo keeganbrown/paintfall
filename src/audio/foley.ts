@@ -1,11 +1,15 @@
 import type { GameEvent } from '../core/game.ts';
+import type { CauseOfDeath } from '../core/levelCard.ts';
 import { clamp, type Vec3 } from '../core/math.ts';
 import type { HandName } from '../core/player/bodyInput.ts';
 import { type Cue, urgencyOf } from '../core/player/senses.ts';
 import { MAX_FLING_SPEED } from '../core/player/tuning.ts';
+import type { Dart } from '../core/world/swarm.ts';
 import type { Place, Playing, Recipe } from './kit.ts';
 import {
   CRUSHED,
+  DART,
+  DART_SECONDS,
   FOOTSTEP,
   GRIP,
   JUMP,
@@ -13,9 +17,12 @@ import {
   LOST,
   NOTE,
   NOTE_PITCH,
+  POP,
   SHOT,
   SPLAT,
+  SWARMED,
   THROW,
+  TIME_UP,
   WARNING,
   WINGS_FOLD,
   WINGS_OPEN,
@@ -28,6 +35,15 @@ export type Sound = Playing & Readonly<{ recipe: Recipe }>;
 const HAND_PAN = 0.35;
 const FOOT_PAN = 0.15;
 const SPLAT_REACH = { near: 3, fade: 1 };
+const POP_REACH = { near: 3, fade: 1.3, range: 32 };
+/** Only darts that come near are worth hearing one by one. */
+const DART_REACH = { near: 2, fade: 1.6, range: 9 };
+
+const LAST_SOUNDS: Record<CauseOfDeath, Recipe> = {
+  fell: LOST,
+  crushed: CRUSHED,
+  swarmed: SWARMED,
+};
 /** A splat of this radius sounds at its written pitch. */
 const MIDDLING_SPLAT = 0.65;
 /** Landing at this speed is as loud as landing gets. */
@@ -57,13 +73,26 @@ export function soundsOf(event: GameEvent | Cue): readonly Sound[] {
     case 'warned':
       return [warning(urgencyOf(event.secondsLeft))];
     case 'died':
-      return [{ recipe: event.cause === 'crushed' ? CRUSHED : LOST }];
+      return [{ recipe: LAST_SOUNDS[event.cause] }];
+    case 'swarmBegan':
+      return [{ recipe: TIME_UP }];
+    case 'dartLoosed':
+      return [whistle(event.dart)];
+    case 'dartBurst':
+      return [{ recipe: POP, place: { at: event.dart.at, reach: POP_REACH } }];
     case 'levelCleared':
       return arrival(keyOf(event.level));
     default:
       return [];
   }
 }
+
+/** It is heard from where it will land, and timed to end there. */
+const whistle = ({ at, flightTime }: Dart): Sound => ({
+  recipe: DART,
+  place: { at, reach: DART_REACH },
+  after: Math.max(0, flightTime - DART_SECONDS),
+});
 
 const splat = (at: Vec3, radius: number): Sound => ({
   recipe: SPLAT,

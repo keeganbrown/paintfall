@@ -1,0 +1,91 @@
+import { Group } from 'three';
+import type { GameEvent } from '../core/game.ts';
+import { add, rotateY, smoothstep, type Vec3, vec3 } from '../core/math.ts';
+import { ease } from '../core/show/spring.ts';
+import type { Terrain } from '../core/world/surface.ts';
+import type { Peril, Swarm } from '../core/world/swarm.ts';
+import { DartsView } from './dartsView.ts';
+import { FlockView } from './flockView.ts';
+import { MarksView } from './marksView.ts';
+import { font, INK_ON_PAGE, TextPanel, writeLine } from './textPanel.ts';
+
+const WORDS = 'Time is up. Get to the door.';
+/** In millimetres. */
+const SIZE = { width: 1400, height: 140 };
+const TYPE = { size: 100, baseline: 104 };
+/** In metres from the eyes, below the crosshair and the horizon. */
+const PLACE = vec3(0, -0.5, -2.6);
+const TILT = Math.atan2(-PLACE.y, -PLACE.z);
+/** Drawn over everything, so that nothing can cut the words in half. */
+const RENDER_ORDER = 20;
+/** Seconds after the swarm begins. */
+const SHOWN = { from: 0.5, to: 5.5 };
+const FADE = 0.7;
+/** Per second: how quickly hands redden, and recover. They must not flicker when darts come thickly. */
+const ALARM = { rises: 12, falls: 3 };
+
+/** All that is seen of the swarm. It is there from the start, so that nothing has to be made ready. */
+export class SwarmView {
+  readonly group = new Group();
+  readonly #darts = new DartsView();
+  readonly #marks = new MarksView();
+  readonly #flock = new FlockView();
+  #alarm = 0;
+  readonly #notice = new TextPanel(SIZE.width, SIZE.height);
+
+  constructor() {
+    const { mesh } = this.#notice;
+    mesh.material.depthTest = false;
+    mesh.renderOrder = RENDER_ORDER;
+    this.#notice.draw((context) => {
+      context.textAlign = 'center';
+      context.font = font(600, TYPE.size);
+      writeLine(context, WORDS, SIZE.width / 2, TYPE.baseline, INK_ON_PAGE);
+    });
+    this.group.add(this.#darts.mesh, this.#marks.mesh, this.#flock.mesh, mesh);
+  }
+
+  react(event: GameEvent, terrain: Terrain, head: Vec3): void {
+    if (event.type === 'dartLoosed') {
+      this.#darts.add(event.dart);
+      this.#marks.add(event.dart, terrain);
+    } else if (event.type === 'swarmBegan') {
+      this.#flock.centre(head);
+    } else if (event.type === 'levelStarted') {
+      this.#darts.clear();
+      this.#marks.clear();
+      this.#alarm = 0;
+    }
+  }
+
+  /** How red the player's hands should be, from 0 to 1. */
+  alarmAt(peril: Peril | null, dt: number): number {
+    const { rises, falls } = ALARM;
+    this.#alarm = ease(this.#alarm, peril ? 1 : 0, peril ? rises : falls, dt);
+    return this.#alarm;
+  }
+
+  /** `heading` is the compass direction the player faces. */
+  update(swarm: Swarm, levelTime: number, eyes: Vec3, heading: number, dt: number): void {
+    this.group.visible = swarm.isLoose;
+    if (!swarm.isLoose) return;
+    const seconds = levelTime - swarm.startedAt;
+    this.#darts.update(levelTime);
+    this.#marks.update(levelTime);
+    this.#flock.update(seconds, swarm.intensity, eyes, dt);
+    this.#showNotice(seconds, eyes, heading);
+  }
+
+  #showNotice(seconds: number, eyes: Vec3, heading: number): void {
+    const { from, to } = SHOWN;
+    const opacity =
+      smoothstep(from, from + FADE, seconds) * (1 - smoothstep(to, to + FADE, seconds));
+    const { mesh } = this.#notice;
+    // Appears where the player is looking, but does not swing around with their head after that.
+    if (!mesh.visible) mesh.rotation.set(-TILT, heading, 0, 'YXZ');
+    mesh.visible = opacity > 0;
+    mesh.material.opacity = opacity;
+    const { x, y, z } = add(eyes, rotateY(PLACE, mesh.rotation.y));
+    mesh.position.set(x, y, z);
+  }
+}

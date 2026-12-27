@@ -3,6 +3,7 @@ import { hintFor, type Lessons, learnFrom, NOTHING_LEARNT } from '../src/core/le
 
 const fell = { type: 'died', level: 1, cause: 'fell' } as const;
 const crushed = { type: 'died', level: 1, cause: 'crushed' } as const;
+const swarmed = { type: 'died', level: 1, cause: 'swarmed' } as const;
 const cleared = { type: 'levelCleared', level: 1 } as const;
 const after = (...events: Parameters<typeof learnFrom>[1][]): Lessons =>
   events.reduce(learnFrom, NOTHING_LEARNT);
@@ -16,6 +17,7 @@ it('says what would have helped with the last death', () => {
   expect(hintFor(after(fell, fell))).toMatch(/glide/i);
   expect(hintFor(after(crushed))).toMatch(/red/i);
   expect(hintFor(after(fell, crushed))).toMatch(/red/i);
+  expect(hintFor(after(crushed, swarmed))).toMatch(/still/i);
 });
 
 it('never says the same thing twice running', () => {
@@ -28,7 +30,10 @@ it('says nothing more once the player has been through a door, even if they die 
 });
 
 it('is short enough to fit on the card', () => {
-  for (const lessons of [NOTHING_LEARNT, after(fell), after(fell, fell), after(crushed)]) {
+  for (const lessons of [
+    ...[NOTHING_LEARNT, after(fell), after(fell, fell)],
+    ...[after(crushed), after(swarmed)],
+  ]) {
     expect(hintFor(lessons)?.length).toBeLessThan(42);
   }
 });

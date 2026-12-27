@@ -1,5 +1,6 @@
 import type { App } from '../app.ts';
 import { TurnClock } from '../clock.ts';
+import type { Game } from '../core/game.ts';
 import {
   blendQuat,
   distanceBetween,
@@ -24,6 +25,7 @@ import {
   RESTING_INPUT,
 } from '../core/player/bodyInput.ts';
 import { headPosition, toWorld } from '../core/player/player.ts';
+import { secondsToImpact } from '../core/player/senses.ts';
 import { heightOf } from '../core/world/skyfall.ts';
 import { raycast } from '../core/world/surface.ts';
 import type { EmulatedHeadset } from './emulatedHeadset.ts';
@@ -194,11 +196,20 @@ export class PilotApi {
     return hit === null ? null : round(hit);
   }
 
+  /**
+   * Drops everything left in the sky at once, harmlessly, so that the swarm begins: from its opening, or
+   * as fierce as it gets `seconds` after that.
+   */
+  async skipToSwarm(seconds = 0): Promise<PilotState> {
+    this.#app.game.skipToSwarm(this.#app.input, seconds);
+    return this.run(TurnClock.STEP);
+  }
+
   state() {
     const { game, input, isInVr } = this.#app;
-    const { player, level, surface, sky, levelTime } = game;
+    const { player, level, surface, sky, swarm, levelTime } = game;
     const eye = headPosition(player, input);
-    const threat = sky.warningTo(eye, player);
+    const dangerIn = secondsToImpact(game, eye);
     const toExit = rotateY(sub(level.exit, eye), -(player.yaw + yawOf(input.head.orientation)));
     const hand = (name: HandName) => {
       const position = toWorld(player, input.hands[name].position);
@@ -224,7 +235,7 @@ export class PilotApi {
       gunHand: game.gunHand,
       splats: game.paint.total,
       /** Seconds until something lands on the player if they stay put; null if they are safe. */
-      dangerIn: threat ? round(threat.secondsLeft) : null,
+      dangerIn: dangerIn === null ? null : round(dangerIn),
       sky: {
         landed: sky.drops.length - sky.falling.length,
         stillToCome: sky.stillToCome,
@@ -235,6 +246,13 @@ export class PilotApi {
           /** Metres across the ground from the player to its middle. */
           distance: round(Math.hypot(drop.at.x - eye.x, drop.at.z - eye.z)),
         })),
+      },
+      swarm: {
+        isLoose: swarm.isLoose,
+        intensity: round(swarm.intensity),
+        flying: swarm.flying.length,
+        /** The mark nearest to the player's feet, by how far away it is and when it will burst. */
+        nearest: nearestMark(game),
       },
       exit: {
         position: roundVec(level.exit),
@@ -333,6 +351,15 @@ function blend(from: BodyInput, to: BodyInput, t: number): BodyInput {
     },
     hands,
   };
+}
+
+function nearestMark({ swarm, player, levelTime }: Game) {
+  const marks = swarm.flying.map(({ at, loosedAt, flightTime }) => ({
+    at: roundVec(at),
+    distance: round(distanceBetween(at, player.origin)),
+    secondsLeft: round(loosedAt + flightTime - levelTime),
+  }));
+  return marks.sort((a, b) => a.distance - b.distance)[0] ?? null;
 }
 
 const round = (n: number): number => Math.round(n * 100) / 100;

@@ -1,6 +1,7 @@
-import { clamp, distanceBetween, length } from '../math.ts';
-import type { Skyfall, Threat } from '../world/skyfall.ts';
+import { clamp, distanceBetween, length, type Vec3 } from '../math.ts';
+import type { Skyfall } from '../world/skyfall.ts';
 import type { Surface } from '../world/surface.ts';
+import type { Swarm } from '../world/swarm.ts';
 import { type BodyInput, HAND_NAMES, type HandName } from './bodyInput.ts';
 import { type Footfall, footfall, type Gait, STANDING } from './gait.ts';
 import { headPosition, type Player, toWorld } from './player.ts';
@@ -35,6 +36,7 @@ type Situation = Readonly<{
   player: Player;
   surface: Pick<Surface, 'distance'>;
   sky: Pick<Skyfall, 'warningTo'>;
+  swarm: Pick<Swarm, 'warningTo'>;
 }>;
 
 /** Pays attention to the game on behalf of the player's ears and hands. */
@@ -52,7 +54,8 @@ export class Senses {
   }
 
   /** Call after each step of the game, with how the player is walking. */
-  step({ player, surface, sky }: Situation, input: BodyInput, gait: Gait, dt: number): Cue[] {
+  step(situation: Situation, input: BodyInput, gait: Gait, dt: number): Cue[] {
+    const { player, surface } = situation;
     const cues: Cue[] = [];
     const step = footfall(this.#gait, gait);
     if (step) cues.push({ type: 'footfall', ...step });
@@ -65,7 +68,7 @@ export class Senses {
 
     this.#feelAir(dt, cues);
     this.#feelForHolds(player, surface, input, cues);
-    this.#heedThreat(sky.warningTo(headPosition(player, input), player), dt, cues);
+    this.#heedDanger(secondsToImpact(situation, headPosition(player, input)), dt, cues);
     return cues;
   }
 
@@ -91,12 +94,22 @@ export class Senses {
     }
   }
 
-  #heedThreat(threat: Threat | null, dt: number, cues: Cue[]): void {
+  #heedDanger(secondsLeft: number | null, dt: number, cues: Cue[]): void {
     this.#sinceWarning += dt;
-    if (!threat || this.#sinceWarning < 1 / alarmRate(threat.secondsLeft)) return;
+    if (secondsLeft === null || this.#sinceWarning < 1 / alarmRate(secondsLeft)) return;
     this.#sinceWarning = 0;
-    cues.push({ type: 'warned', secondsLeft: threat.secondsLeft });
+    cues.push({ type: 'warned', secondsLeft });
   }
+}
+
+/** Seconds until something kills someone who carries on as they are, or null if nothing will soon. */
+export function secondsToImpact(
+  { player, sky, swarm }: Pick<Situation, 'player' | 'sky' | 'swarm'>,
+  head: Vec3,
+): number | null {
+  const [piece, dart] = [sky.warningTo(head, player), swarm.warningTo(head, player)];
+  if (!piece || !dart) return (piece ?? dart)?.secondsLeft ?? null;
+  return Math.min(piece.secondsLeft, dart.secondsLeft);
 }
 
 /** From 0 for a threat that has only just appeared, to 1 for one that is here. */

@@ -1,10 +1,23 @@
 import type { Game } from '../game.ts';
-import { add, FORWARD, horizontal, length, rotateY, sub, type Vec3, vec3 } from '../math.ts';
+import {
+  add,
+  addScaled,
+  FORWARD,
+  horizontal,
+  length,
+  rotateY,
+  scale,
+  sub,
+  type Vec3,
+  vec3,
+} from '../math.ts';
 import type { Player } from '../player/player.ts';
+import { GLIDE_SPEED, RUN_SPEED } from '../player/tuning.ts';
 import type { Level } from '../world/level.ts';
 import type { Skyfall } from '../world/skyfall.ts';
 import { raycast } from '../world/surface.ts';
-import { type FlatControls, IDLE_CONTROLS } from './flatPilot.ts';
+import { hitTime } from '../world/swarm.ts';
+import { CLIMB_SPEED, type FlatControls, IDLE_CONTROLS } from './flatPilot.ts';
 
 const CHEST_HEIGHT = 1.25;
 const WALL_LOOKAHEAD = 1.2;
@@ -22,6 +35,18 @@ const HEAD_HEIGHT = 1.6;
 const ESCAPE_LOOKAHEAD = 2;
 /** Turns to try from straight away from the piece, if that way is not open. */
 const ESCAPE_TURNS = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4];
+/** Seconds before a new mark on the ground has sunk in. */
+const REACTION_TIME = 0.35;
+/** Turns to try from straight on when there is a mark in the way. */
+const GENTLE_SWERVES = 3;
+/** Other ways to go on a wall, best first. */
+const SIDLES = [
+  { x: 0, y: 1 },
+  { x: 1, y: 0 },
+  { x: -1, y: 0 },
+  { x: 0, y: -1 },
+];
+const SWERVES = [0, 0.35, -0.35, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.4, -2.4, Math.PI];
 
 /**
  * Plays a level through the flat controls by following its route. It proves that generated levels
@@ -36,7 +61,13 @@ export class Autopilot {
   #detourSide = 1;
   #detours = 0;
 
-  steer({ level, player, surface, sky }: Game, dt: number): FlatControls {
+  steer(game: Game, dt: number): FlatControls {
+    const controls = this.#follow(game, dt);
+    return game.swarm.isLoose ? hurry(controls, game, this.#detourLeft > 0) : controls;
+  }
+
+  /** Along the route, out from under anything that is coming down. */
+  #follow({ level, player, surface, sky }: Game, dt: number): FlatControls {
     if (level !== this.#level) this.#begin(level);
     const target = this.#currentTarget(level, player);
     const wayOut = escapeHeading(player, sky);
@@ -113,6 +144,56 @@ export class Autopilot {
     this.#closest = Number.POSITIVE_INFINITY;
     this.#stuckFor = 0;
   }
+}
+
+/**
+ * Runs, and keeps off any mark that the player would otherwise be on when it bursts. Only someone who is
+ * lost has to mind where the ground ends: the way across a chasm is off the edge.
+ */
+function hurry(controls: FlatControls, game: Game, isLost: boolean): FlatControls {
+  const running = { ...controls, run: true };
+  const { player, swarm, surface, levelTime } = game;
+  const body = { feet: player.origin, height: HEAD_HEIGHT };
+  const seen = swarm.flying.filter(({ loosedAt }) => levelTime - loosedAt > REACTION_TIME);
+  const isSafe = (velocity: Vec3): boolean =>
+    seen.every((dart) => hitTime(dart, body, velocity, levelTime, surface) === null);
+  if (player.mode === 'climbing') return sidle(running, player, isSafe);
+  return swerve(running, game, isLost, isSafe);
+}
+
+type IsSafe = (velocity: Vec3) => boolean;
+
+function swerve(
+  controls: FlatControls,
+  { player, surface }: Game,
+  isLost: boolean,
+  isSafe: IsSafe,
+): FlatControls {
+  const { mode, origin, yaw } = player;
+  const speed = mode === 'gliding' ? GLIDE_SPEED : RUN_SPEED * controls.moveY;
+  const isClear = (turn: number): boolean => {
+    const course = rotateY(FORWARD, yaw + controls.yaw + turn);
+    if (!isSafe(scale(course, speed))) return false;
+    if ((turn === 0 && !isLost) || mode !== 'grounded') return true;
+    const ahead = addScaled(origin, course, ESCAPE_LOOKAHEAD);
+    const floor = surface.heightAt(ahead.x, ahead.z);
+    return floor !== null && Math.abs(floor - origin.y) < CHEST_HEIGHT;
+  };
+  // Turning further than this in a glide would give up the height it takes to get across.
+  const turns = mode === 'grounded' ? SWERVES : SWERVES.slice(0, GENTLE_SWERVES);
+  const turn = turns.find(isClear) ?? 0;
+  return { ...controls, yaw: controls.yaw + turn };
+}
+
+/** On a wall, the only ways to go are up, down and along it. */
+function sidle(controls: FlatControls, { yaw }: Player, isSafe: IsSafe): FlatControls {
+  if (!controls.climb) return controls;
+  const right = rotateY(vec3(1, 0, 0), yaw + controls.yaw);
+  const ways = [{ x: controls.moveX, y: controls.moveY }, ...SIDLES];
+  const way = ways.find(({ x, y }) =>
+    isSafe(addScaled(vec3(0, y * CLIMB_SPEED, 0), right, x * CLIMB_SPEED)),
+  );
+  return way ? { ...controls, moveX: way.x, moveY: way.y } : controls;
 }
 
 /** The way to get out from under whatever is about to land on the player, if anything is. */

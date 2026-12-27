@@ -1,4 +1,4 @@
-import { FORWARD, type Quat, rotate, UP, type Vec3, ZERO } from '../core/math.ts';
+import { distanceBetween, FORWARD, type Quat, rotate, UP, type Vec3, ZERO } from '../core/math.ts';
 import { createEcho } from './echo.ts';
 
 const VOLUME = 1;
@@ -42,8 +42,11 @@ const GLIDE = 0.03;
 const FADE = 0.02;
 export const FADE_SECONDS = 5 * FADE;
 
-/** How a sound thins out with distance: full volume within `near` metres, then fading by `fade`. */
-export type Reach = Readonly<{ near: number; fade: number }>;
+/**
+ * How a sound thins out with distance: full volume within `near` metres, then fading by `fade`. Beyond
+ * `range`, if it has one, it is not worth playing.
+ */
+export type Reach = Readonly<{ near: number; fade: number; range?: number }>;
 
 /**
  * Where all sound is made: the listener, the hall around them, and the way out to the speakers. It
@@ -133,6 +136,10 @@ export class Stage {
       positionY: at.y,
       positionZ: at.z,
     });
+  }
+
+  isInRange(at: Vec3, { range = Number.POSITIVE_INFINITY }: Reach): boolean {
+    return distanceBetween(at, this.#head) <= range;
   }
 
   /** How loud something is from here: 1 up close, and less further away. */

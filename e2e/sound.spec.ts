@@ -18,26 +18,28 @@ import {
 test.beforeEach(({ page }) => page.goto('/e2e/quiet.html').then(() => {}));
 
 const FAR_AWAY = 500;
-type Scene = Partial<{ exit: number; airspeed: number; doom: number }>;
+const NO_SWARM = -1;
+type Scene = Partial<{ exit: number; airspeed: number; doom: number; swarm: number }>;
 
 /** What standing in an empty world sounds like, once it has settled down. */
 async function surroundings(page: Page, scene: Scene): Promise<Recording> {
   const recording = await record(
     page,
     7,
-    ({ stage, Soundscape, eachFrame }, { exit, airspeed, doom }) => {
+    ({ stage, Soundscape, eachFrame }, { exit, airspeed, doom, swarm: intensity }) => {
       const soundscape = new Soundscape(stage);
       const level = { number: 1, exit: { x: 0, y: 0, z: -exit } } as Parameters<
         typeof soundscape.update
       >[0]['level'];
       const sky = { falling: [] } as unknown as Parameters<typeof soundscape.update>[0]['sky'];
+      const swarm = { isLoose: intensity >= 0, intensity };
       const head = { x: 0, y: 1.6, z: 0 };
       const ahead = { x: 0, y: 0, z: 0, w: 1 };
       eachFrame((time) =>
-        soundscape.update({ level, sky, levelTime: time, doom }, head, ahead, airspeed),
+        soundscape.update({ level, sky, swarm, levelTime: time, doom }, head, ahead, airspeed),
       );
     },
-    { exit: FAR_AWAY, airspeed: 0, doom: 0, ...scene },
+    { exit: FAR_AWAY, airspeed: 0, doom: 0, swarm: NO_SWARM, ...scene },
   );
   return cut(recording, 4, 7);
 }
@@ -63,6 +65,8 @@ const recordEvent = (page: Page, event: GameEvent | Cue): Promise<Recording> =>
 
 test('what the player does is heard in proportion, and never harshly', async ({ page }) => {
   const at = { x: 0, y: 0, z: -3 };
+  const up = { x: 0, y: 1, z: 0 };
+  const dart = { number: 1, from: up, at, normal: up, loosedAt: 0, flightTime: 0.8 };
   const events = {
     shot: { type: 'fired', hand: 'right', hue: 0 },
     splat: { type: 'splatted', position: at, normal: at, radius: 0.65, hue: 0 },
@@ -78,6 +82,10 @@ test('what the player does is heard in proportion, and never harshly', async ({ 
     arrival: { type: 'levelCleared', level: 1 },
     laterArrival: { type: 'levelCleared', level: 12 },
     crushed: { type: 'died', level: 1, cause: 'crushed' },
+    swarmed: { type: 'died', level: 1, cause: 'swarmed' },
+    timeUp: { type: 'swarmBegan' },
+    whistle: { type: 'dartLoosed', dart },
+    pop: { type: 'dartBurst', dart },
   } as const satisfies Record<string, GameEvent | Cue>;
   const loudness = {} as Record<keyof typeof events, number>;
   for (const [name, event] of Object.entries(events)) {
@@ -91,9 +99,15 @@ test('what the player does is heard in proportion, and never harshly', async ({ 
   }
   expect(loudness.run).toBeGreaterThan(loudness.walk + 2);
   expect(loudness.hardLanding).toBeGreaterThan(loudness.softLanding + 6);
-  for (const own of ['shot', 'splat', 'walk', 'run', 'grip', 'jump', 'throw'] as const) {
+  for (const own of [
+    ...(['shot', 'splat', 'walk', 'run', 'grip', 'jump', 'throw'] as const),
+    ...(['whistle', 'pop'] as const),
+  ]) {
     expect(loudness.warning, `a warning over a ${own}`).toBeGreaterThan(loudness[own] + 2);
-    expect(loudness.crushed, `being crushed over a ${own}`).toBeGreaterThan(loudness[own] + 8);
+    expect(loudness.timeUp, `the swarm coming over a ${own}`).toBeGreaterThan(loudness[own] + 4);
+    for (const end of ['crushed', 'swarmed'] as const) {
+      expect(loudness[end], `${end} over a ${own}`).toBeGreaterThan(loudness[own] + 8);
+    }
   }
   expect(Math.abs(loudness.arrival - loudness.laterArrival)).toBeLessThan(3);
 });
@@ -192,6 +206,20 @@ test('falling sounds fade out without a click when their level ends', async ({ p
   expect(loudest(after)).toBeLessThan(loudest(during) - 15);
 });
 
+/** How much of what is heard, while the game gives a warning, is the warning. In decibels. */
+function shareOfWarnings(everything: Recording, warnings: Recording, log: Noticed[]): number {
+  const warned = log.filter(({ type }) => type === 'warned');
+  expect(warned.length).toBeGreaterThan(3);
+  // The warning is made of two bands of pitch. In one or the other, it should be most of what is heard.
+  const shares = warned.map(({ time }) => {
+    const [warning, all] = [warnings, everything].map((part) => cut(part, time, time + 0.2));
+    if (!warning || !all) throw new Error('Nothing was recorded');
+    const share = (from: number, to: number) => loudest(warning, from, to) - loudest(all, from, to);
+    return Math.max(share(150, 300), share(500, 900));
+  });
+  return median(shares);
+}
+
 test('half a minute of level 10 stays clean, and warnings stand out', async ({ page }) => {
   const [seconds, game] = [32, { seed: 35, level: 10 }];
   const everything = await record(page, seconds, playGame, game);
@@ -202,14 +230,31 @@ test('half a minute of level 10 stays clean, and warnings stand out', async ({ p
   expect(median(levels), 'mostly quiet').toBeLessThan(-25);
   expect(levels.at(-1), 'never deafening').toBeLessThan(-12);
 
-  const warned = (everything.log as Noticed[]).filter(({ type }) => type === 'warned');
-  expect(warned.length).toBeGreaterThan(3);
-  // The warning is made of two bands of pitch. In one or the other, it should be most of what is heard.
-  const shares = warned.map(({ time }) => {
-    const [warning, all] = [warnings, everything].map((part) => cut(part, time, time + 0.2));
-    if (!warning || !all) throw new Error('Nothing was recorded');
-    const share = (from: number, to: number) => loudest(warning, from, to) - loudest(all, from, to);
-    return Math.max(share(150, 300), share(500, 900));
-  });
-  expect(median(shares)).toBeGreaterThan(-3);
+  const share = shareOfWarnings(everything, warnings, everything.log as Noticed[]);
+  expect(share).toBeGreaterThan(-3);
+});
+
+test('the swarm hums, louder and higher the fiercer it is, but never loudly', async ({ page }) => {
+  const [none, early, worst] = [
+    await surroundings(page, {}),
+    await surroundings(page, { swarm: 0 }),
+    await surroundings(page, { swarm: 1 }),
+  ];
+  expect(loudest(early)).toBeGreaterThan(loudest(none) + 8);
+  expect(loudest(worst)).toBeGreaterThan(loudest(early) + 6);
+  expect(loudest(worst)).toBeLessThan(-28);
+  expect(brightness(worst)).toBeGreaterThan(1.2 * brightness(early));
+  expect(brightness(worst)).toBeLessThan(3000);
+});
+
+test('the swarm at its worst stays clean, and warnings stand out', async ({ page }) => {
+  // A world in which the autopilot lasts that long.
+  const [seconds, game] = [16, { seed: 13, level: 3, swarm: 220 }];
+  const everything = await record(page, seconds, playGame, game);
+  const warnings = await record(page, seconds, playGame, { ...game, only: 'warned' });
+  expect(peakOf(everything)).toBeLessThan(0.95);
+  expect(Math.max(...loudnessOverTime(everything)), 'never deafening').toBeLessThan(-12);
+  const log = everything.log as Noticed[];
+  expect(log.filter(({ type }) => type === 'dartBurst').length).toBeGreaterThan(50);
+  expect(shareOfWarnings(everything, warnings, log)).toBeGreaterThan(-3);
 });

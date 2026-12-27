@@ -23,6 +23,7 @@ import { createRng, type Rng } from './rng.ts';
 import { generateLevel, type Level } from './world/level.ts';
 import { type Drop, Skyfall } from './world/skyfall.ts';
 import type { Terrain } from './world/surface.ts';
+import { type Dart, Swarm } from './world/swarm.ts';
 
 /** Things that happened during a step which the shell may want to show, or make felt. */
 export type GameEvent =
@@ -36,6 +37,10 @@ export type GameEvent =
   /** The player's feet met the ground, coming down at `speed`. */
   | Readonly<{ type: 'landed'; speed: number }>
   | Readonly<{ type: 'pieceLanded'; drop: Drop }>
+  /** The sky has run out of pieces, and something worse has begun. */
+  | Readonly<{ type: 'swarmBegan' }>
+  | Readonly<{ type: 'dartLoosed'; dart: Dart }>
+  | Readonly<{ type: 'dartBurst'; dart: Dart }>
   | Readonly<{ type: 'levelCleared'; level: number }>
   | Readonly<{ type: 'died'; level: number; cause: CauseOfDeath }>
   | Readonly<{ type: 'levelStarted'; level: Level }>;
@@ -51,6 +56,10 @@ const EXIT_CENTER_HEIGHT = 1.2;
 const EXIT_RADIUS = 1.4;
 /** Seconds for the darkness to lift after dying. */
 const RECOVERY_TIME = 1;
+/** For hurrying the sky along. */
+const SKIP_STEP = 1 / 30;
+/** Less room than this around the head means that something has come down on it. */
+const HEADROOM = 0.3;
 
 /**
  * One playthrough: a run of levels, each entered with all paint gone. Falling off the world is
@@ -64,6 +73,7 @@ export class Game {
   readonly #firstLevel: number;
   #level: Level;
   #sky: Skyfall;
+  #swarm: Swarm;
   #paint: SplatStore;
   #player: Player;
   #balls: readonly Paintball[] = [];
@@ -87,6 +97,7 @@ export class Game {
     this.#hue = this.#rng.next();
     this.#level = levelAt(levelNumber);
     this.#sky = new Skyfall(this.#level);
+    this.#swarm = new Swarm(this.#level, this.#sky.terrain);
     this.#paint = new SplatStore(this.#level.bounds);
     this.#player = spawnPlayer(this.#level.spawn);
     this.#journey = { cleared: 0, metres: 0, furthest: levelNumber, death: null };
@@ -101,6 +112,10 @@ export class Game {
   }
   get sky(): Skyfall {
     return this.#sky;
+  }
+  /** What comes once everything in the sky has fallen. */
+  get swarm(): Swarm {
+    return this.#swarm;
   }
   get paint(): SplatStore {
     return this.#paint;
@@ -151,6 +166,10 @@ export class Game {
       this.#die('crushed', input, events);
       return events;
     }
+    if (this.#stirSwarm(input, events)) {
+      this.#die('swarmed', input, events);
+      return events;
+    }
     this.#movePlayer(input, dt, events);
     this.#fireGun(input, dt, events);
     this.#paint.settle(this.levelTime);
@@ -158,6 +177,36 @@ export class Game {
     if (this.#hasReachedExit(input)) this.#clearLevel(input, events);
     else if (this.#player.origin.y < this.#level.killY) this.#die('fell', input, events);
     return events;
+  }
+
+  /**
+   * For agents and tests, which cannot wait so long: has everything left in the sky fall at once,
+   * harmlessly. A player with something on top of them is put on top of it. The swarm then begins, as
+   * fierce as if it had been going for `seconds`.
+   */
+  skipToSwarm(input: BodyInput, seconds = 0): void {
+    while (!this.#sky.isSpent) {
+      this.#time += SKIP_STEP;
+      this.#sky.advance(this.levelTime, this.#player);
+    }
+    this.#swarm.begin(this.levelTime, seconds);
+    const { origin, yaw } = this.#player;
+    const head = headPosition(this.#player, input);
+    if (this.surface.distance(head) > HEADROOM) return;
+    const y = this.surface.heightAt(head.x, head.z) ?? origin.y;
+    this.#player = spawnPlayer(vec3(origin.x, y, origin.z), yaw);
+  }
+
+  /** Lets the swarm loose once the sky is empty, and says whether it has got the player. */
+  #stirSwarm(input: BodyInput, events: GameEvent[]): boolean {
+    const wasLoose = this.#swarm.isLoose;
+    const hasBegun = this.#swarm.startedAt < Number.POSITIVE_INFINITY;
+    if (this.#sky.isSpent && !hasBegun) this.#swarm.begin(this.levelTime);
+    this.#swarm.advance(this.levelTime, this.#player);
+    if (this.#swarm.isLoose && !wasLoose) events.push({ type: 'swarmBegan' });
+    for (const dart of this.#swarm.loosed) events.push({ type: 'dartLoosed', dart });
+    for (const dart of this.#swarm.burst) events.push({ type: 'dartBurst', dart });
+    return this.#swarm.strikes(headPosition(this.#player, input), this.#player);
   }
 
   /** From just above the feet to the eyes. */
@@ -251,6 +300,7 @@ export class Game {
   #startLevel(number: number, input: BodyInput, events: GameEvent[]): void {
     this.#level = this.#levelAt(number);
     this.#sky = new Skyfall(this.#level);
+    this.#swarm = new Swarm(this.#level, this.#sky.terrain);
     this.#paint = new SplatStore(this.#level.bounds);
     this.#player = spawnFacingExit(this.#level, input);
     this.#levelStartedAt = this.#time;

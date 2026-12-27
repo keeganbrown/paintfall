@@ -5,6 +5,9 @@ import type { Recipe } from './kit.ts';
  * momentous echoes.
  */
 
+/** From the first of a dart's whistle to the dart landing. */
+export const DART_SECONDS = 0.8;
+
 /** A soft puff of air: "thup". It is heard seven times a second, so it is over almost at once. */
 export const SHOT: Recipe = {
   varies: { pitch: 0.09, volume: 0.15 },
@@ -152,6 +155,62 @@ export const CRUSHED: Recipe = {
     { volume: 0.45, seconds: 1.2, note: { wave: 'sine', from: 120, to: 30 } },
     { volume: 0.2, seconds: 0.5, note: { wave: 'triangle', from: 190, to: 45 } },
     { volume: 0.8, seconds: 0.9, filter: { type: 'lowpass', from: 1700, to: 70 } },
+  ],
+};
+
+/** One dart coming in: a thin falling whistle, over just as it lands. */
+export const DART: Recipe = {
+  varies: { pitch: 0.14, volume: 0.2 },
+  gap: 0.16,
+  layers: [
+    {
+      ...{ volume: 0.11, seconds: 0.08, attack: DART_SECONDS - 0.08 },
+      note: { wave: 'sine', from: 2100, to: 620 },
+    },
+    {
+      ...{ volume: 0.3, seconds: 0.06, attack: DART_SECONDS - 0.06 },
+      filter: { type: 'bandpass', from: 2600, to: 900, q: 2.5 },
+    },
+  ],
+};
+
+/** A dart bursting: a dry snap with a wet end to it, like a grape underfoot. */
+export const POP: Recipe = {
+  varies: { pitch: 0.22, volume: 0.25 },
+  repeats: { within: 0.12, volume: 0.6 },
+  gap: 0.035,
+  echo: 0.16,
+  layers: [
+    { volume: 0.44, seconds: 0.05, filter: { type: 'bandpass', from: 2300, to: 700, q: 0.9 } },
+    { volume: 0.28, seconds: 0.09, note: { wave: 'sine', from: 420, to: 95 } },
+    {
+      ...{ volume: 0.12, seconds: 0.09, attack: 0.01, after: 0.03 },
+      filter: { type: 'bandpass', from: 1100, to: 2100, q: 1.2 },
+    },
+  ],
+};
+
+/** The sky turning: a low bell with a sour note beside it, and air being drawn in under both. */
+export const TIME_UP: Recipe = {
+  echo: 0.9,
+  isUrgent: true,
+  layers: [
+    { volume: 0.36, seconds: 3.4, attack: 0.012, note: { wave: 'sine', from: 98, to: 97 } },
+    { volume: 0.19, seconds: 3, attack: 0.012, note: { wave: 'triangle', from: 196, to: 194 } },
+    { volume: 0.17, seconds: 2.8, attack: 0.02, note: { wave: 'sine', from: 277, to: 274 } },
+    { volume: 0.08, seconds: 1.4, attack: 0.012, note: { wave: 'sine', from: 541 } },
+    { volume: 0.2, seconds: 0.5, attack: 2.2, filter: { type: 'bandpass', from: 300, to: 1300 } },
+  ],
+};
+
+/** One dart, too close. */
+export const SWARMED: Recipe = {
+  echo: 0.6,
+  isUrgent: true,
+  layers: [
+    { volume: 0.7, seconds: 0.12, filter: { type: 'bandpass', from: 2000, to: 500, q: 0.8 } },
+    { volume: 0.45, seconds: 0.9, note: { wave: 'sine', from: 210, to: 38 } },
+    { volume: 0.5, seconds: 0.6, filter: { type: 'lowpass', from: 1300, to: 90 } },
   ],
 };
 

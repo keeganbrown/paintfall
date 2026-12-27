@@ -159,6 +159,15 @@ export class Terrain implements Surface {
     return this.#nearby.at(x, z).map(({ solid }) => solid);
   }
 
+  /** What is within `MAX_DISTANCE` of a spot by itself, for asking a lot about that spot quickly. */
+  around(p: Vec3): Pick<Surface, 'distance'> {
+    const near = this.#nearby
+      .at(p.x, p.z)
+      .filter(({ bounds }) => isWithin(MAX_DISTANCE, p, bounds));
+    const cluster = new Cluster(near.map(({ solid }) => solid));
+    return { distance: (q) => cluster.distance(q, MAX_DISTANCE) };
+  }
+
   /** The highest surface at (x, z), or null over a chasm. */
   heightAt(x: number, z: number): number | null {
     let highest: number | null = null;

@@ -94,8 +94,8 @@ export class WorldView {
   update({ drops, falling }: Skyfall, time: number, threat: Drop | null): void {
     for (const drop of drops) this.#place(drop, time);
     this.#pieces.needsUpdate = true;
-    // Pieces fall in order, so whatever comes after the last one need not be drawn at all.
-    const lastColumn = (drops.at(-1)?.shape ?? PERMANENT - 1) + 1;
+    // Pieces fall in roughly the order they are in, so those after the last need not be drawn at all.
+    const lastColumn = drops.reduce((last, { shape }) => Math.max(last, shape + 1), PERMANENT);
     this.mesh.geometry.setDrawRange(0, this.#drawnUpTo[lastColumn] ?? 0);
     this.#shadows.update(falling, time, threat);
     const { uTime } = this.mesh.material.uniforms;

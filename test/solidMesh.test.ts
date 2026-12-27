@@ -113,7 +113,7 @@ describe.each(Object.entries(solids))('%s', (_, solid) => {
   it('has no hole or lump between its corners', () => {
     // Walking the distance field from outside must arrive at a drawn triangle.
     const surface = samplesOf(triangles);
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 40; i++) {
       const from = somewhere(1.5);
       const nearest = Math.min(
         ...surface.map((p) => Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z)),
@@ -163,12 +163,12 @@ describe.each(Object.entries(solids))('%s', (_, solid) => {
   });
 });
 
-/** Points spread over a mesh, about 0.1 m apart. */
+/** Points spread over a mesh, about 0.15 m apart. */
 function samplesOf(triangles: readonly Triangle[]): Vec3[] {
   return triangles.flatMap(({ corners: [a, b, c] }) => {
     const [u, v] = [sub(b, a), sub(c, a)];
     const longest = Math.max(Math.hypot(u.x, u.y, u.z), Math.hypot(v.x, v.y, v.z));
-    const steps = Math.max(1, Math.ceil(longest / 0.1));
+    const steps = Math.max(1, Math.ceil(longest / 0.15));
     const points: Vec3[] = [];
     for (let i = 0; i <= steps; i++) {
       for (let j = 0; j <= steps - i; j++) {

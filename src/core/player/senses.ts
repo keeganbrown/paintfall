@@ -34,7 +34,7 @@ const GUST_INTERVAL = 0.22;
 type Situation = Readonly<{
   player: Player;
   surface: Pick<Surface, 'distance'>;
-  sky: Pick<Skyfall, 'threatTo'>;
+  sky: Pick<Skyfall, 'warningTo'>;
 }>;
 
 /** Pays attention to the game on behalf of the player's ears and hands. */
@@ -65,7 +65,7 @@ export class Senses {
 
     this.#feelAir(dt, cues);
     this.#feelForHolds(player, surface, input, cues);
-    this.#heedThreat(sky.threatTo(headPosition(player, input)), dt, cues);
+    this.#heedThreat(sky.warningTo(headPosition(player, input), player), dt, cues);
     return cues;
   }
 

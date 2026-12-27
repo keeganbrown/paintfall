@@ -128,9 +128,9 @@ const vec3 KEY = normalize(vec3(0.35, 0.85, 0.4));
 const vec3 SHADOW = vec3(0.02, 0.02, 0.03);
 /** The shadow the player is standing in. */
 const vec3 DANGER = vec3(0.75, 0.03, 0.02);
-/** Shadows only fall where someone would be hit: up to about head height below where it lands. */
-const float SAFE_BELOW = 1.5;
-const float CLEAR_BELOW = 2.2;
+/** Shadows only fall where someone would be hit: up to a tall person's height below where it lands. */
+const float SAFE_BELOW = 1.9;
+const float CLEAR_BELOW = 2.4;
 
 /** Shifts and masks, because dividing is slow and this is done a great deal. */
 ivec2 texelAt(int i) { return ivec2(i & (WIDTH - 1), i >> WIDTH_BITS); }

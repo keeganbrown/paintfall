@@ -16,10 +16,10 @@ const wall: Solid = { kind: 'box', center: vec3(0, 2, -4), half: vec3(3, 2, 3), 
 const surface = createSurface([floor, wall]);
 const player = spawnPlayer(vec3(0, 0, 0));
 
-type Sky = Pick<Skyfall, 'threatTo'>;
-const clearSky: Sky = { threatTo: () => null };
+type Sky = Pick<Skyfall, 'warningTo'>;
+const clearSky: Sky = { warningTo: () => null };
 const skyWithThreat = (secondsLeft: number): Sky => ({
-  threatTo: () => ({ drop: {} as Drop, height: 10, secondsLeft }),
+  warningTo: () => ({ drop: {} as Drop, height: 10, secondsLeft }),
 });
 
 const rightHandAt = (position: Vec3): BodyInput => ({

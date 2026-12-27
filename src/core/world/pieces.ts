@@ -54,7 +54,7 @@ const DECK = KINDS.flatMap((kind) => Array.from({ length: MIX[kind].share }, () 
   ...Kind[],
 ];
 
-const SIZES = { smallest: 0.72, largest: 1.4 };
+const SIZES = { smallest: 0.67, largest: 1.32 };
 /** Now and then, something enormous. */
 const HUGE = { share: 0.08, smallest: 1.6, largest: 2.1 };
 

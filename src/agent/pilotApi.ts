@@ -193,7 +193,7 @@ export class PilotApi {
     const { game, input, isInVr } = this.#app;
     const { player, level, surface, sky, levelTime } = game;
     const eye = headPosition(player, input);
-    const threat = sky.threatTo(eye);
+    const threat = sky.warningTo(eye, player);
     const toExit = rotateY(sub(level.exit, eye), -(player.yaw + yawOf(input.head.orientation)));
     const hand = (name: HandName) => {
       const position = toWorld(player, input.hands[name].position);

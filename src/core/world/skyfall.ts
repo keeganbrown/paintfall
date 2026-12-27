@@ -1,4 +1,5 @@
 import { addScaled, clamp, type Vec3, vec3 } from '../math.ts';
+import type { Player } from '../player/player.ts';
 import { createRng, type Rng } from '../rng.ts';
 import { footprintDistance, footprintsOf } from './footprint.ts';
 import type { Level } from './level.ts';
@@ -7,9 +8,10 @@ import {
   ISLAND_INTERIOR,
   type Island,
   keepsWayClear,
+  makesPocket,
   type Shape,
   spotOn,
-  studyUnderside,
+  study,
 } from './placement.ts';
 import { moveSolid, type Solid } from './solids.ts';
 import { type Storm, stormOf } from './storm.ts';
@@ -30,6 +32,9 @@ export type Drop = Readonly<{
   paintBefore: number;
 }>;
 
+/** A piece that is ready to fall. `index` says which of the level's shapes it is. */
+type Waiting = Readonly<{ index: number; shape: Shape; refusals: number }>;
+
 type Spot = Readonly<{ island: Island; x: number; z: number }>;
 
 /** Whoever the pieces are aimed at. */
@@ -40,17 +45,20 @@ const FALL_HEIGHT = 70;
 const FIRST_DROP_AT = 4;
 
 /** Spots to try near the player before settling for anywhere. */
-const AIMED_ATTEMPTS = 40;
-/** Spots to try in all before giving up on a piece, so that an awkward one cannot hold up the rest. */
-const MAX_ATTEMPTS = 60;
-const GLANCES_PER_STEP = 5;
+const AIMED_ATTEMPTS = 20;
+/** Spots to glance at per step. */
+const GLANCES = 4;
+/** How many of the next pieces are ready at once. Whichever fits a spot goes first. */
+const READY = 8;
+/** A piece that has been turned away from this many spots goes to the back of the queue. */
+const MAX_REFUSALS = 20;
 /** How far a player may be below an island's top and still count as on it. */
 const ISLAND_REACH = 3;
 /** Nothing comes to rest with its base higher than this above the island. */
 const MAX_PILE = 12;
 
 /** Close enough to a falling piece to be hit by it. */
-const HIT_MARGIN = 0.1;
+export const HIT_MARGIN = 0.1;
 const SWEEP_STEP = 0.2;
 
 /** High enough that there is time to get out from under, even at a walk. */
@@ -77,11 +85,22 @@ export const endangers = (
 ): boolean =>
   footprintsOf(solids).some(
     (footprint) =>
-      footprint.bottom < head.y && footprintDistance(footprint, head.x, head.z) < clearance,
+      footprint.bottom < head.y + HIT_MARGIN &&
+      footprintDistance(footprint, head.x, head.z) < clearance,
   );
 
-/** A piece that will hit the player unless they move. */
+/** A piece that will hit the player, and how far and for how long it has yet to fall before it does. */
 export type Threat = Readonly<{ drop: Drop; height: number; secondsLeft: number }>;
+
+/** Someone who may be moving through the air. */
+type Mover = Pick<Player, 'mode' | 'velocity'>;
+
+/** How far ahead to look for someone in flight, in seconds. They rarely hold a course for longer. */
+const FORESIGHT = 1.5;
+const FORESIGHT_STEP = 1 / 30;
+/** Where a flying body can be hit, in metres below the eyes. */
+const LOWEST_REACH = 1.3;
+const BODY_BELOW_EYES = [0, 0.6, LOWEST_REACH];
 
 /** Drops a level's shapes from the sky, some of them close to the player, to stay where they land. */
 export class Skyfall {
@@ -102,10 +121,10 @@ export class Skyfall {
   #moved: readonly Drop[] = [];
   #time = 0;
   #lastTime = 0;
-  #nextShape = 0;
+  /** Everything that has yet to fall, in the order it will be tried. */
+  #queue: readonly Waiting[];
   #nextDropAt = FIRST_DROP_AT;
   #aimedAttemptsLeft = 0;
-  #attemptsLeft = MAX_ATTEMPTS;
 
   constructor(level: Level) {
     this.#level = level;
@@ -113,6 +132,7 @@ export class Skyfall {
     this.#rng = createRng(level.seed * 104729 + level.number);
     this.terrain = new Terrain(level.solids);
     this.#settled = new Terrain(level.solids);
+    this.#queue = level.shapes.map((shape, index) => ({ index, shape, refusals: 0 }));
     const distance = (p: Vec3): number => Math.min(this.terrain.distance(p), this.#nearest(p).gap);
     this.targets = { distance, normal: (p) => gradient(distance, p) };
   }
@@ -130,7 +150,7 @@ export class Skyfall {
   }
   /** At most how many more will fall. */
   get stillToCome(): number {
-    return this.#level.shapes.length - this.#nextShape;
+    return this.#queue.length;
   }
 
   /** Moves on to `time`, in seconds since the level began. */
@@ -138,7 +158,7 @@ export class Skyfall {
     this.#lastTime = this.#time;
     this.#time = time;
     if (time >= this.#nextDropAt) this.#release(quarry, paintSoFar);
-    else this.#prepareShape();
+    else this.#prepare();
     for (const drop of this.landed) this.#bodies.delete(drop);
     this.#moved = this.#falling;
     this.#falling = this.#moved.filter((drop) => time < drop.startedAt + drop.fallTime);
@@ -156,7 +176,7 @@ export class Skyfall {
     });
   }
 
-  /** The next piece that will land on someone whose head is at `head`, once it casts a shadow. */
+  /** The next piece that will land on someone whose head stays at `head`, once it casts a shadow. */
   threatTo(head: Vec3, clearance?: number): Threat | null {
     for (const drop of this.#falling) {
       const height = heightOf(drop, this.#time);
@@ -164,6 +184,54 @@ export class Skyfall {
       return { drop, height, secondsLeft: drop.startedAt + drop.fallTime - this.#time };
     }
     return null;
+  }
+
+  /**
+   * What someone should be warned of: whatever will land where they are, or if they are flying,
+   * whatever they will meet on the way.
+   */
+  warningTo(head: Vec3, { mode, velocity }: Mover): Threat | null {
+    const below = this.threatTo(head);
+    if (mode !== 'airborne' && mode !== 'gliding') return below;
+    const ahead = this.#collisionAhead(head, velocity);
+    return below && (!ahead || below.secondsLeft < ahead.secondsLeft) ? below : ahead;
+  }
+
+  /** The first piece that someone flying at a steady `velocity` will meet in the air. */
+  #collisionAhead(head: Vec3, velocity: Vec3): Threat | null {
+    const visible = this.#falling.filter((drop) => heightOf(drop, this.#time) < SHADOW_HEIGHT);
+    for (let ahead = FORESIGHT_STEP; ahead <= FORESIGHT; ahead += FORESIGHT_STEP) {
+      const there = addScaled(head, velocity, ahead);
+      const time = this.#time + ahead;
+      const drop = visible.find((candidate) => this.#meets(candidate, there, time));
+      if (!drop) continue;
+      const height = heightOf(drop, this.#time) - heightOf(drop, time);
+      return { drop, height, secondsLeft: ahead };
+    }
+    return null;
+  }
+
+  /** Whether a piece passes someone whose head is at `head` within reach, just before `time`. */
+  #meets(drop: Drop, head: Vec3, time: number): boolean {
+    if (time > drop.startedAt + drop.fallTime) return false;
+    const [lowest, highest] = [heightOf(drop, time), heightOf(drop, time - FORESIGHT_STEP)];
+    // Nearly always it is nowhere near, which is much quicker to tell.
+    const isNear = this.#bodies
+      .get(drop)
+      ?.mayTouch(
+        vec3(head.x, head.y - highest - LOWEST_REACH, head.z),
+        vec3(head.x, head.y - lowest, head.z),
+        BODY_CLEARANCE,
+      );
+    if (!isNear) return false;
+    for (let height = lowest; height <= highest; height += SWEEP_STEP) {
+      const isMet = BODY_BELOW_EYES.some((below) => {
+        const p = vec3(head.x, head.y - below, head.z);
+        return this.#gapTo(drop, height, p, BODY_CLEARANCE) < BODY_CLEARANCE;
+      });
+      if (isMet) return true;
+    }
+    return false;
   }
 
   /** Where the bit of surface nearest `p` will be once it has landed. */
@@ -189,28 +257,24 @@ export class Skyfall {
   }
 
   /**
-   * Lets the next piece go, if a suitable spot turns up. Only one spot is looked into per step,
-   * because checking what is under it takes a while.
+   * Lets a piece go, if a spot turns up that one of those waiting fits. Only one is looked into per
+   * step, because checking what is under it takes a while.
    */
   #release(quarry: Quarry, paintBefore: number): void {
-    const { shapes } = this.#level;
-    const shape = shapes[this.#nextShape];
-    if (!shape) return;
-    if (this.#attemptsLeft === 0) {
-      this.#prepareNext();
+    const candidate = this.#findCandidate(quarry);
+    if (!candidate) return;
+    const { piece, spot } = candidate;
+    const { island, x, z } = spot;
+    const rest = findRest(piece.shape, x, z, this.#settled, island.center.y + MAX_PILE);
+    const at = vec3(x, rest?.height ?? 0, z);
+    if (!rest?.isSteady || makesPocket(piece.shape, at, this.#settled, this.#level)) {
+      this.#refuse(piece);
       return;
     }
-    const spot = this.#findClearSpot(quarry, shape);
-    if (!spot) return;
-    const { island, x, z } = spot;
-    const rest = findRest(shape, x, z, this.#settled, island.center.y + MAX_PILE);
-    if (!rest?.isSteady) return;
-
-    const at = vec3(x, rest.height, z);
     const drop: Drop = {
-      shape: this.#nextShape,
+      shape: piece.index,
       at,
-      solids: moveAll(shape, at),
+      solids: moveAll(piece.shape, at),
       startedAt: this.#time,
       fallTime: this.#storm.fallTime,
       paintBefore,
@@ -219,34 +283,38 @@ export class Skyfall {
     this.#drops.push(drop);
     this.#bodies.set(drop, new Cluster(drop.solids));
     this.#falling = [...this.#falling, drop];
-    this.#prepareNext();
+    this.#queue = this.#queue.filter((other) => other !== piece);
+    this.#aimedAttemptsLeft = this.#rng.next() < this.#storm.aimedShare ? AIMED_ATTEMPTS : 0;
     // Counted from when this piece was due, not when a spot was found, so that delays do not add up.
     this.#nextDropAt += this.#storm.interval * this.#rng.range(0.7, 1.3);
   }
 
   /**
-   * A spot where the shape would not be in the way, which depends only on where it is on the map, and
-   * not how high up. That is quick to tell, so several can be tried per step.
+   * A spot, and a piece that would not be in the way there. That depends only on where it is on the
+   * map, which is quick to tell, so several spots can be glanced at per step.
    */
-  #findClearSpot(quarry: Quarry, shape: Shape): Spot | null {
-    for (let i = 0; i < GLANCES_PER_STEP && this.#attemptsLeft > 0; i++) {
-      this.#attemptsLeft--;
+  #findCandidate(quarry: Quarry): { piece: Waiting; spot: Spot } | null {
+    const ready = this.#queue.slice(0, READY);
+    for (let i = 0; i < GLANCES; i++) {
       const spot = this.#pickSpot(quarry);
-      if (keepsWayClear(shape, spot.x, spot.z, this.#level)) return spot;
+      const piece = ready.find(({ shape }) => keepsWayClear(shape, spot.x, spot.z, this.#level));
+      if (piece) return { piece, spot };
     }
     return null;
   }
 
-  /** Spreads the work of finding a spot over more than one step. */
-  #prepareShape(): void {
-    const shape = this.#level.shapes[this.#nextShape];
-    if (shape) studyUnderside(shape);
+  /** Lets the others that are ready have a go, and later on those behind them. */
+  #refuse(piece: Waiting): void {
+    const others = this.#queue.filter((other) => other !== piece);
+    const refusals = piece.refusals + 1;
+    const isBeaten = refusals === MAX_REFUSALS;
+    const place = isBeaten ? others.length : READY - 1;
+    this.#queue = others.toSpliced(place, 0, { ...piece, refusals: isBeaten ? 0 : refusals });
   }
 
-  #prepareNext(): void {
-    this.#nextShape++;
-    this.#attemptsLeft = MAX_ATTEMPTS;
-    this.#aimedAttemptsLeft = this.#rng.next() < this.#storm.aimedShare ? AIMED_ATTEMPTS : 0;
+  /** Does a little of the work of finding a spot before a piece is due, to spread it out. */
+  #prepare(): void {
+    this.#queue.slice(0, READY).some(({ shape }) => study(shape));
   }
 
   #pickSpot({ origin, velocity }: Quarry): Spot {

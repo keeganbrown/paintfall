@@ -221,7 +221,7 @@ export class App {
     this.#sign.mesh.visible = this.isInVr && this.game.level.number === 1;
     this.#body.group.visible = this.isInVr || this.isFlatPlayerPresent;
     const head = headPosition(player, this.#input);
-    const threat = sky.threatTo(head);
+    const threat = sky.warningTo(head, player);
     const danger = threat ? shadowStrength(threat.height, 1) : 0;
     const { isInVr } = this;
     const { halfWidth } = this.#flatCamera;

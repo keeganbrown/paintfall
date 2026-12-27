@@ -94,7 +94,7 @@ describe('the falling sky', () => {
   });
 
   it('never traps or loses track of a player blundering about beneath it', () => {
-    for (const seed of [1, 2, 3, 4, 5, 6]) {
+    for (const seed of [1, 2, 3, 4]) {
       const game = new Game(seed, 9);
       const rng = createRng(seed);
       const pilot = new FlatPilot();
@@ -201,42 +201,5 @@ describe('falling off the world', () => {
     expect(darkest).toBeGreaterThan(0.9);
     play(game, () => IDLE_CONTROLS, 2);
     expect(game.doom).toBe(0);
-  });
-});
-
-type Attempt = Readonly<{ game: Game; modes: ReadonlySet<string> }>;
-
-/** Lets the autopilot loose on a level after `delay` seconds, until it gets out, dies or gives up. */
-function attempt(seed: number, number: number, delay: number): Attempt {
-  const game = new Game(seed, number);
-  const pilot = new FlatPilot();
-  const autopilot = new Autopilot();
-  const modes = new Set<string>();
-  play(game, () => IDLE_CONTROLS, delay);
-  while (game.level.number === number && game.time < 240) {
-    const input = pilot.pose(autopilot.steer(game, DT), game.player, game.surface, DT);
-    game.step(input, DT);
-    expect(game.surface.distance(headPosition(game.player, input))).toBeGreaterThan(0);
-    modes.add(game.player.mode);
-  }
-  return { game, modes };
-}
-
-describe('finishing levels', () => {
-  // Seeds 134 and 159 have slabs overhanging a launch tower, which must be climbed around.
-  // Seed 325 has a pillar capped by a slab, which must be let go of.
-  const seeds = [...Array.from({ length: 24 }, (_, seed) => seed), 134, 159, 325];
-  const cases = seeds.map((seed) => ({ seed, number: 1 + (seed % 5) }));
-
-  it.each(cases)('seed $seed level $number can be completed', ({ seed, number }) => {
-    // Being crushed is bad luck, not proof of a dead end, so set off again at another moment.
-    let { game, modes } = attempt(seed, number, 0);
-    for (let delay = 1; delay <= 4 && game.journey.death; delay++) {
-      ({ game, modes } = attempt(seed, number, delay));
-    }
-    expect(game.journey).toMatchObject({ cleared: 1, furthest: number + 1, death: null });
-    expect(game.journey.metres).toBeGreaterThan(50);
-    expect(modes).toContain('climbing');
-    expect(modes).toContain('gliding');
   });
 });

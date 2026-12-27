@@ -70,6 +70,8 @@ const READY = 8;
 const MAX_REFUSALS = 20;
 /** How far a player may be below an island's top and still count as on it. */
 const ISLAND_REACH = 3;
+/** Seconds without room for any more, after which there is not going to be. */
+const FULL_AFTER = 10;
 /** Nothing comes to rest with its base higher than this above the island. */
 const MAX_PILE = 12;
 
@@ -173,6 +175,11 @@ export class Skyfall {
   /** At most how many more will fall. */
   get stillToCome(): number {
     return this.#queue.length;
+  }
+
+  /** Whether everything that will ever fall has landed. */
+  get isSpent(): boolean {
+    return this.#queue.length === 0 && this.#falling.length === 0;
   }
 
   /** Moves on to `time`, in seconds since the level began. */
@@ -295,6 +302,7 @@ export class Skyfall {
    * step, because checking what is under it takes a while.
    */
   #release(quarry: Quarry): void {
+    if (this.#isFull()) this.#queue = [];
     const candidate = this.#findCandidate(quarry);
     if (!candidate) return;
     const { piece, spot } = candidate;
@@ -335,6 +343,12 @@ export class Skyfall {
       if (piece) return { piece, spot };
     }
     return null;
+  }
+
+  /** Whether pieces have been due for a long time without anywhere being found to put one. */
+  #isFull(): boolean {
+    const lastAt = this.#drops.at(-1)?.startedAt ?? 0;
+    return this.#time - Math.max(this.#nextDropAt, lastAt) > FULL_AFTER;
   }
 
   /** Lets the others that are ready have a go, and later on those behind them. */

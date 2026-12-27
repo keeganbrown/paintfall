@@ -1,10 +1,13 @@
 import { vec3, ZERO } from '../../math.ts';
 import type { Rng } from '../../rng.ts';
-import { block, chance, drum, flutesFor, moved, RISER, spread, upTo } from '../masonry.ts';
+import { block, chance, drum, flutesFor, LIP, moved, RISER, spread, upTo } from '../masonry.ts';
 import type { Shape } from '../placement.ts';
 import { type Solid, STANDING } from '../solids.ts';
 
 /** Columns, whole, broken and fallen, and things built out of them. */
+
+/** How much wider a capital is at its top than the shaft it sits on. Any more could not be climbed. */
+const CAPITAL = 1.35;
 
 /** A shaft with a capital, or without one if it has broken off. */
 function pillar(
@@ -33,8 +36,8 @@ function pillar(
   const shaft = height - flare - slab;
   return [
     drum(vec3(x, y, z), radius, shaft, { flutes, taper: 0.85 }),
-    drum(vec3(x, y + shaft, z), 0.85 * radius, flare, { taper: 1.5 }),
-    block(vec3(x, y + shaft + flare, z), 1.38 * radius, slab, 1.38 * radius),
+    drum(vec3(x, y + shaft, z), 0.85 * radius, flare, { taper: CAPITAL }),
+    block(vec3(x, y + shaft + flare, z), CAPITAL * 0.85 * radius, slab, CAPITAL * 0.85 * radius),
   ];
 }
 
@@ -89,7 +92,7 @@ export function colonnade(rng: Rng, size: number): Shape {
     vec3((first + last) / 2, floor + height, 0),
     (last - first) / 2 + 1.5 * radius,
     0.7 * size,
-    1.4 * radius,
+    1.2 * radius,
   );
   return [
     block(ZERO, half + 0.3, RISER, depth + 0.4),
@@ -102,9 +105,9 @@ export function colonnade(rng: Rng, size: number): Shape {
     beam,
     block(
       vec3(beam.center.x, floor + height + 0.7 * size, 0),
-      beam.half.x + 0.14,
+      beam.half.x + LIP,
       0.2 * size,
-      beam.half.z + 0.14,
+      beam.half.z + LIP,
     ),
   ];
 }
@@ -121,7 +124,7 @@ export function tempietto(rng: Rng, size: number): Shape {
     const base = vec3(radius * Math.cos(angle), floor, radius * Math.sin(angle));
     return drum(base, column, height, { flutes: flutesFor(column) });
   });
-  const outer = radius + 1.4 * column;
+  const outer = radius + 1.15 * column;
   return [
     drum(ZERO, outer + 0.5, RISER),
     drum(vec3(0, RISER, 0), outer + 0.15, RISER),
@@ -175,7 +178,7 @@ export function pedestal(rng: Rng, size: number): Shape {
     block(ZERO, half + 0.3, RISER, half + 0.3),
     block(vec3(0, RISER, 0), half + 0.12, 0.18, half + 0.12),
     block(vec3(0, RISER + 0.18, 0), half, height, half),
-    block(vec3(0, RISER + 0.18 + height, 0), half + 0.16, 0.22, half + 0.16),
+    block(vec3(0, RISER + 0.18 + height, 0), half + LIP, 0.22, half + LIP),
   ];
   const top = RISER + 0.4 + height;
   const kind = rng.int(0, 3);

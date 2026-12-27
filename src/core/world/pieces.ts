@@ -56,7 +56,7 @@ const DECK = KINDS.flatMap((kind) => Array.from({ length: MIX[kind].share }, () 
 
 const SIZES = { smallest: 0.72, largest: 1.4 };
 /** Now and then, something enormous. */
-const HUGE = { share: 0.08, smallest: 1.7, largest: 2.2 };
+const HUGE = { share: 0.06, smallest: 1.7, largest: 2.1 };
 
 /** Every doubling in size is as likely as any other. */
 function pickSize(rng: Rng): number {

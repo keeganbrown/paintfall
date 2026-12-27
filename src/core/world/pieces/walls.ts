@@ -8,6 +8,7 @@ import {
   chance,
   curved,
   drum,
+  LIP,
   profiled,
   RISER,
   spread,
@@ -52,7 +53,7 @@ export function arcade(rng: Rng, size: number): Shape {
   const piers = upTo(bays + 1).map((i) => left + pier / 2 + i * bay);
   return [
     profiled(ZERO, [wall], depth),
-    block(vec3(left + cornice / 2, top, 0), cornice / 2 + 0.12, 0.3 * size, depth + 0.12),
+    block(vec3(left + cornice / 2, top, 0), cornice / 2 + LIP, 0.3 * size, depth + LIP),
     ...piers.map((x) => block(vec3(x, 0, 0), pier / 2 + 0.1, 0.4, depth + 0.1)),
     ...piers.map((x) => block(vec3(x, springing - 0.2, 0), pier / 2 + 0.08, 0.2, depth + 0.1)),
   ];
@@ -107,12 +108,12 @@ export function trilithon(rng: Rng, size: number): Shape {
     block(vec3(side * apart, 0, 0), post + 0.14, 0.3, depth + 0.14),
     block(vec3(side * apart, 0, 0), post, height, depth, { taper: 0.8 }),
   ]);
-  const beams = [block(vec3(0, height, 0), overhang, lintel, 0.95 * depth)];
+  const beams = [block(vec3(0, height, 0), overhang, lintel, 0.88 * depth)];
   if (chance(rng, 0.45)) {
     const tie = block(vec3(0, 0.74 * height, 0), apart + 0.3 * post, 0.8 * lintel, 0.5 * depth);
     beams.push(tie);
   } else {
-    beams.push(block(vec3(0, height + lintel, 0), overhang + 0.2, 0.2 * size, depth + 0.12));
+    beams.push(block(vec3(0, height + lintel, 0), overhang + 0.2, 0.2 * size, 0.88 * depth + LIP));
   }
   return [...posts, ...beams];
 }

@@ -8,6 +8,11 @@ import { type Arc, type Box, type Cylinder, type Prism, type Solid, STANDING } f
 
 /** Height of a stair. People walk up steps this high without having to climb. */
 export const RISER = 0.28;
+/**
+ * The furthest that anything meant to be climbed may stick out over what is below it. Someone on a flat
+ * screen, who can only push upward, gets stuck beneath more than this.
+ */
+export const LIP = 0.11;
 const BEVEL = 0.04;
 
 type Look<T> = Partial<Omit<T, 'kind' | 'center' | 'half' | 'radius' | 'halfHeight'>>;

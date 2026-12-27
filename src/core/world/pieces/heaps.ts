@@ -1,6 +1,17 @@
 import { vec3, ZERO } from '../../math.ts';
 import type { Rng } from '../../rng.ts';
-import { at, block, chance, drum, flight, flutesFor, profiled, RISER, upTo } from '../masonry.ts';
+import {
+  at,
+  block,
+  chance,
+  drum,
+  flight,
+  flutesFor,
+  LIP,
+  profiled,
+  RISER,
+  upTo,
+} from '../masonry.ts';
 import type { Loop } from '../outlines.ts';
 import type { Shape } from '../placement.ts';
 import type { Solid } from '../solids.ts';
@@ -51,7 +62,7 @@ export function spiralStair(rng: Rng, size: number): Shape {
     drum(ZERO, radius + 0.12, plinth),
     ...wedges,
     drum(ZERO, newel, height),
-    drum(vec3(0, height, 0), newel, 0.25, { taper: 1.7 }),
+    drum(vec3(0, height, 0), newel, 0.25, { taper: 1.25 }),
   ];
 }
 
@@ -85,14 +96,11 @@ export function turret(rng: Rng, size: number): Shape {
     const base = vec3(0, i * tier, 0);
     const lip = vec3(0, (i + 1) * tier - 0.24, 0);
     if (isRound) {
-      stones.push(
-        drum(base, half, tier, { flutes: flutesFor(half) }),
-        drum(lip, half + 0.12, 0.24),
-      );
+      stones.push(drum(base, half, tier, { flutes: flutesFor(half) }), drum(lip, half + LIP, 0.24));
     } else {
       stones.push(
         block(base, half, tier, half, { taper: 0.9 }),
-        block(lip, 0.9 * half + 0.12, 0.24, 0.9 * half + 0.12),
+        block(lip, 0.9 * half + LIP, 0.24, 0.9 * half + LIP),
       );
     }
   }

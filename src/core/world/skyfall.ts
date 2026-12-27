@@ -30,6 +30,8 @@ export type Drop = Readonly<{
   paintBefore: number;
 }>;
 
+type Spot = Readonly<{ island: Island; x: number; z: number }>;
+
 /** Whoever the pieces are aimed at. */
 export type Quarry = Readonly<{ origin: Vec3; velocity: Vec3 }>;
 
@@ -41,6 +43,7 @@ const FIRST_DROP_AT = 4;
 const AIMED_ATTEMPTS = 20;
 /** Spots to try in all before giving up on a piece, so that an awkward one cannot hold up the rest. */
 const MAX_ATTEMPTS = 60;
+const GLANCES_PER_STEP = 5;
 /** How far a player may be below an island's top and still count as on it. */
 const ISLAND_REACH = 3;
 /** Nothing comes to rest with its base higher than this above the island. */
@@ -186,8 +189,8 @@ export class Skyfall {
   }
 
   /**
-   * Lets the next piece go, if a suitable spot turns up. Only one spot is tried per step, because
-   * checking what is under it takes a while.
+   * Lets the next piece go, if a suitable spot turns up. Only one spot is looked into per step,
+   * because checking what is under it takes a while.
    */
   #release(quarry: Quarry, paintBefore: number): void {
     const { shapes } = this.#level;
@@ -197,10 +200,9 @@ export class Skyfall {
       this.#prepareNext();
       return;
     }
-    this.#attemptsLeft--;
-    const { island, x, z } = this.#pickSpot(quarry);
-    // Whether it is in the way depends only on where it is on the map, not how high up.
-    if (!keepsWayClear(shape, x, z, this.#level)) return;
+    const spot = this.#findClearSpot(quarry, shape);
+    if (!spot) return;
+    const { island, x, z } = spot;
     const rest = findRest(shape, x, z, this.#settled, island.center.y + MAX_PILE);
     if (!rest?.isSteady) return;
 
@@ -222,6 +224,19 @@ export class Skyfall {
     this.#nextDropAt += this.#storm.interval * this.#rng.range(0.7, 1.3);
   }
 
+  /**
+   * A spot where the shape would not be in the way, which depends only on where it is on the map, and
+   * not how high up. That is quick to tell, so several can be tried per step.
+   */
+  #findClearSpot(quarry: Quarry, shape: Shape): Spot | null {
+    for (let i = 0; i < GLANCES_PER_STEP && this.#attemptsLeft > 0; i++) {
+      this.#attemptsLeft--;
+      const spot = this.#pickSpot(quarry);
+      if (keepsWayClear(shape, spot.x, spot.z, this.#level)) return spot;
+    }
+    return null;
+  }
+
   /** Spreads the work of finding a spot over more than one step. */
   #prepareShape(): void {
     const shape = this.#level.shapes[this.#nextShape];
@@ -234,7 +249,7 @@ export class Skyfall {
     this.#aimedAttemptsLeft = this.#rng.next() < this.#storm.aimedShare ? AIMED_ATTEMPTS : 0;
   }
 
-  #pickSpot({ origin, velocity }: Quarry): { island: Island; x: number; z: number } {
+  #pickSpot({ origin, velocity }: Quarry): Spot {
     const { islands } = this.#level;
     // Anywhere from where the player is to where they will be when it lands, if they keep going.
     const lead = this.#rng.next() * this.#storm.fallTime;

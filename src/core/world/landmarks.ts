@@ -1,17 +1,6 @@
-import { type Vec3, vec3 } from '../math.ts';
+import { type Vec3, vec3, ZERO } from '../math.ts';
 import type { Rng } from '../rng.ts';
-import {
-  block,
-  chance,
-  drum,
-  flight,
-  flutesFor,
-  moved,
-  RISER,
-  spread,
-  turned,
-  upTo,
-} from './masonry.ts';
+import { block, chance, drum, flight, flutesFor, moved, RISER, turned, upTo } from './masonry.ts';
 import { FAMILIES } from './pieces.ts';
 import type { Shape } from './placement.ts';
 import type { Solid } from './solids.ts';
@@ -27,24 +16,39 @@ export interface Landmark {
 const LEDGE = 1.1;
 /** How much narrower each stage is at its top than at its foot. */
 const BATTER = 0.95;
+/** The middle of each face stands this far forward of its corners. */
+const RELIEF = 0.08;
+/** How much of each face stands forward. */
+const RELIEF_SHARE = 0.62;
 /** A band around the top of each stage, only just proud of it so that climbers can get past. */
-const BAND = { height: 0.32, out: 0.07 };
+const BAND = { height: 0.32, out: 0.04 };
 
 /** A tapering stack of stages with a flat top of half width `crown`. */
 function stagedTower(height: number, stages: number, crown: number, isRound: boolean): Solid[] {
   const stage = height / stages;
-  return upTo(stages).flatMap((i): Solid[] => {
-    const top = crown + (stages - 1 - i) * LEDGE;
-    const foot = top / BATTER;
-    const base = vec3(0, i * stage, 0);
-    const band = vec3(0, (i + 1) * stage - BAND.height, 0);
-    const out = top + BAND.out;
-    if (isRound) {
-      const flutes = flutesFor(foot);
-      return [drum(base, foot, stage, { taper: BATTER, flutes }), drum(band, out, BAND.height)];
-    }
-    return [block(base, foot, stage, foot, { taper: BATTER }), block(band, out, BAND.height, out)];
-  });
+  return upTo(stages).flatMap((i) =>
+    moved(buildStage(stage, crown + (stages - 1 - i) * LEDGE, isRound), vec3(0, i * stage, 0)),
+  );
+}
+
+/** `top` is half its width there. */
+function buildStage(height: number, top: number, isRound: boolean): Shape {
+  const foot = top / BATTER;
+  const lip = vec3(0, height - BAND.height, 0);
+  if (isRound) {
+    return [
+      drum(ZERO, foot, height, { taper: BATTER, flutes: flutesFor(foot) }),
+      drum(lip, top + BAND.out, BAND.height),
+    ];
+  }
+  const narrow = RELIEF_SHARE * foot;
+  const look = { taper: BATTER };
+  return [
+    block(ZERO, foot - RELIEF, height, foot - RELIEF, look),
+    block(ZERO, foot, height, narrow, look),
+    block(ZERO, narrow, height, foot, look),
+    block(lip, top + BAND.out, BAND.height, top + BAND.out),
+  ];
 }
 
 const FOUNDATION = 0.8;
@@ -101,24 +105,8 @@ export function buildSummit(rng: Rng, base: Vec3, height: number): Landmark {
       ...moved(FAMILIES.pedestal(rng, 0.6), vec3(side * (STAIR.halfWidth + 1.1), 0, front + 0.3)),
     ];
   });
-  const pilasters = isRound ? [] : relief(stage, footTop);
   return {
-    structure: moved(
-      [...stagedTower(height, stages, crown, isRound), ...stair, ...cheeks, ...pilasters],
-      base,
-    ),
+    structure: moved([...stagedTower(height, stages, crown, isRound), ...stair, ...cheeks], base),
     top: { ...base, y: base.y + height },
   };
-}
-
-/** Shallow half columns on the sides and front of the lowest stage, clear of the stair. */
-function relief(stage: number, reach: number): Solid[] {
-  const column = (x: number, z: number): Solid =>
-    drum(vec3(x, 0, z), 0.42, stage - BAND.height, { taper: 0.85, flutes: 10 });
-  const across = spread(3, reach * 0.8);
-  const lean = 0.97 * reach;
-  return [
-    ...[-1, 1].map((side) => column(side * (reach - 0.9), lean)),
-    ...[-1, 1].flatMap((side) => across.map((z) => column(side * lean, z))),
-  ];
 }

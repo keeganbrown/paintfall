@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { vec3 } from '../src/core/math.ts';
+import { type Vec3, vec3 } from '../src/core/math.ts';
+import { RESTING_INPUT } from '../src/core/player/bodyInput.ts';
+import { spawnPlayer, stepPlayer } from '../src/core/player/player.ts';
 import { createRng } from '../src/core/rng.ts';
 import { footprintDistance, footprintsOf } from '../src/core/world/footprint.ts';
 import { solidBottom } from '../src/core/world/heights.ts';
-import { buildKind, KINDS, type Kind } from '../src/core/world/pieces.ts';
+import { buildKind, FAMILIES, KINDS, type Kind } from '../src/core/world/pieces.ts';
 import { findRest, type Shape } from '../src/core/world/placement.ts';
 import { endangers } from '../src/core/world/skyfall.ts';
 import { mergeBounds, type Solid, solidBounds } from '../src/core/world/solids.ts';
@@ -121,3 +123,48 @@ function sealedRoom(shape: Shape): string | null {
   }
   return null;
 }
+
+describe('stairs', () => {
+  const DT = 1 / 60;
+
+  /** Walks until told to stop, turning to whatever heading `steer` says. Returns every height reached. */
+  function walk(shape: Shape, from: Vec3, seconds: number, steer: (at: Vec3) => number): number[] {
+    const terrain = new Terrain([floor, ...shape]);
+    let player = spawnPlayer(from);
+    const heights: number[] = [];
+    for (let t = 0; t < seconds; t += DT) {
+      const input = { ...RESTING_INPUT, move: { x: 0, y: 1 } };
+      player = stepPlayer({ ...player, yaw: steer(player.origin) }, input, terrain, DT);
+      heights.push(player.origin.y);
+    }
+    return heights;
+  }
+
+  it.each([1, 2, 3])('go straight up to a landing on foot (%i)', (seed) => {
+    const stair = FAMILIES.stairs(createRng(seed), 1);
+    const { max } = mergeBounds(stair.filter(({ kind }) => kind === 'box').map(solidBounds));
+    const landing = Math.max(
+      ...stair.filter(({ center }) => center.x === 0).map((s) => solidBounds(s).max.y),
+    );
+    const heights = walk(stair, vec3(0, 0, max.z + 2), 6, () => 0);
+    expect(Math.max(...heights)).toBeCloseTo(landing, 1);
+  });
+
+  it.each([1, 2, 3, 4])('wind up around a pillar on foot (%i)', (seed) => {
+    const stair = FAMILIES.spiralStair(createRng(seed), 1.2);
+    const wedges = stair.filter((solid) => solid.kind === 'arc');
+    const [first, second] = wedges as [Solid, Solid];
+    const hand = Math.sign((second.yaw ?? 0) - (first.yaw ?? 0));
+    const radius = 0.68 * (first.kind === 'arc' ? first.outer : 0);
+    // Yaw turns left, so walking around to the left keeps the pillar on that side.
+    const angle = (first.yaw ?? 0) - hand * 0.5;
+    const start = vec3(-radius * Math.sin(angle), 0, -radius * Math.cos(angle));
+    const heights = walk(stair, start, 5, ({ x, z }) => {
+      const around = Math.atan2(-x, -z);
+      const drift = Math.hypot(x, z) - radius;
+      return around + hand * (Math.PI / 2 + drift);
+    });
+    const top = Math.max(...wedges.map((wedge) => solidBounds(wedge).max.y));
+    expect(Math.max(...heights)).toBeCloseTo(top, 1);
+  });
+});

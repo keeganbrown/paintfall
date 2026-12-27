@@ -536,6 +536,50 @@ test.describe('on a flat screen', () => {
     expect(await inkAhead()).toBeGreaterThan(10);
   });
 
+  test('the pause page is for those who have left the headset, not for those going in', async ({
+    page,
+  }) => {
+    await page.addInitScript({ path: 'node_modules/iwer/build/iwer.js' });
+    await page.addInitScript(() => {
+      const { XRDevice, metaQuest3 } = (window as unknown as { IWER: typeof import('iwer') }).IWER;
+      const headset = new XRDevice(metaQuest3, { stereoEnabled: true });
+      headset.installRuntime({ forceInstall: true });
+      Object.assign(window, { headset });
+      // Every page the player is shown, in order.
+      const screens: string[] = [];
+      Object.assign(window, { screens });
+      document.addEventListener('DOMContentLoaded', () => {
+        const note = () => screens.push(document.body.dataset.state ?? '');
+        note();
+        const watch = { attributes: true, attributeFilter: ['data-state'] };
+        new MutationObserver(note).observe(document.body, watch);
+      });
+    });
+    const leaveVr = () =>
+      page.evaluate(async () => {
+        const { headset } = window as unknown as { headset: import('iwer').XRDevice };
+        await headset.activeSession?.end();
+      });
+    const screens = () =>
+      page.evaluate(() => {
+        const { screens } = window as unknown as { screens: string[] };
+        return screens.filter((name, i) => name !== screens[i - 1]);
+      });
+    const paused = page.getByRole('heading', { name: 'Paused' });
+
+    await page.goto('/?seed=3');
+    await page.getByRole('button', { name: 'Enter VR' }).click();
+    await expect.poll(screens).toEqual(['title', 'immersed']);
+    await expect(page.locator('#menu')).toBeHidden();
+    await leaveVr();
+    await expect(paused).toBeVisible();
+    await page.getByRole('button', { name: 'Enter VR' }).click();
+    await expect(paused).toBeHidden();
+    await leaveVr();
+    await expect(paused).toBeVisible();
+    expect(await screens()).toEqual(['title', 'immersed', 'paused', 'immersed', 'paused']);
+  });
+
   test('a game in a headset waits while the headset shows its own menu', async ({ page }) => {
     await page.addInitScript({ path: 'node_modules/iwer/build/iwer.js' });
     await page.addInitScript(() => {

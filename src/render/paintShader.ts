@@ -270,7 +270,7 @@ vec3 lit(vec3 paint, vec3 normal, vec3 lean) {
   vec3 color = paint * mix(0.42 * sqrt(paint) + 0.08, vec3(1.0), light);
 
   vec3 bounced = reflect(-eye, surface);
-  float grazing = 1.0 - max(dot(eye, surface), 0.0);
+  float grazing = 1.0 - clamp(dot(eye, surface), 0.0, 1.0);
   float toKey = dot(bounced, KEY);
   // One soft lamp: a crisp reflection of it, and a wide faint glow around that.
   float key = 0.5 * smoothstep(0.94, 1.0, toKey) + 0.12 * smoothstep(0.45, 0.95, toKey);

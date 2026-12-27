@@ -57,10 +57,11 @@ export class KeyboardMouse implements FlatSource {
       pitch: this.#pitch,
       moveX: held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft'),
       moveY: held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown'),
+      run: held('ShiftLeft', 'ShiftRight') === 1,
       jump: isSpaceHeld,
       glide: isSpaceHeld,
       fire: this.#buttons.has(LEFT_BUTTON),
-      climb: this.#buttons.has(RIGHT_BUTTON) || held('KeyE', 'ShiftLeft') === 1,
+      climb: this.#buttons.has(RIGHT_BUTTON) || held('KeyE') === 1,
     };
   };
 

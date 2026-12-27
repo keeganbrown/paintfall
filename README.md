@@ -20,6 +20,7 @@ Open the address it prints. To play the same world again, add `?seed=` and a num
 | Look        | Mouse                                    | Your head                                             |
 | Shoot paint | Click                                    | Trigger (the gun moves to that hand)                  |
 | Move        | W A S D                                  | Left stick                                            |
+| Run         | Hold Shift                               | Click the left stick while moving                     |
 | Turn        | Mouse                                    | Right stick                                           |
 | Jump        | Space                                    | A or X                                                |
 | Climb       | Hold right mouse or E, and use W A S D   | Grip near any surface, and pull                       |

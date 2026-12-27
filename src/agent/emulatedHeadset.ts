@@ -18,7 +18,7 @@ export class EmulatedHeadset {
 
   /** Poses the headset and controllers, and sets every button and stick, to match `input`. */
   apply(input: BodyInput): void {
-    const { head, hands, move, turn, jump } = input;
+    const { head, hands, move, turn, jump, run } = input;
     setPose(this.#device, head.position, head.orientation);
     for (const name of HAND_NAMES) {
       const controller = this.#device.controllers[name];
@@ -30,6 +30,7 @@ export class EmulatedHeadset {
       controller.updateButtonValue('squeeze', grip ? 1 : 0);
       controller.updateButtonValue(FACE_BUTTON[name], jump && name === 'right' ? 1 : 0);
     }
+    this.#device.controllers.left?.updateButtonValue('thumbstick', run ? 1 : 0);
     this.#device.controllers.left?.updateAxes('thumbstick', move.x, -move.y);
     this.#device.controllers.right?.updateAxes('thumbstick', turn, 0);
   }

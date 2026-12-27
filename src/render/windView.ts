@@ -1,10 +1,11 @@
 import { BufferAttribute, BufferGeometry, LineBasicMaterial, LineSegments } from 'three';
 import { addScaled, length, type Vec3, vec3 } from '../core/math.ts';
+import { WALK_SPEED } from '../core/player/tuning.ts';
 
 const STREAKS = 90;
 /** Streaks fill a cube this wide, centred on the head, and wrap around as it moves. */
 const RANGE = 14;
-const MIN_SPEED = 3;
+const MIN_SPEED = WALK_SPEED;
 const FULL_SPEED = 10;
 const MAX_OPACITY = 0.35;
 /** Seconds of travel each streak spans. */
@@ -12,7 +13,7 @@ const TRAIL = 0.07;
 
 /**
  * Streaks of air rushing past. In a blank white world nothing else shows that you are moving, so
- * without these a glide feels like hanging still.
+ * without these running and gliding feel like standing still.
  */
 export class WindView {
   readonly lines: LineSegments<BufferGeometry, LineBasicMaterial>;
@@ -30,9 +31,9 @@ export class WindView {
     this.lines.frustumCulled = false;
   }
 
-  update(head: Vec3, velocity: Vec3, isAirborne: boolean): void {
+  update(head: Vec3, velocity: Vec3, isClimbing: boolean): void {
     const strength = (length(velocity) - MIN_SPEED) / (FULL_SPEED - MIN_SPEED);
-    this.lines.visible = isAirborne && strength > 0;
+    this.lines.visible = !isClimbing && strength > 0;
     if (!this.lines.visible) return;
     this.lines.material.opacity = Math.min(1, strength) * MAX_OPACITY;
 

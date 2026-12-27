@@ -6,9 +6,13 @@ export type TouchZone = 'stick' | 'look' | 'fire' | 'climb' | 'jump';
 
 /** Dragging this many pixels from where the thumb landed is full speed. */
 export const STICK_RADIUS = 50;
+/** Pushing on to this many times that distance breaks into a run. */
+const RUN_PUSH = 1.6;
 const STICK_DEADZONE = 0.15;
 const RADIANS_PER_PIXEL = 0.006;
 const MAX_PITCH = Math.PI / 2 - 0.01;
+
+const CENTRED = { x: 0, y: 0, isRunning: false };
 
 type Finger = Readonly<{ zone: TouchZone; startX: number; startY: number; x: number; y: number }>;
 
@@ -43,27 +47,28 @@ export class TouchGestures {
   }
 
   /** How far the stick is pushed. x is right, y is forward, together at most 1 long. */
-  get stick(): Readonly<{ x: number; y: number }> {
+  get stick(): Readonly<{ x: number; y: number; isRunning: boolean }> {
     const finger = [...this.#fingers.values()].find(({ zone }) => zone === 'stick');
-    if (!finger) return { x: 0, y: 0 };
+    if (!finger) return CENTRED;
     const x = (finger.x - finger.startX) / STICK_RADIUS;
     const y = (finger.startY - finger.y) / STICK_RADIUS;
     const push = Math.hypot(x, y);
-    if (push < STICK_DEADZONE) return { x: 0, y: 0 };
+    if (push < STICK_DEADZONE) return CENTRED;
     const limit = Math.max(1, push);
-    return { x: x / limit, y: y / limit };
+    return { x: x / limit, y: y / limit, isRunning: push > RUN_PUSH };
   }
 
   read(): FlatControls {
     const isHeld = (zone: TouchZone): boolean =>
       [...this.#fingers.values()].some((finger) => finger.zone === zone);
-    const { x, y } = this.stick;
+    const { x, y, isRunning } = this.stick;
     return {
       ...IDLE_CONTROLS,
       yaw: this.#yaw,
       pitch: this.#pitch,
       moveX: x,
       moveY: y,
+      run: isRunning,
       fire: isHeld('fire'),
       climb: isHeld('climb'),
       jump: isHeld('jump'),

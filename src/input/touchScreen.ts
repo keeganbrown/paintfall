@@ -64,9 +64,10 @@ export class TouchScreen implements FlatSource {
   }
 
   #moveKnob(): void {
-    const { x, y } = this.#gestures.stick;
+    const { x, y, isRunning } = this.#gestures.stick;
     this.#thumbstick.style.setProperty('--x', `${x}`);
     this.#thumbstick.style.setProperty('--y', `${-y}`);
+    this.#thumbstick.classList.toggle('running', isRunning);
   }
 
   #setActive(isActive: boolean): void {

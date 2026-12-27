@@ -10,6 +10,7 @@ const LINES: readonly (readonly [string, string])[] = [
   ['Arms out while falling', 'glide'],
   ['Dip a hand', 'steer'],
   ['Left stick / right stick', 'walk / turn'],
+  ['Click left stick', 'run'],
   ['A or X', 'jump'],
 ];
 

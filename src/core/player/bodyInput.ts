@@ -27,6 +27,8 @@ export type BodyInput = Readonly<{
   /** Turning stick in [-1, 1]; positive turns right. */
   turn: number;
   jump: boolean;
+  /** Move at a run rather than a walk. */
+  run: boolean;
 }>;
 
 const restingHand = (side: number): HandInput => ({
@@ -43,4 +45,5 @@ export const RESTING_INPUT: BodyInput = {
   move: { x: ZERO.x, y: ZERO.y },
   turn: 0,
   jump: false,
+  run: false,
 };

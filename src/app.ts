@@ -162,11 +162,10 @@ export class App {
 
   #draw(): void {
     const { player, gunHand, hue, balls } = this.game;
-    const { head } = this.#input;
     this.#rig.position.set(player.origin.x, player.origin.y, player.origin.z);
     this.#rig.rotation.y = player.yaw;
     if (!this.isInVr) {
-      const { position: p, orientation: q } = head;
+      const { position: p, orientation: q } = this.#input.head;
       this.#camera.position.set(p.x, p.y, p.z);
       this.#camera.quaternion.set(q.x, q.y, q.z, q.w);
     }
@@ -174,8 +173,8 @@ export class App {
     this.#body.group.visible = this.isInVr || this.areFlatHandsVisible;
     this.#body.update(this.#input, player, gunHand, hue);
     this.#balls.update(balls);
-    const isAirborne = player.mode === 'gliding' || player.mode === 'airborne';
-    this.#wind.update(headPosition(player, this.#input), player.velocity, isAirborne);
+    const head = headPosition(player, this.#input);
+    this.#wind.update(head, player.velocity, player.mode === 'climbing');
     this.#world.update();
     this.renderer.render(this.#scene, this.#camera);
   }

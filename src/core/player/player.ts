@@ -29,6 +29,7 @@ import {
   JUMP_SPEED,
   MAX_FLING_SPEED,
   RISE_SPEED,
+  RUN_SPEED,
   SNAP_TURN,
   STEP_HEIGHT,
   TERMINAL_SPEED,
@@ -184,7 +185,7 @@ function roam(player: Player, input: BodyInput, surface: Surface, dt: number): P
 
   let velocity: Vec3;
   if (wings) velocity = glideVelocity(player, rotateY(wings, player.yaw), dt);
-  else if (grounded) velocity = walkVelocity(player, input);
+  else if (grounded) velocity = strideVelocity(player, input);
   else velocity = fallVelocity(player, input, jumping, dt);
 
   const moved = moveBody(player, input, scale(velocity, dt), surface, grounded, dt);
@@ -194,18 +195,20 @@ function roam(player: Player, input: BodyInput, surface: Surface, dt: number): P
   return { ...player, origin: moved.origin, velocity, mode: wings ? 'gliding' : 'airborne' };
 }
 
-function walkVelocity(player: Player, input: BodyInput): Vec3 {
+/** Walking or running, wherever the stick points relative to the head. */
+function strideVelocity(player: Player, input: BodyInput): Vec3 {
   const { x, y } = input.move;
   const amount = Math.max(1, Math.hypot(x, y));
   const heading = player.yaw + yawOf(input.head.orientation);
-  return rotateY(vec3((x / amount) * WALK_SPEED, 0, (-y / amount) * WALK_SPEED), heading);
+  const speed = (input.run ? RUN_SPEED : WALK_SPEED) / amount;
+  return rotateY(vec3(x * speed, 0, -y * speed), heading);
 }
 
 function fallVelocity(player: Player, input: BodyInput, jumping: boolean, dt: number): Vec3 {
   const drift = horizontal(player.velocity);
   const isSteering = input.move.x !== 0 || input.move.y !== 0;
   const steered = isSteering
-    ? approachVec(drift, walkVelocity(player, input), AIR_ACCELERATION * dt)
+    ? approachVec(drift, strideVelocity(player, input), AIR_ACCELERATION * dt)
     : drift;
   const vy = jumping ? JUMP_SPEED : player.velocity.y - GRAVITY * dt;
   return vec3(steered.x, Math.max(vy, -TERMINAL_SPEED), steered.z);

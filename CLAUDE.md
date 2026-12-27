@@ -52,7 +52,7 @@ npm run pilot -- --vr --seed 3 \
   advance the game and return its state. Between calls it is frozen, so take as long as you like.
 - `?agent=vr` emulates a Quest 3 with IWER, so the real WebXR code runs. Call `pilot.enterVr()`
   first (the CLI does it for you).
-- **VR:** `pilot.move({ head, left, right, walk, turn, jump }, seconds)`. Positions are metres from
+- **VR:** `pilot.move({ head, left, right, walk, run, turn, jump }, seconds)`. Positions are metres from
   the player's floor origin (x right, y up, **-z forward**). Angles are degrees (yaw left, pitch up).
   Buttons and sticks stay as set until changed. A pose blends over `seconds`, so turn the head
   _before_ walking, or the path will curve. `pilot.spreadArms(dip)` makes wings.

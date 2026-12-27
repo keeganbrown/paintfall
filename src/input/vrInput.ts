@@ -9,6 +9,7 @@ import {
 /** Button and axis positions in the WebXR "xr-standard" gamepad mapping. */
 const TRIGGER = 0;
 const SQUEEZE = 1;
+const STICK_CLICK = 3;
 const PRIMARY_FACE_BUTTON = 4;
 const STICK_X = 2;
 const STICK_Y = 3;
@@ -27,6 +28,13 @@ const axis = (source: XRInputSource | undefined, index: number): number => {
 const isPressed = (source: XRInputSource | undefined, index: number): boolean =>
   (source?.gamepad?.buttons[index]?.value ?? 0) > PRESS_THRESHOLD;
 
+/** Clicking the stick starts a run, which lasts until the stick is let go of. */
+export const keepsRunning = (
+  wasRunning: boolean,
+  isStickClicked: boolean,
+  move: BodyInput['move'],
+): boolean => (wasRunning || isStickClicked) && (move.x !== 0 || move.y !== 0);
+
 /** Reads a WebXR frame into game input. Anything that loses tracking stays where it was. */
 export class VrInput {
   #last: BodyInput = RESTING_INPUT;
@@ -38,6 +46,7 @@ export class VrInput {
     }
     const viewer = frame.getViewerPose(space)?.transform;
     const { left, right } = sources;
+    const move = { x: axis(left, STICK_X), y: -axis(left, STICK_Y) };
     this.#last = {
       head: viewer
         ? { position: toVec3(viewer.position), orientation: toQuat(viewer.orientation) }
@@ -46,9 +55,10 @@ export class VrInput {
         left: readHand(frame, space, left, this.#last.hands.left),
         right: readHand(frame, space, right, this.#last.hands.right),
       },
-      move: { x: axis(left, STICK_X), y: -axis(left, STICK_Y) },
+      move,
       turn: axis(right, STICK_X),
       jump: isPressed(left, PRIMARY_FACE_BUTTON) || isPressed(right, PRIMARY_FACE_BUTTON),
+      run: keepsRunning(this.#last.run, isPressed(left, STICK_CLICK), move),
     };
     return this.#last;
   }

@@ -89,6 +89,24 @@ test.describe('in VR', () => {
     expect(higher?.feet.y).toBeCloseTo(1.6, 1);
   });
 
+  test('runs when the stick is clicked, until it is let go', async ({ page }) => {
+    await open(page, 'vr', 3);
+    const speeds = await drive(page, async (pilot) => {
+      const speed = async (command: Parameters<PilotApi['move']>[0]) => {
+        const { velocity } = await pilot.move(command, 0.2);
+        return Math.hypot(velocity.x, velocity.z);
+      };
+      return [
+        await speed({ walk: { y: 1 } }),
+        await speed({ run: true }),
+        await speed({ run: false }),
+        await speed({ walk: { y: 0 } }),
+        await speed({ walk: { y: 1 } }),
+      ];
+    });
+    expect(speeds).toEqual([3.5, 6.5, 6.5, 0, 3.5]);
+  });
+
   test('glides with arms out, and falls with arms down', async ({ page }) => {
     await open(page, 'vr', 3);
     const [gliding, falling] = await drive(page, async (pilot) => {

@@ -12,6 +12,17 @@ it('walks with the stick finger, up to full speed', () => {
   expect(touch.read()).toMatchObject({ moveX: 0, moveY: 0 });
 });
 
+it('runs when the thumb is pushed well past the ring', () => {
+  const touch = new TouchGestures();
+  touch.start(1, 'stick', 100, 300);
+  touch.move(1, 100, 300 - STICK_RADIUS);
+  expect(touch.read()).toMatchObject({ moveY: 1, run: false });
+  touch.move(1, 100, 300 - STICK_RADIUS * 2);
+  expect(touch.read()).toMatchObject({ moveY: 1, run: true });
+  touch.end(1);
+  expect(touch.read()).toMatchObject({ moveY: 0, run: false });
+});
+
 it('ignores a thumb that is merely resting on the stick', () => {
   const touch = new TouchGestures();
   touch.start(1, 'stick', 100, 300);

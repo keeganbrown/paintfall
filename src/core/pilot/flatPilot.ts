@@ -30,6 +30,7 @@ export type FlatControls = Readonly<{
   /** Strafe right and move forward, each in [-1, 1]. */
   moveX: number;
   moveY: number;
+  run: boolean;
   jump: boolean;
   fire: boolean;
   climb: boolean;
@@ -41,6 +42,7 @@ export const IDLE_CONTROLS: FlatControls = {
   pitch: 0,
   moveX: 0,
   moveY: 0,
+  run: false,
   jump: false,
   fire: false,
   climb: false,
@@ -123,6 +125,7 @@ export class FlatPilot {
       move: isClimbing ? { x: 0, y: 0 } : { x: controls.moveX, y: controls.moveY },
       turn: 0,
       jump: controls.jump && !isClimbing,
+      run: controls.run,
     };
   }
 

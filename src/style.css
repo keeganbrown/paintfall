@@ -148,6 +148,7 @@ dd {
 }
 
 #thumbstick {
+  box-sizing: border-box;
   position: absolute;
   width: calc(2 * var(--radius));
   height: calc(2 * var(--radius));
@@ -156,6 +157,10 @@ dd {
   border-radius: 50%;
   opacity: 0.6;
   pointer-events: none;
+}
+
+#thumbstick.running {
+  border: 6px solid var(--ink);
 }
 
 #thumbstick::after {

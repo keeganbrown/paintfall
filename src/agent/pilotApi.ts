@@ -52,6 +52,8 @@ export type VrCommand = Readonly<{
   /** Right stick; each push past halfway snaps 30 degrees. Positive is right. */
   turn?: number;
   jump?: boolean;
+  /** Clicks the left stick. The run lasts until `walk` returns to the centre. */
+  run?: boolean;
 }>;
 
 /** Flat controls, with look angles in degrees. */
@@ -249,7 +251,7 @@ export class PilotApi {
   }
 
   #resolve(command: VrCommand): BodyInput {
-    const { head, hands, move, turn, jump } = this.#vr;
+    const { head, hands, move, turn, jump, run } = this.#vr;
     const { walk } = command;
     const resolveHand = (name: HandName): HandInput => {
       const current = hands[name];
@@ -270,6 +272,7 @@ export class PilotApi {
       move: { x: walk?.x ?? move.x, y: walk?.y ?? move.y },
       turn: command.turn ?? turn,
       jump: command.jump ?? jump,
+      run: command.run ?? run,
     };
   }
 

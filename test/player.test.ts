@@ -7,7 +7,7 @@ import {
   RESTING_INPUT,
 } from '../src/core/player/bodyInput.ts';
 import { type Player, spawnPlayer, stepPlayer, toWorld } from '../src/core/player/player.ts';
-import { GLIDE_RATIO, WALK_SPEED } from '../src/core/player/tuning.ts';
+import { GLIDE_RATIO, RUN_SPEED, WALK_SPEED } from '../src/core/player/tuning.ts';
 import type { Solid } from '../src/core/world/solids.ts';
 import { createSurface } from '../src/core/world/surface.ts';
 
@@ -76,6 +76,29 @@ describe('walking', () => {
     const end = simulate(spawnPlayer(vec3(0, 4, -4)), 3, [floor, block], walking);
     expect(end.origin.y).toBeCloseTo(0);
     expect(end.origin.z).toBeLessThan(-7);
+  });
+});
+
+describe('running', () => {
+  const running: BodyInput = { ...walking, run: true };
+
+  it('covers ground faster than walking', () => {
+    const end = simulate(spawnPlayer(vec3(0, 0, 10)), 2, [floor], running);
+    expect(end.origin.z).toBeCloseTo(10 - 2 * RUN_SPEED, 0);
+    expect(RUN_SPEED).toBeGreaterThan(WALK_SPEED * 1.5);
+    expect(end.mode).toBe('grounded');
+  });
+
+  it('carries its speed into a jump', () => {
+    const start = simulate(spawnPlayer(vec3(0, 0, 10)), 0.5, [floor], running);
+    const leap = simulate(start, 0.4, [floor], { ...running, jump: true });
+    expect(leap.mode).toBe('airborne');
+    expect(start.origin.z - leap.origin.z).toBeCloseTo(0.4 * RUN_SPEED, 1);
+  });
+
+  it('is still stopped by walls', () => {
+    const end = simulate(spawnPlayer(vec3(0, 0, 2)), 3, [floor, block], running, 1 / 20);
+    expect(end.origin.z).toBeGreaterThan(-1);
   });
 });
 

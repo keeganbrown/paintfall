@@ -4,6 +4,7 @@ export const GRAVITY = 9.8;
 export const TERMINAL_SPEED = 35;
 
 export const WALK_SPEED = 3.5;
+export const RUN_SPEED = 6.5;
 export const AIR_ACCELERATION = 6;
 export const JUMP_SPEED = 4.2;
 export const SNAP_TURN = Math.PI / 6;

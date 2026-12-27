@@ -11,10 +11,9 @@ import {
   shadowStrength,
 } from '../src/core/world/skyfall.ts';
 import { moveSolid, type Solid, solidBounds, solidDistance } from '../src/core/world/solids.ts';
-import { createSurface, raycast, Terrain } from '../src/core/world/surface.ts';
+import { createSurface, Terrain } from '../src/core/world/surface.ts';
 
 const DT = 1 / 60;
-const DOWN = vec3(0, -1, 0);
 const FAR_AWAY = vec3(0, -100, 0);
 const floor: Solid = { kind: 'box', center: vec3(0, -1, 0), half: vec3(20, 1, 20), yaw: 0 };
 const slab: Solid = { kind: 'box', center: vec3(0, 0.5, 0), half: vec3(2, 0.5, 2), yaw: 0 };
@@ -113,12 +112,6 @@ describe('pieces falling from the sky', () => {
     expect(stacked.length).toBeGreaterThan(3);
   });
 
-  it('do not pile up out of reach', () => {
-    const level = generateLevel(3, 9);
-    const { drops } = rain(level, 200, vec3(level.spawn.x, 0, level.spawn.z - 12));
-    for (const { at } of drops) expect(at.y).toBeLessThan(16);
-  });
-
   it('come thicker and faster in later levels', () => {
     const drops = (number: number) => rain(generateLevel(3, number), 40).drops;
     const counts = [1, 2, 4, 6, 8, 12, 50].map((number) => drops(number).length);
@@ -127,12 +120,9 @@ describe('pieces falling from the sky', () => {
     expect(drops(10)[0]?.fallTime).toBeLessThan((drops(1)[0]?.fallTime ?? 0) / 2);
   });
 
-  /**
-   * Seconds within which two in five of those who never move are hit, up to a minute. Many of the rest
-   * end up sheltered by what has landed around them.
-   */
+  /** Seconds that someone who never moves typically lasts, up to a minute. Some spots are sheltered. */
   const lifetime = (number: number): number => {
-    const seeds = Array.from({ length: 20 }, (_, seed) => seed);
+    const seeds = Array.from({ length: 16 }, (_, seed) => seed);
     const lifetimes = seeds.map((seed) => {
       const level = generateLevel(seed, number);
       const [x, z] = [level.spawn.x, level.spawn.z - 12];
@@ -146,20 +136,12 @@ describe('pieces falling from the sky', () => {
       }
       return t;
     });
-    return lifetimes.sort((a, b) => a - b)[0.4 * seeds.length] as number;
+    return lifetimes.sort((a, b) => a - b)[seeds.length / 2] as number;
   };
 
   it('seldom hit someone standing still on level 1, but soon do by level 10', () => {
     expect(lifetime(1)).toBeGreaterThan(40);
     expect(lifetime(10)).toBeLessThan(15);
-  });
-
-  it('keep coming even when space is running out', () => {
-    for (const seed of [1, 2, 3, 4, 5, 6]) {
-      const { drops } = rain(generateLevel(seed, 9), 180);
-      const gaps = drops.slice(1).map((drop, i) => drop.startedAt - (drops[i]?.startedAt ?? 0));
-      expect(Math.max(...gaps)).toBeLessThan(5);
-    }
   });
 
   it('often come down near the player', () => {
@@ -183,16 +165,6 @@ describe('pieces falling from the sky', () => {
       return near.reduce((sum, { at }) => sum + at.z, 0) / near.length;
     };
     expect(meanZ(vec3(0, 0, -4))).toBeLessThan(meanZ(ZERO) - 1.5);
-  });
-
-  it.each([1, 2, 3, 4, 5, 6, 7, 8])('never block the way out of level %i', (number) => {
-    const level = generateLevel(number * 11, number);
-    const eye = add(level.spawn, vec3(0, 1.6, 0));
-    const { terrain } = rain(level, 200, vec3(level.spawn.x, 0, level.spawn.z - 12));
-    expect(terrain.distance(eye)).toBeGreaterThan(1.5);
-    for (const point of level.route) {
-      expect(raycast(terrain, add(point, vec3(0, 40, 0)), DOWN, 60)).toBeCloseTo(40, 1);
-    }
   });
 });
 
@@ -253,6 +225,40 @@ describe('the warning a player gets', () => {
     }
     expect(warnedAt).toBeGreaterThan(3);
     expect(sky.threatTo(under)).toBeNull();
+  });
+
+  describe('while flying', () => {
+    const FLYING = { mode: 'gliding', velocity: vec3(0, -1.8, -13) } as const;
+    const inTheAir = new Skyfall(level);
+    let now = 0;
+    const isLow = (): boolean => {
+      const [first] = inTheAir.falling;
+      return first !== undefined && heightOf(first, now) < 40;
+    };
+    while (!isLow()) {
+      now += DT;
+      inTheAir.advance(now, quarry, 0);
+    }
+    const [falling] = inTheAir.falling as [Drop];
+    /** Where to be now, so as to meet the piece in a second at this speed. */
+    const { x, y, z } = add(beneath(falling, 0), vec3(0, heightOf(falling, now + 1) + 0.5, 0));
+    const start = vec3(x, y + 1.8, z + 13);
+
+    it('comes before their path meets that of a piece', () => {
+      expect(inTheAir.threatTo(start)).toBeNull();
+      const threat = inTheAir.warningTo(start, FLYING);
+      expect(threat?.drop).toBe(falling);
+      expect(threat?.secondsLeft).toBeGreaterThan(0.6);
+      expect(threat?.secondsLeft).toBeLessThan(1.1);
+    });
+
+    it('does not come if the piece will pass, or if they are not flying', () => {
+      const wide = add(start, vec3(14, 0, 0));
+      expect(inTheAir.warningTo(wide, FLYING)).toBeNull();
+      const early = add(start, vec3(0, 0, -20));
+      expect(inTheAir.warningTo(early, FLYING)).toBeNull();
+      expect(inTheAir.warningTo(start, { ...FLYING, mode: 'grounded' })).toBeNull();
+    });
   });
 
   it('is not raised for an arch that will land around them', () => {

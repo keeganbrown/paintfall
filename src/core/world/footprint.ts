@@ -29,14 +29,8 @@ export function footprintDistance(footprint: Footprint, x: number, z: number): n
     : sectorDistance(across, along, footprint);
 }
 
-export const moveFootprint = (footprint: Footprint, { x, y, z }: Vec3): Footprint => ({
-  ...footprint,
-  x: footprint.x + x,
-  z: footprint.z + z,
-  bottom: footprint.bottom + y,
-});
-
 const known = new WeakMap<readonly Solid[], readonly Footprint[]>();
+export const isFootprintKnown = (shape: readonly Solid[]): boolean => known.has(shape);
 
 /**
  * The fewest patches that say where a shape would land on someone. A part directly over another

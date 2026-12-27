@@ -62,6 +62,11 @@ export class WorldView {
   readonly #pieces: DataTexture;
   /** How many of the earliest pieces are as they will stay. Placing each of hundreds takes a while. */
   #settled = 0;
+  /**
+   * The furthest along of the pieces that have fallen so far. They fall in roughly the order they are
+   * in, so those after it need not be drawn at all.
+   */
+  #lastColumn = PERMANENT;
   readonly #drawnUpTo: readonly number[];
 
   constructor(mesh: LevelMesh, paint: SplatStore) {
@@ -97,13 +102,12 @@ export class WorldView {
     for (let i = this.#settled; i < drops.length; i++) {
       const drop = drops[i] as Drop;
       this.#place(drop, time);
+      this.#lastColumn = Math.max(this.#lastColumn, drop.shape + 1);
       const isSettled = time > drop.startedAt + drop.fallTime + SETTLE_TIME;
       if (isSettled && i === this.#settled) this.#settled++;
       this.#pieces.needsUpdate = true;
     }
-    // Pieces fall in order, so whatever comes after the last one need not be drawn at all.
-    const lastColumn = (drops.at(-1)?.shape ?? PERMANENT - 1) + 1;
-    this.mesh.geometry.setDrawRange(0, this.#drawnUpTo[lastColumn] ?? 0);
+    this.mesh.geometry.setDrawRange(0, this.#drawnUpTo[this.#lastColumn] ?? 0);
     shadows.update(falling, time, threat);
     uniforms.uTime.value = time;
 

@@ -102,18 +102,25 @@ export function trilithon(rng: Rng, size: number): Shape {
   const depth = post * rng.range(0.7, 1.1);
   const height = rng.range(2.4, 4.6) * size;
   const apart = post + rng.range(0.7, 1.3) * size;
-  const lintel = rng.range(0.4, 0.75) * size;
-  const overhang = apart + 0.8 * post + rng.range(0.15, 0.9) * size;
+  const lintel = rng.range(0.5, 0.9) * size;
   const posts = [-1, 1].flatMap((side) => [
     block(vec3(side * apart, 0, 0), post + 0.14, 0.3, depth + 0.14),
     block(vec3(side * apart, 0, 0), post, height, depth, { taper: 0.8 }),
   ]);
-  const beams = [block(vec3(0, height, 0), overhang, lintel, 0.88 * depth)];
+  // Each course reaches a little further than the last, so that the ends can be climbed out over.
+  const courses = rng.int(2, 4);
+  const thickness = lintel / courses;
+  const beams = upTo(courses).map((i) =>
+    block(
+      vec3(0, height + i * thickness, 0),
+      apart + 0.8 * post + (i + 1) * LIP,
+      thickness,
+      0.8 * depth + 0.06,
+    ),
+  );
   if (chance(rng, 0.45)) {
     const tie = block(vec3(0, 0.74 * height, 0), apart + 0.3 * post, 0.8 * lintel, 0.5 * depth);
     beams.push(tie);
-  } else {
-    beams.push(block(vec3(0, height + lintel, 0), overhang + 0.2, 0.2 * size, 0.88 * depth + LIP));
   }
   return [...posts, ...beams];
 }

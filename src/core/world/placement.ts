@@ -1,6 +1,6 @@
 import { add, addScaled, distanceBetween, normalize, sub, type Vec3, vec3 } from '../math.ts';
 import type { Rng } from '../rng.ts';
-import { footprintDistance, footprintsOf } from './footprint.ts';
+import { footprintDistance, footprintsOf, isFootprintKnown } from './footprint.ts';
 import { solidBottom } from './heights.ts';
 import { type Solid, solidBounds, solidDistance } from './solids.ts';
 import type { Terrain } from './surface.ts';
@@ -36,10 +36,32 @@ const FOOTPRINT_STEP = 0.4;
 /** Parts this close to touching are taken to be touching. */
 const CONTACT_TOLERANCE = 0.3;
 /** The share of a shape's feet that must be on something. */
-const MIN_SUPPORT = 0.2;
+const MIN_SUPPORT = 0.12;
+
+/**
+ * How far a shape may sink, in metres, onto the tips of what it lands on, if that is what it takes for
+ * enough of it to be held up. Ruins crumble where they meet; without this, few would find a footing.
+ */
+const SETTLING = [0, 0.25, 0.5, 0.75];
 
 /** Where a shape would come to rest, and whether it would stay there rather than topple. */
 export type Rest = Readonly<{ height: number; isSteady: boolean }>;
+
+/** People climb up to each point of the route from within this far. */
+const CLIMBING_ROOM = 4.6;
+/** Gaps between these heights, beneath a piece, are ones that a climber could get wedged in. */
+const SHALLOWEST_POCKET = 0.6;
+const DEEPEST_POCKET = 2.4;
+
+/** Whether a shape at rest would leave a low gap beneath itself where people climb a landmark. */
+export function makesPocket(shape: Shape, at: Vec3, terrain: Terrain, { route }: Way): boolean {
+  return undersideOf(shape).soles.some((sole) => {
+    const [x, z] = [at.x + sole.x, at.z + sole.z];
+    if (!route.some((point) => Math.hypot(point.x - x, point.z - z) < CLIMBING_ROOM)) return false;
+    const gap = at.y + sole.bottom - (terrain.heightAt(x, z) ?? Number.NEGATIVE_INFINITY);
+    return gap > SHALLOWEST_POCKET && gap < DEEPEST_POCKET;
+  });
+}
 
 /**
  * Drops a shape at (x, z) until the first part of its underside meets something. Null if there is
@@ -55,22 +77,29 @@ export function findRest(
 ): Rest | null {
   const { soles, middleX, middleZ, feet } = undersideOf(shape);
   const contacts: number[] = [];
-  let height = Number.NEGATIVE_INFINITY;
+  let top = Number.NEGATIVE_INFINITY;
   for (const sole of soles) {
     const ground = terrain.heightAt(x + sole.x, z + sole.z);
     const contactAt = ground === null ? Number.NEGATIVE_INFINITY : ground - sole.bottom;
     // Checking every point takes a while, so stop as soon as the answer is known.
     if (contactAt > highest) return null;
-    height = Math.max(height, contactAt);
+    top = Math.max(top, contactAt);
     contacts.push(contactAt);
   }
-  if (height === Number.NEGATIVE_INFINITY) return null;
+  if (top === Number.NEGATIVE_INFINITY) return null;
 
-  const touching = soles.filter((_, i) => (contacts[i] as number) > height - CONTACT_TOLERANCE);
-  const isHeldUp = (side: (sole: Sole) => number): boolean =>
-    touching.some((sole) => side(sole) <= 0) && touching.some((sole) => side(sole) >= 0);
-  const isBalanced = isHeldUp((sole) => sole.x - middleX) && isHeldUp((sole) => sole.z - middleZ);
-  return { height, isSteady: isBalanced && touching.length >= feet * MIN_SUPPORT };
+  const isSteadyAt = (height: number): boolean => {
+    const touching = soles.filter((_, i) => (contacts[i] as number) > height - CONTACT_TOLERANCE);
+    const isHeldUp = (side: (sole: Sole) => number): boolean =>
+      touching.some((sole) => side(sole) <= 0) && touching.some((sole) => side(sole) >= 0);
+    return (
+      touching.length >= feet * MIN_SUPPORT &&
+      isHeldUp((sole) => sole.x - middleX) &&
+      isHeldUp((sole) => sole.z - middleZ)
+    );
+  };
+  const sunk = SETTLING.find((depth) => isSteadyAt(top - depth));
+  return { height: top - (sunk ?? 0), isSteady: sunk !== undefined };
 }
 
 /** A point on the underside of a shape, relative to its base. */
@@ -83,8 +112,16 @@ type Underside = Readonly<{
   feet: number;
 }>;
 
-/** Works out in advance what `findRest` needs to know about a shape, which takes a while. */
-export const studyUnderside = (shape: Shape): void => void undersideOf(shape);
+/**
+ * Works out one of the things about a shape that finding a spot for it takes, so that it can be done
+ * in advance and a little at a time. False if there is nothing left to do.
+ */
+export function study(shape: Shape): boolean {
+  if (!isFootprintKnown(shape)) footprintsOf(shape);
+  else if (!undersides.has(shape)) undersideOf(shape);
+  else return false;
+  return true;
+}
 
 const undersides = new WeakMap<Shape, Underside>();
 

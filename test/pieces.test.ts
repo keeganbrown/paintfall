@@ -7,7 +7,7 @@ import { footprintDistance, footprintsOf } from '../src/core/world/footprint.ts'
 import { solidBottom } from '../src/core/world/heights.ts';
 import { buildKind, FAMILIES, KINDS, type Kind } from '../src/core/world/pieces.ts';
 import { findRest, type Shape } from '../src/core/world/placement.ts';
-import { endangers } from '../src/core/world/skyfall.ts';
+import { endangers, HIT_MARGIN } from '../src/core/world/skyfall.ts';
 import { mergeBounds, type Solid, solidBounds } from '../src/core/world/solids.ts';
 import { Cluster, Terrain } from '../src/core/world/surface.ts';
 import { MAX_CASTER_SOLIDS } from '../src/render/shadowUniforms.ts';
@@ -15,10 +15,16 @@ import { MeshBuilder } from '../src/render/solidMesh.ts';
 
 const floor: Solid = { kind: 'box', center: vec3(0, -1, 0), half: vec3(30, 1, 30) };
 const HEAD_HEIGHT = 1.6;
+/** Where a body can be hit, as in the game. */
+const BODY_HEIGHTS = [0.15, 0.6, 1];
 
 /** Small, large and enormous, each turned some way. */
 const examplesOf = (kind: Kind): Shape[] =>
   [0.72, 1, 1.4, 2.1].map((size, i) => buildKind(createRng(31 * i + 7), kind, size));
+
+/** Height of the lowest part of a shape over a spot, or infinity if there is none. */
+const undersideOf = (shape: Shape, x: number, z: number): number =>
+  Math.min(...shape.map((solid) => solidBottom(solid, x, z) ?? Number.POSITIVE_INFINITY));
 
 describe.each(KINDS)('%s', (kind) => {
   const examples = examplesOf(kind);
@@ -35,8 +41,7 @@ describe.each(KINDS)('%s', (kind) => {
     for (const shape of examples) {
       const footprints = footprintsOf(shape);
       const { min, max } = mergeBounds(shape.map(solidBounds));
-      const undersideAt = (x: number, z: number): number =>
-        Math.min(...shape.map((solid) => solidBottom(solid, x, z) ?? Number.POSITIVE_INFINITY));
+      const undersideAt = (x: number, z: number): number => undersideOf(shape, x, z);
       const shadeAt = (x: number, z: number, margin: number): number =>
         Math.min(
           Number.POSITIVE_INFINITY,
@@ -57,6 +62,30 @@ describe.each(KINDS)('%s', (kind) => {
             expect(Math.min(...nearby)).toBeLessThan(HEAD_HEIGHT + 0.9);
           }
         }
+      }
+    }
+  });
+
+  it('gives warning to everyone it would hit, whatever their height', () => {
+    const rng = createRng(9);
+    for (const shape of examples.slice(0, 2)) {
+      const { min, max } = mergeBounds(shape.map(solidBounds));
+      const body = new Cluster(shape);
+      for (let i = 0; i < 60; i++) {
+        const [x, z] = [rng.range(min.x - 0.3, max.x + 0.3), rng.range(min.z - 0.3, max.z + 0.3)];
+        const eyes = rng.range(1.3, 2);
+        // Either standing on any ledge, or with eyes a hair below where the underside comes to rest.
+        const underside = undersideOf(shape, x, z);
+        const isClose = i % 2 === 0 && underside < max.y;
+        const feet = isClose ? underside - 0.06 - eyes : rng.range(0, 3);
+        const isHit = BODY_HEIGHTS.some((share) => {
+          for (let fallen = 0; fallen < max.y + 1; fallen += 0.05) {
+            const p = vec3(x, feet + share * eyes - fallen, z);
+            if (body.distance(p, HIT_MARGIN) < HIT_MARGIN) return true;
+          }
+          return false;
+        });
+        if (isHit) expect(endangers(shape, vec3(x, feet + eyes, z))).toBe(true);
       }
     }
   });
@@ -82,13 +111,16 @@ describe.each(KINDS)('%s', (kind) => {
 
 const BODY = 0.25;
 const STEP = 0.3;
+/** Nobody shut in on the ground gets out by going higher than this. */
+const HIGH_ENOUGH = 3.5;
 
 /** Floods the air around a shape with bodies, and returns somewhere that none of them could get to. */
 function sealedRoom(shape: Shape): string | null {
   const body = new Cluster([...shape, floor]);
   const { min, max } = mergeBounds(shape.map(solidBounds));
   const count = (lo: number, hi: number): number => Math.ceil((hi - lo) / STEP) + 3;
-  const [nx, ny, nz] = [count(min.x, max.x), count(0, max.y), count(min.z, max.z)];
+  const highest = Math.min(max.y, HIGH_ENOUGH);
+  const [nx, ny, nz] = [count(min.x, max.x), count(0, highest), count(min.z, max.z)];
   const isFree = (i: number, j: number, k: number): boolean => {
     const p = vec3(min.x + (i - 1) * STEP, 0.3 + j * STEP, min.z + (k - 1) * STEP);
     return body.distance(p, 1) > BODY;

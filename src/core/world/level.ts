@@ -15,6 +15,7 @@ import {
   type Island,
   keepsExitInView,
   keepsWayClear,
+  makesPocket,
   type Shape,
   spotOn,
   viewOfExit,
@@ -193,6 +194,7 @@ function scatter(rng: Rng, islands: readonly Island[], permanent: Shape, way: Wa
       if (!keepsWayClear(shape, x, z, way)) continue;
       const rest = findRest(shape, x, z, terrain, island.center.y + MAX_START_PILE);
       if (!rest?.isSteady) continue;
+      if (makesPocket(shape, vec3(x, rest.height, z), terrain, way)) continue;
       const solids = shape.map((solid) => moveSolid(solid, vec3(x, rest.height, z)));
       if (!keepsExitInView(solids, way)) continue;
       terrain.add(solids);

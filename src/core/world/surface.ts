@@ -38,6 +38,19 @@ export class Cluster {
     this.#bounds = mergeBounds(this.#parts.map(({ bounds }) => bounds));
   }
 
+  /** False if none of them can be within `margin` of the line up from `low` to `high`. */
+  mayTouch(low: Vec3, high: Vec3, margin: number): boolean {
+    const { min, max } = this.#bounds;
+    return (
+      low.x > min.x - margin &&
+      low.x < max.x + margin &&
+      low.z > min.z - margin &&
+      low.z < max.z + margin &&
+      high.y > min.y - margin &&
+      low.y < max.y + margin
+    );
+  }
+
   /** Signed distance to the nearest of them, or `limit` if that is nearer. */
   distance(p: Vec3, limit: number): number {
     if (!isWithin(limit, p, this.#bounds)) return limit;

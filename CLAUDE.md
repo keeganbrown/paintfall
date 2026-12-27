@@ -8,7 +8,7 @@ way by shooting paint at it, climbing it, and gliding over it. Also playable on 
 |                                       |                                                  |
 | ------------------------------------- | ------------------------------------------------ |
 | Install                               | `npm install && npx playwright install chromium` |
-| Unit tests (~2 s)                     | `npm test`                                       |
+| Unit tests (~6 s)                     | `npm test`                                       |
 | End-to-end tests (~1 min)             | `npm run test:e2e`                               |
 | Lint, types, all tests                | `npm run verify`                                 |
 | Fix formatting                        | `npm run lint:fix`                               |
@@ -52,12 +52,15 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   climb; `Skyfall.targets` adds what is falling, for paint to hit. How often, how fast and how well
   aimed they are is all set by one curve in `storm.ts`, which gets harder with every level. Where they
   may land is in `placement.ts`, which keeps the start, launch tower tops and exit clear so that a
-  level can always be finished.
+  level can always be finished, and leaves no low gaps beside landmarks for climbers to get wedged in.
+  Several pieces are ready at once, and whichever fits the next spot goes first, so shapes do not fall
+  in exactly the order they are listed. `threatTo` is about where someone is; `warningTo` also looks
+  ahead for someone in flight, and is what players see, hear and feel.
 - **A shadow marks exactly where a falling piece will hit someone** (`render/shadowUniforms.ts` and
   `shadowed` in the paint shader). The light is straight overhead, so it is the piece's outline on
   the map, which `core/world/footprint.ts` reduces to a few patches, each with the height of its
   underside; it is left off ground too far below to be in danger, such as inside an arch. It turns red
-  when `Skyfall.threatTo` says the player is under it. Both use the same footprints, so they agree.
+  when `Skyfall.warningTo` says it will hit the player. Both use the same footprints, so they agree.
 - **Sound** (`src/audio`) is synthesised, with no files to load. Short sounds are plain data in
   `recipes.ts`, played by `Kit`; `foley.ts` says which event makes which. `Soundscape` adds what goes
   on all the time: wind, the exit's hum, falling pieces. `Stage` is the way out to the speakers: the
@@ -151,7 +154,7 @@ npm run pilot -- --vr --seed 3 \
 ## Testing
 
 - When testing several checkouts at once, give each its own `E2E_PORT`, or they test each other's code.
-- Movement or generation changes: `test/game.test.ts` plays 27 generated levels from start to exit.
+- Movement or generation changes: `test/finishing.test.ts` plays 20 generated levels from start to exit.
 - Anything visual: take a screenshot and look at it. Unit tests cannot see the shader.
 - Nobody hears the sound tests. They measure loudness, brightness, peaks and masking, which cannot
   say whether a sound is pleasant. Say so when reporting changes to sound.

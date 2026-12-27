@@ -272,7 +272,7 @@ export class App {
     const head = headPosition(player, this.#input);
     /** Where the player sees from, which steps along more smoothly than they do. */
     const eyes = add(head, vec3(0, rise, 0));
-    const threat = sky.threatTo(head);
+    const threat = sky.warningTo(head, player);
     const danger = threat ? shadowStrength(threat.height, 1) : 0;
     const { isInVr } = this;
     const { halfWidth } = this.#flatCamera;

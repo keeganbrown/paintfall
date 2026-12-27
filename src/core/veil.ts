@@ -1,5 +1,6 @@
 import type { CauseOfDeath, Journey } from './levelCard.ts';
 import { add, clamp, length, normalize, smoothstep, sub, UP, type Vec3, vec3 } from './math.ts';
+import { RESCUE } from './player/rescue.ts';
 
 /**
  * Ink that closes over the player's view between levels, and is there when the game begins. It hides
@@ -23,6 +24,10 @@ export type Moment = Readonly<{
   falling: number;
   exit: Vec3;
   head: Vec3;
+  /** Seconds since the player was found to be trapped, if they are being moved. */
+  rescueTime?: number | null;
+  /** Metres from the head to the nearest surface, less than nothing inside one, if it is a squeeze. */
+  squeeze?: number | null;
 }>;
 
 export const CLEAR: Veil = { closed: 0, light: UP, slit: 0 };
@@ -42,7 +47,27 @@ const LIFT_CURVE = 1.4;
 /** Seconds for the light to be squeezed out. A cut to black in one frame is a blow to the eyes in VR. */
 const SLIT = 0.11;
 
-export function veilOver({ journey, levelTime, falling, exit, head }: Moment): Veil {
+/** Someone whose head is inside something sees no more than they would in life. */
+const SMOTHERED = { from: 0.1, to: 0, closed: 0.94 };
+
+export function veilOver(moment: Moment): Veil {
+  const veil = veilOnTheWay(moment);
+  const { rescueTime = null, squeeze = null } = moment;
+  const rescue = rescueTime === null ? 0 : duringRescue(rescueTime);
+  const smothered =
+    squeeze === null ? 0 : SMOTHERED.closed * smoothstep(SMOTHERED.from, SMOTHERED.to, squeeze);
+  const closed = Math.max(rescue, smothered);
+  return closed > veil.closed ? { closed, light: UP, slit: 0 } : veil;
+}
+
+/** It closes before the player is moved, and is whole for the moment when they are. */
+function duringRescue(time: number): number {
+  const { closing, opening } = RESCUE;
+  if (time < closing) return smoothstep(0, 0.9 * closing, time);
+  return 1 - smoothstep(0.1 * opening, opening, time - closing);
+}
+
+function veilOnTheWay({ journey, levelTime, falling, exit, head }: Moment): Veil {
   const toDoor = sub(add(exit, DOOR_MIDDLE), head);
   const light = normalize(toDoor, UP);
   const lifting = afterArrival(journey, levelTime);

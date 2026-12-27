@@ -19,6 +19,7 @@ import { flyPaintball, MUZZLE_SPEED, type Paintball } from './paint/paintball.ts
 import { SplatStore } from './paint/splatStore.ts';
 import { type BodyInput, HAND_NAMES, type HandName } from './player/bodyInput.ts';
 import { headPosition, type Player, spawnPlayer, stepPlayer, toWorld } from './player/player.ts';
+import { Lookout, nearestSafeSpot, RESCUE } from './player/rescue.ts';
 import { createRng, type Rng } from './rng.ts';
 import { generateLevel, type Level } from './world/level.ts';
 import { type Drop, Skyfall } from './world/skyfall.ts';
@@ -36,6 +37,8 @@ export type GameEvent =
   /** The player's feet met the ground, coming down at `speed`. */
   | Readonly<{ type: 'landed'; speed: number }>
   | Readonly<{ type: 'pieceLanded'; drop: Drop }>
+  /** They were trapped with no way out, and are about to be put down somewhere close by. */
+  | Readonly<{ type: 'rescued' }>
   | Readonly<{ type: 'levelCleared'; level: number }>
   | Readonly<{ type: 'died'; level: number; cause: CauseOfDeath }>
   | Readonly<{ type: 'levelStarted'; level: Level }>;
@@ -49,6 +52,8 @@ const SPLAT_RADIUS_SPREAD = 0.3;
 const BODY_HEIGHTS = [0.15, 0.6, 1];
 const EXIT_CENTER_HEIGHT = 1.2;
 const EXIT_RADIUS = 1.4;
+/** Nobody is put down this close to where something is about to land. */
+const DANGER_CLEARANCE = 1.5;
 /** Seconds for the darkness to lift after dying. */
 const RECOVERY_TIME = 1;
 
@@ -69,6 +74,8 @@ export class Game {
   #balls: readonly Paintball[] = [];
   #journey: Journey;
   #levelStartedAt = 0;
+  #lookout = new Lookout();
+  #rescuedAt: number | null = null;
   #gunHand: HandName = 'right';
   #triggerHeld: Record<HandName, boolean> = { left: false, right: false };
   #reloadTime = 0;
@@ -132,6 +139,10 @@ export class Game {
     const recovering = this.#journey.death === null ? 0 : 1 - this.levelTime / RECOVERY_TIME;
     return clamp(Math.max(fallen, recovering), 0, 1);
   }
+  /** Seconds since the player was found to be trapped, while they are being moved. */
+  get rescueTime(): number | null {
+    return this.#rescuedAt === null ? null : this.#time - this.#rescuedAt;
+  }
   /** Seconds of simulated play. */
   get time(): number {
     return this.#time;
@@ -147,11 +158,12 @@ export class Game {
     const events: GameEvent[] = [];
     this.#sky.advance(this.levelTime, this.#player);
     for (const drop of this.#sky.landed) events.push({ type: 'pieceLanded', drop });
-    if (this.#sky.hits(this.#bodyPoints(input))) {
+    if (this.#rescuedAt === null && this.#sky.hits(this.#bodyPoints(input))) {
       this.#die('crushed', input, events);
       return events;
     }
     this.#movePlayer(input, dt, events);
+    this.#watchOver(input, dt, events);
     this.#fireGun(input, dt, events);
     this.#paint.settle(this.levelTime);
     this.#flyBalls(dt, events);
@@ -178,6 +190,33 @@ export class Game {
     }
     const change = changeOfMovement(before, this.#player);
     if (change) events.push(change);
+  }
+
+  /** Gets a player who is truly trapped out of there, behind a moment of ink. */
+  #watchOver(input: BodyInput, dt: number, events: GameEvent[]): void {
+    const before = this.#rescuedAt === null ? null : this.#time - dt - this.#rescuedAt;
+    if (before === null) {
+      if (!this.#lookout.step(this.surface, this.#player, input, dt)) return;
+      this.#rescuedAt = this.#time;
+      events.push({ type: 'rescued' });
+      return;
+    }
+    if (before < RESCUE.closing && before + dt >= RESCUE.closing) this.#putSomewhereSafe(input);
+    if (before + dt >= RESCUE.closing + RESCUE.opening) this.#rescuedAt = null;
+  }
+
+  #putSomewhereSafe(input: BodyInput): void {
+    const { exit, spawn } = this.#level;
+    const head = headPosition(this.#player, input);
+    const spot = nearestSafeSpot(head, input.head.position.y, {
+      terrain: this.surface,
+      goal: exit,
+      isInDanger: (eyes) => this.#sky.threatTo(eyes, DANGER_CLEARANCE) !== null,
+    });
+    const { yaw } = this.#player;
+    const offset = rotateY(horizontal(input.head.position), yaw);
+    this.#player = spawnPlayer(sub(spot ?? spawn, offset), yaw);
+    this.#lookout = new Lookout();
   }
 
   /** The gun jumps to whichever hand last pulled its trigger, freeing the other to climb. */
@@ -255,6 +294,8 @@ export class Game {
     this.#player = spawnFacingExit(this.#level, input);
     this.#levelStartedAt = this.#time;
     this.#balls = [];
+    this.#lookout = new Lookout();
+    this.#rescuedAt = null;
     events.push({ type: 'levelStarted', level: this.#level });
   }
 }

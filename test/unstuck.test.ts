@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { type Vec3, vec3 } from '../src/core/math.ts';
 import { type BodyInput, RESTING_INPUT } from '../src/core/player/bodyInput.ts';
 import { headPosition, type Player, spawnPlayer, stepPlayer } from '../src/core/player/player.ts';
+import { Lookout, nearestSafeSpot } from '../src/core/player/rescue.ts';
+import { BODY_RADIUS } from '../src/core/player/tuning.ts';
 import { block } from '../src/core/world/masonry.ts';
 import type { Shape } from '../src/core/world/placement.ts';
-import { createSurface, type Surface } from '../src/core/world/surface.ts';
+import { isShutIn, WayToSky } from '../src/core/world/shutIn.ts';
+import { Terrain } from '../src/core/world/surface.ts';
 
 const DT = 1 / 72;
 const floor = block(vec3(0, -2, 0), 20, 2, 20);
-const world = (...solids: Shape): Surface => createSurface([floor, ...solids]);
+const terrainOf = (...solids: Shape): Terrain => new Terrain([floor, ...solids]);
 
 /** Standing in a room, with their head this far from its middle. */
 const standing = (x: number, z: number, eyes = 1.6): BodyInput => ({
@@ -19,7 +22,7 @@ const standing = (x: number, z: number, eyes = 1.6): BodyInput => ({
 function run(
   player: Player,
   seconds: number,
-  surface: Surface,
+  surface: Terrain,
   input: (t: number) => BodyInput,
 ): Player {
   let now = player;
@@ -28,7 +31,7 @@ function run(
 }
 
 /** Of 16 directions, those that a player can walk more than `metres` in. */
-function waysOut(player: Player, input: BodyInput, surface: Surface, metres = 2.5): number {
+function waysOut(player: Player, input: BodyInput, surface: Terrain, metres = 2.5): number {
   const from = headPosition(player, input);
   return Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8).filter((angle) => {
     const move = { x: Math.sin(angle), y: Math.cos(angle) };
@@ -42,7 +45,7 @@ function waysOut(player: Player, input: BodyInput, surface: Surface, metres = 2.
 
 describe('a player in a headset who ducks in under something and then stands up', () => {
   const slab = block(vec3(0, 1.3, 0), 1.5, 0.8, 1.5);
-  const surface = world(slab);
+  const surface = terrainOf(slab);
   const duckedIn = run(spawnPlayer(vec3(0, 0, 2.5)), 2, surface, (t) =>
     standing(0, -2.2 * Math.min(1, t), 0.9),
   );
@@ -61,7 +64,7 @@ describe('a player in a headset who ducks in under something and then stands up'
 
 describe('a head that jumps', () => {
   const wall = block(vec3(0, 0, -0.5), 3, 3, 0.12);
-  const surface = world(wall);
+  const surface = terrainOf(wall);
   const isOnNearSide = (head: Vec3): boolean => head.z > -0.38;
 
   it.each([0.5, 0.9, 1.4])('%f m in one frame does not end up beyond a wall', (jump) => {
@@ -84,5 +87,131 @@ describe('a head that jumps', () => {
     const leaning = { ...standing(0, -0.9), hands };
     const end = run(start, 0.5, surface, () => leaning);
     expect(isOnNearSide(headPosition(end, leaning))).toBe(true);
+  });
+});
+
+describe('being shut in', () => {
+  const HEAD = vec3(0, 1.6, 0);
+  /** A room 3 m across with walls all around, and a roof with a hole this wide. */
+  const room = (hole: number): Shape => [
+    block(vec3(0, 0, -1.7), 2, 2.5, 0.2),
+    block(vec3(0, 0, 1.7), 2, 2.5, 0.2),
+    block(vec3(-1.7, 0, 0), 0.2, 2.5, 1.9),
+    block(vec3(1.7, 0, 0), 0.2, 2.5, 1.9),
+    ...[-1, 1].map((side) => block(vec3(side * (hole / 2 + 1), 2.5, 0), 1, 0.3, 2)),
+  ];
+
+  it('is having no way to the sky', () => {
+    expect(isShutIn(terrainOf(...room(0)), HEAD, BODY_RADIUS)).toBe(true);
+    expect(isShutIn(terrainOf(...room(0.3)), HEAD, BODY_RADIUS)).toBe(true);
+    expect(isShutIn(terrainOf(...room(0.9)), HEAD, BODY_RADIUS)).toBe(false);
+    expect(isShutIn(terrainOf(), HEAD, BODY_RADIUS)).toBe(false);
+  });
+
+  it('is not being under a roof with open sides', () => {
+    const roof = block(vec3(0, 2.2, 0), 4, 0.3, 4);
+    expect(isShutIn(terrainOf(roof), HEAD, BODY_RADIUS)).toBe(false);
+  });
+
+  it('can be found out a little at a time', () => {
+    const search = new WayToSky(terrainOf(...room(0)), HEAD, BODY_RADIUS);
+    let frames = 0;
+    let answer = search.search(50);
+    while (answer === null) {
+      frames++;
+      answer = search.search(50);
+    }
+    expect(answer).toBe(false);
+    expect(frames).toBeGreaterThan(5);
+  });
+});
+
+describe('looking out for someone who is trapped', () => {
+  const pushing: BodyInput = { ...RESTING_INPUT, move: { x: 0, y: 1 } };
+
+  /** Seconds until they are found to be trapped, or null if they never are. */
+  function foundAfter(
+    surface: Terrain,
+    input: (t: number) => BodyInput,
+    seconds: number,
+    start = spawnPlayer(vec3(0, 0, 0)),
+  ): number | null {
+    const lookout = new Lookout();
+    let player = start;
+    for (let t = 0; t < seconds; t += DT) {
+      player = stepPlayer(player, input(t), surface, DT);
+      if (lookout.step(surface, player, input(t), DT)) return t;
+    }
+    return null;
+  }
+  /** Four walls so close that there is no room to move, and a lid. */
+  const cell = [
+    ...[-1, 1].flatMap((side) => [
+      block(vec3(side * 0.6, 0, 0), 0.2, 2.6, 1),
+      block(vec3(0, 0, side * 0.6), 1, 2.6, 0.2),
+    ]),
+    block(vec3(0, 2.6, 0), 1, 0.3, 1),
+  ];
+
+  it('notices that they keep trying and there is no way out', () => {
+    const found = foundAfter(terrainOf(...cell), () => pushing, 15);
+    expect(found).toBeGreaterThan(0.9);
+    expect(found).toBeLessThan(8);
+  });
+
+  it('notices in a room big enough to walk about in, but not until they try to leave', () => {
+    const walls = [-1, 1].flatMap((side) => [
+      block(vec3(side * 2, 0, 0), 0.2, 2.6, 2.2),
+      block(vec3(0, 0, side * 2), 2.2, 2.6, 0.2),
+    ]);
+    const room = terrainOf(...walls, block(vec3(0, 2.6, 0), 2.4, 0.3, 2.4));
+    expect(foundAfter(room, () => RESTING_INPUT, 10)).toBeNull();
+    expect(foundAfter(room, () => pushing, 10)).toBeLessThan(6);
+  });
+
+  it('leaves alone someone who leans on a wall, rests, or hangs from a ledge', () => {
+    const wall = terrainOf(block(vec3(0, 0, -0.8), 4, 4, 0.4));
+    expect(foundAfter(wall, () => pushing, 30)).toBeNull();
+    expect(foundAfter(wall, () => RESTING_INPUT, 30)).toBeNull();
+    const hands = {
+      ...RESTING_INPUT.hands,
+      right: { ...RESTING_INPUT.hands.right, position: vec3(0.2, 1.8, -0.35), grip: true },
+    };
+    expect(foundAfter(wall, () => ({ ...RESTING_INPUT, hands }), 30)).toBeNull();
+  });
+
+  it('leaves someone in a pit to climb out, unless they cannot find how for a good while', () => {
+    const shaft = terrainOf(...cell.slice(0, 4));
+    const found = foundAfter(shaft, () => pushing, 40);
+    expect(found).toBeGreaterThan(14);
+  });
+});
+
+describe('somewhere safe to be put down', () => {
+  const scene = (terrain: Terrain) => ({
+    terrain,
+    goal: vec3(0, 0, -100),
+    isInDanger: () => false,
+  });
+  const HEAD = vec3(0, 1.6, 0);
+
+  it('is close by, on open ground, and no further from the door', () => {
+    const terrain = terrainOf(block(vec3(0, 0, 0), 1.5, 3, 1.5));
+    const spot = nearestSafeSpot(HEAD, 1.6, scene(terrain));
+    expect(spot?.y).toBeCloseTo(0);
+    expect(spot?.z).toBeLessThan(0.1);
+    expect(Math.hypot(spot?.x ?? 99, spot?.z ?? 99)).toBeLessThan(4);
+    expect(terrain.distance(vec3(spot?.x ?? 0, 1.6, spot?.z ?? 0))).toBeGreaterThan(0.5);
+  });
+
+  it('is never where something is about to land, nor over an edge', () => {
+    const terrain = new Terrain([
+      block(vec3(0, -2, 0), 5, 2, 5),
+      block(vec3(0, 0, 0), 1.5, 3, 1.5),
+    ]);
+    const isInDanger = (eyes: Vec3): boolean => eyes.z < 1;
+    const spot = nearestSafeSpot(HEAD, 1.6, { ...scene(terrain), isInDanger });
+    expect(spot?.z).toBeGreaterThanOrEqual(1);
+    expect(Math.abs(spot?.x ?? 99)).toBeLessThan(5);
   });
 });

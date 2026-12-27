@@ -58,6 +58,8 @@ export function soundsOf(event: GameEvent | Cue): readonly Sound[] {
       return [warning(urgencyOf(event.secondsLeft))];
     case 'died':
       return [{ recipe: event.cause === 'crushed' ? CRUSHED : LOST }];
+    case 'rescued':
+      return [{ recipe: WINGS_OPEN, pitch: 0.55, volume: 0.6 }];
     case 'levelCleared':
       return arrival(keyOf(event.level));
     default:

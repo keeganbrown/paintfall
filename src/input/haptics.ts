@@ -40,6 +40,8 @@ export function pulseOf(event: GameEvent | Cue, head: Vec3): Pulse | null {
       const nearness = clamp(1 - distanceBetween(event.drop.at, head) / TREMOR_RANGE, 0, 1);
       return nearness > 0 ? both(0.65 * nearness, 40 + 60 * nearness) : null;
     }
+    case 'rescued':
+      return both(0.15, 150);
     case 'levelCleared':
       return both(0.4, 120);
     case 'died':

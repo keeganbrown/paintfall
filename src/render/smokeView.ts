@@ -90,7 +90,7 @@ function createSmokeMaterial(): ShaderMaterial {
       const float NARROW = 0.9;
       const float SPREAD = 0.78;
       /** Half-widths of the plume that it rises each second: slow and close at the foot, faster above. */
-      const float RISE = 1.15;
+      const float RISE = 2.4;
       /** It is drawn wider for each metre away, or it would be lost from the start of a long level. */
       const float WIDER = 0.012;
       /** Room at the sides for wisps to stray into. */

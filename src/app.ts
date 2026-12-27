@@ -2,6 +2,7 @@ import { Color, Group, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { GameSound } from './audio/gameSound.ts';
 import { type Clock, RealTimeClock } from './clock.ts';
 import { Game, type GameEvent } from './core/game.ts';
+import { hintFor, learnFrom, NOTHING_LEARNT } from './core/lessons.ts';
 import { levelCard } from './core/levelCard.ts';
 import {
   distanceBetween,
@@ -41,6 +42,9 @@ const FOVEATION = 0.5;
 /** Steps are felt more strongly in a headset, so the view moves less there. */
 const VR_STEP_SHARE = 0.5;
 
+/** Metres from the start of a level at which the player has clearly set off. */
+const MOVED_OFF = 2.5;
+
 /** Joins the game to the screen, the headset, and whoever is at the controls. */
 export class App {
   readonly game: Game;
@@ -78,6 +82,8 @@ export class App {
   readonly #haptics = new Haptics();
   #input: BodyInput = RESTING_INPUT;
   #gait: Gait = STANDING;
+  #lessons = NOTHING_LEARNT;
+  #cardDismissedAt: number | null = null;
   #lastFrameAt = 0;
   /** Drawing once behind the cover, when everything is ready to, saves a pause when it lifts. */
   #isDueRehearsal = false;
@@ -188,6 +194,8 @@ export class App {
 
   #show(event: GameEvent): void {
     this.#makeFelt(event);
+    this.#lessons = learnFrom(this.#lessons, event);
+    if (event.type === 'fired') this.#dismissCard();
     const head = headPosition(this.game.player, this.#input);
     this.#body.react(event);
     this.#effects.react(event, head);
@@ -216,7 +224,11 @@ export class App {
   }
 
   #introduce({ number, spawn, exit }: Level): void {
-    this.#card.write(levelCard(number, distanceBetween(spawn, exit), this.game.journey));
+    const { journey } = this.game;
+    this.#cardDismissedAt = null;
+    this.#card.write(
+      levelCard(number, distanceBetween(spawn, exit), journey, hintFor(this.#lessons)),
+    );
     this.#sign.placeBeside(spawn);
   }
 
@@ -255,9 +267,14 @@ export class App {
     const source = toWorld(player, this.#input.hands[gunHand].position);
     this.#effects.update({ balls, source, muzzle, carried: player.velocity }, elapsed);
     this.#wind.update(head, player.velocity, player.mode === 'climbing', elapsed);
-    this.#card.update(levelTime, head, player.yaw + yawOf(this.#input.head.orientation));
-    this.#card.mesh.visible &&= this.isInVr || this.isFlatPlayerPresent;
     const veil = this.#veilNow(head);
+    if (distanceBetween(player.origin, this.game.level.spawn) > MOVED_OFF) this.#dismissCard();
+    this.#card.update(
+      { levelTime, dismissedAt: this.#cardDismissedAt, veiled: veil.closed },
+      head,
+      player.yaw + yawOf(this.#input.head.orientation),
+    );
+    this.#card.mesh.visible &&= this.isInVr || this.isFlatPlayerPresent;
     this.#veil.update(veil, head);
     this.onVeil(veil.closed);
     this.#exit.update(this.game.time, head);
@@ -265,6 +282,11 @@ export class App {
     const facing = multiply(fromYawPitch(player.yaw, 0), this.#input.head.orientation);
     this.sound.update(this.game, head, facing, this.#senses.airspeed);
     this.renderer.render(this.#scene, this.#camera);
+  }
+
+  /** The player has set to work, and the words are in the way. */
+  #dismissCard(): void {
+    this.#cardDismissedAt ??= this.game.levelTime;
   }
 
   #veilNow(head: Vec3): Veil {

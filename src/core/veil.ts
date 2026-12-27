@@ -2,15 +2,16 @@ import type { CauseOfDeath, Journey } from './levelCard.ts';
 import { add, clamp, length, normalize, smoothstep, sub, UP, type Vec3, vec3 } from './math.ts';
 
 /**
- * Ink that closes over the player's view between levels, and is there when the game begins. It hides the moment one world is swapped for
- * the next, and never holds the game up: the next level is already running behind it.
+ * Ink that closes over the player's view between levels, and is there when the game begins. It hides
+ * the moment one world is swapped for the next, and never holds the game up: the next level is already
+ * running behind it.
  */
 export type Veil = Readonly<{
   /** From 0, nothing, to 1, ink in every direction. */
   closed: number;
   /** The direction, from the eyes, where the light goes last and returns first. */
   light: Vec3;
-  /** A line of white along the horizon, squeezed shut: half its height as an angle in radians. */
+  /** A band of white along the horizon, squeezed shut: from 1, all there is to see, to 0. */
   slit: number;
 }>;
 
@@ -32,13 +33,14 @@ const DOOR_MIDDLE = vec3(0, 1.4, 0);
 const REACH = { from: 3, to: 1.3 };
 const CLOSED_AT_THRESHOLD = 0.9;
 
-/** Seconds of darkness, and then for it to lift. */
-const HOLD: Record<CauseOfDeath | 'door', number> = { door: 0.05, fell: 0.1, crushed: 0.45 };
+/** Seconds before it begins to lift, and that it then takes. */
+const HOLD: Record<CauseOfDeath | 'door', number> = { door: 0, fell: 0, crushed: 0.2 };
 const LIFT = 1.4;
 /** Most of the ink is out of view behind the player, so it hurries once it has cleared the new door. */
-const LIFT_CURVE = 1.7;
+const LIFT_CURVE = 1.4;
 
-const SLIT = { height: 0.4, seconds: 0.13 };
+/** Seconds for the light to be squeezed out. A cut to black in one frame is a blow to the eyes in VR. */
+const SLIT = 0.11;
 
 export function veilOver({ journey, levelTime, falling, exit, head }: Moment): Veil {
   const toDoor = sub(add(exit, DOOR_MIDDLE), head);
@@ -59,7 +61,5 @@ function afterArrival({ death }: Journey, levelTime: number): number {
 }
 
 function slitAt({ death }: Journey, levelTime: number): number {
-  if (death?.cause !== 'crushed') return 0;
-  const left = clamp(1 - levelTime / SLIT.seconds, 0, 1);
-  return SLIT.height * left * left;
+  return death?.cause === 'crushed' ? 1 - smoothstep(0, SLIT, levelTime) : 0;
 }

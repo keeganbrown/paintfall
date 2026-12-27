@@ -42,7 +42,7 @@ export class VeilView {
     const { uClosed, uLight, uSlit } = this.mesh.material.uniforms;
     if (uClosed) uClosed.value = closed;
     if (uLight) uLight.value.set(light.x, light.y, light.z);
-    if (uSlit) uSlit.value = prefersReducedMotion ? 0 : slit;
+    if (uSlit) uSlit.value = slit;
   }
 }
 
@@ -129,11 +129,14 @@ function createMaterial(fingers: CubeTexture): ShaderMaterial {
             ink = max(wash, smoothstep(-SOFT, SOFT, depth));
           }
         #endif
-        vec3 color = uInk;
-        if (uSlit > 0.0) {
+        #ifdef EVENLY
+          vec3 color = mix(uInk, vec3(1.0), uSlit);
+        #else
+          // The white is a band round the horizon, as tall as the slit has left it.
           float height = abs(direction.y);
-          color = mix(vec3(1.0), uInk, smoothstep(uSlit - fwidth(height), uSlit, height));
-        }
+          float soft = fwidth(height);
+          vec3 color = mix(vec3(1.0), uInk, smoothstep(-soft, 0.0, height - uSlit * (1.0 + soft)));
+        #endif
         fragColor = linearToOutputTexel(vec4(color, ink));
       }
     `,

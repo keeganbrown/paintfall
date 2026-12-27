@@ -22,17 +22,29 @@ const DELAY = 0.8;
 const FADE_IN = 0.7;
 const HOLD = 4.2;
 const FADE_OUT = 1.2;
+/** Time to read it, for a player who sets to work before it has even appeared. */
+const LEAST_HOLD = 0.9;
+const DISMISSAL = 0.7;
+/** How far ink may have closed over the view before the words are gone. */
+const GONE_BY = 0.35;
 
-export function levelCard(level: number, metresToExit: number, journey: Journey): LevelCard {
+/** `hint` is one line for a player who is still finding out how things work. */
+export function levelCard(
+  level: number,
+  metresToExit: number,
+  journey: Journey,
+  hint: string | null = null,
+): LevelCard {
   const { cleared, metres, furthest, death } = journey;
   if (death) {
-    const isFurthest = death.level === furthest;
+    const reached = `Level ${death.level}`;
+    const worth =
+      death.level === furthest
+        ? `${reached}, your furthest.`
+        : `${reached}. Your furthest is ${furthest}.`;
     return {
       title: death.cause === 'crushed' ? 'You were crushed' : 'You fell',
-      lines: [
-        `Level ${death.level}${isFurthest ? ', your furthest.' : `. Your furthest is ${furthest}.`}`,
-        `Back to level ${level}.`,
-      ],
+      lines: [hint ?? worth, `Back to level ${level}.`],
     };
   }
   const doors = cleared === 1 ? '1 door' : `${cleared} doors`;
@@ -40,14 +52,28 @@ export function levelCard(level: number, metresToExit: number, journey: Journey)
     title: `Level ${level}`,
     lines: [
       `The door is ${Math.round(metresToExit)} m away.`,
+      ...(hint ? [hint] : []),
       ...(cleared > 0 ? [`${doors} and ${Math.round(metres)} m behind you.`] : []),
     ],
   };
 }
 
+export type Reading = Readonly<{
+  levelTime: number;
+  /** When in the level the player set to work, by painting or moving off, if they have. */
+  dismissedAt: number | null;
+  /** How far ink has closed over the view, from 0 to 1. */
+  veiled: number;
+}>;
+
 /** Eases the card in, holds it long enough to read, and lets it go more slowly than it came. */
-export function cardOpacity(levelTime: number): number {
-  const shown = DELAY + FADE_IN + HOLD;
-  const fadeIn = smoothstep(DELAY, DELAY + FADE_IN, levelTime);
-  return fadeIn * (1 - smoothstep(shown, shown + FADE_OUT, levelTime));
+export function cardOpacity({ levelTime, dismissedAt, veiled }: Reading): number {
+  const readable = DELAY + FADE_IN;
+  const shown = readable + HOLD;
+  const dismissed = Math.max(dismissedAt ?? Number.POSITIVE_INFINITY, readable + LEAST_HOLD);
+  const fadeIn = smoothstep(DELAY, readable, levelTime);
+  const fadeOut = 1 - smoothstep(shown, shown + FADE_OUT, levelTime);
+  const dismissal = levelTime < dismissed ? 1 : 1 - (levelTime - dismissed) / DISMISSAL;
+  const unveiled = 1 - smoothstep(0, GONE_BY, veiled);
+  return Math.max(0, Math.min(fadeIn, fadeOut, dismissal)) * unveiled;
 }

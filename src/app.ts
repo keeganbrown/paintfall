@@ -96,7 +96,7 @@ export class App {
   #isDueRehearsal = false;
 
   constructor(canvas: HTMLCanvasElement, seed: number, levelNumber: number) {
-    this.#levels = new LevelsAhead(seed, createLevelBuilder());
+    this.#levels = new LevelsAhead(seed, levelNumber, createLevelBuilder());
     this.game = new Game(seed, levelNumber, (number) => this.#levels.take(number));
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     // Asking whether a shader compiled means waiting for the answer, the first time each is used.

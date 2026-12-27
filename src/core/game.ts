@@ -40,7 +40,6 @@ export type GameEvent =
   | Readonly<{ type: 'died'; level: number; cause: CauseOfDeath }>
   | Readonly<{ type: 'levelStarted'; level: Level }>;
 
-const FIRST_LEVEL = 1;
 const FIRE_INTERVAL = 0.14;
 /** Each shot nudges the colour along, so a trail of paint shows the order it was laid in. */
 const HUE_STEP = 0.013;
@@ -56,11 +55,13 @@ const RECOVERY_TIME = 1;
 /**
  * One playthrough: a run of levels, each entered with all paint gone. Falling off the world is
  * death, as is being under something that falls from the sky. Death starts the run again from
- * level 1.
+ * the level it started at.
  */
 export class Game {
   readonly #levelAt: (number: number) => Level;
   readonly #rng: Rng;
+  /** Where every run starts, and starts again. */
+  readonly #firstLevel: number;
   #level: Level;
   #sky: Skyfall;
   #paint: SplatStore;
@@ -77,10 +78,11 @@ export class Game {
   /** `levelAt` may be given to have levels built ahead of time. They must be the usual ones. */
   constructor(
     seed: number,
-    levelNumber = FIRST_LEVEL,
+    levelNumber = 1,
     levelAt = (number: number): Level => generateLevel(seed, number),
   ) {
     this.#levelAt = levelAt;
+    this.#firstLevel = levelNumber;
     this.#rng = createRng(seed);
     this.#hue = this.#rng.next();
     this.#level = levelAt(levelNumber);
@@ -243,7 +245,7 @@ export class Game {
     const { number } = this.#level;
     this.#journey = { ...this.#journey, cleared: 0, metres: 0, death: { level: number, cause } };
     events.push({ type: 'died', level: number, cause });
-    this.#startLevel(FIRST_LEVEL, input, events);
+    this.#startLevel(this.#firstLevel, input, events);
   }
 
   #startLevel(number: number, input: BodyInput, events: GameEvent[]): void {

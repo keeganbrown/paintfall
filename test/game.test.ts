@@ -97,7 +97,7 @@ describe('the falling sky', () => {
       }
       if (causes.has('crushed')) {
         expect(game.journey.death).toEqual({ level: 9, cause: 'crushed' });
-        expect(game.level.number).toBe(1);
+        expect(game.level.number).toBe(9);
       }
     }
     expect([...causes]).toEqual(['crushed']);
@@ -194,14 +194,27 @@ describe('the start of a level', () => {
 });
 
 describe('falling off the world', () => {
-  it('kills the player and starts again from level 1, unpainted', () => {
+  it('starts again from wherever the game was started, however far the player has come', () => {
+    const game = new Game(1, 2);
+    const pilot = new FlatPilot();
+    const autopilot = new Autopilot();
+    while (game.journey.cleared === 0 && !game.journey.death) {
+      game.step(pilot.pose(autopilot.steer(game, DT), game.player, game.surface, DT), DT);
+    }
+    expect(game.level.number).toBe(3);
+    jumpToTheirDoom(game);
+    expect(game.journey).toMatchObject({ death: { level: 3 }, furthest: 3, cleared: 0 });
+    expect(game.level.number).toBe(2);
+  });
+
+  it('kills the player and starts the run again, unpainted', () => {
     const game = new Game(1, 3);
     play(game, () => ({ ...IDLE_CONTROLS, pitch: -1, fire: true }), 0.5);
     expect(game.paint.total).toBeGreaterThan(0);
     const events = jumpToTheirDoom(game);
     expect(count(events, 'died')).toBe(1);
     expect(count(events, 'levelStarted')).toBe(1);
-    expect(game.level.number).toBe(1);
+    expect(game.level.number).toBe(3);
     expect(game.paint.total).toBe(0);
     expect(game.player.mode).toBe('grounded');
     expect(game.journey).toEqual({

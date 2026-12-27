@@ -190,7 +190,7 @@ test.describe('in VR', () => {
     expect(state.splats).toBe(0);
   });
 
-  test('falling off the world goes dark, then back to level 1', async ({ page }) => {
+  test('falling off the world goes dark, then back to the level asked for', async ({ page }) => {
     await page.goto('/?agent=vr&seed=3&level=2');
     await page.waitForFunction(() => window.pilot !== undefined);
     const [falling, restarted] = await drive(page, async (pilot) => {
@@ -198,14 +198,14 @@ test.describe('in VR', () => {
       await pilot.move({ walk: { y: -1 } }, 1.5);
       let falling = await pilot.move({ walk: { y: 0 } });
       let state = falling;
-      while (state.level === 2 && state.time < 20) {
+      while (!state.journey.death && state.time < 20) {
         falling = state;
         state = await pilot.run(0.1);
       }
       return [falling, state] as PilotState[];
     });
     expect(falling?.darkness).toBeGreaterThan(0.7);
-    expect(restarted?.level).toBe(1);
+    expect(restarted?.level).toBe(2);
     expect(restarted?.mode).toBe('grounded');
     expect(restarted?.journey).toMatchObject({ cleared: 0, death: { level: 2, cause: 'fell' } });
   });

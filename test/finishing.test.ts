@@ -17,7 +17,8 @@ function attempt(seed: number, number: number, delay: number): Attempt {
   while (game.time < delay) {
     game.step(pilot.pose(IDLE_CONTROLS, game.player, game.surface, DT), DT);
   }
-  while (game.level.number === number && game.time < 240) {
+  const { level } = game;
+  while (game.level === level && game.time < 240) {
     const input = pilot.pose(autopilot.steer(game, DT), game.player, game.surface, DT);
     game.step(input, DT);
     expect(game.surface.distance(headPosition(game.player, input))).toBeGreaterThan(0);

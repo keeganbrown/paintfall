@@ -151,7 +151,8 @@ npm run pilot -- --vr --seed 3 \
   `pilot.probe(yaw, pitch)` measures distances, and `state().surroundings` has the basics. `state().sky`
   lists what is falling, where it will land and when; `state().dangerIn` is the seconds until
   something lands on the player, if anything will.
-- Falling off the world is death, and so is being landed on: the game goes back to level 1.
+- Falling off the world is death, and so is being landed on: the game goes back to the level
+  it started at, which is `&level=` if given.
   `state().journey` says how far the run has got and how the last one ended (`death`).
 - `pilot.autopilot()` plays toward the exit by itself in either mode. It is good for reaching a
   later point quickly. It dodges what it can, but is crushed on about a quarter of its tries at

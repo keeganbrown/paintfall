@@ -9,7 +9,7 @@ further you get. You will hear them coming. Each casts a shadow exactly where it
 ground turns red, that is you. Gliding is twice as fast as running, so get up high when you can.
 
 Every world is generated from a seed, and each door leads to a longer one. Fall off the world, or get
-landed on, and you are back at level 1.
+landed on, and you are back where you started.
 
 ## Play
 

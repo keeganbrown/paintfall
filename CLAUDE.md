@@ -83,8 +83,14 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
 - **Paint** (`core/paint/splatStore.ts`, `render/paintShader.ts`): splats are listed per 2 m cell in
   a texture, newest first, at the position they have once their piece has landed, so paint falls with
   it. Each pixel goes down the list for its own cell until it is covered, so short lists are fast
-  lists: the store forgets paint that is hidden under newer paint. The store's array layout and the
-  shader's indexing must change together.
+  lists: the store forgets a splat once all of it is hidden under newer paint. It must be all of it, as a
+  splat folds onto whatever is near; `test/paintedLevel.test.ts` checks that nothing goes missing. The
+  store's array layout and the shader's indexing must change together, as must `unfold` in the two.
+- **Each splat knows which pieces it is on** (`core/paint/layers.ts`): the falling piece it hit, or
+  everything that stood there at the time, never what lands later. This relies on pieces landing in the
+  order they fall.
+- **Paint runs over flutes** as if the column were plain. `broadNormal` gives splats that direction, and
+  the mesh gives it to the hollows, as normals of half the length; the shader lights those by triangle.
 - **The next level is built ahead**, with its mesh, by a worker (`src/levelsAhead.ts`), because building
   one takes many frames. A level must therefore survive being copied: keep it plain data.
 - **Starting and first times must not stutter.** Materials are kept from level to level, every shader is

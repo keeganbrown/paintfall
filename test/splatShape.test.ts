@@ -112,9 +112,9 @@ describe('unfolding paint that has folded over an edge', () => {
 
   it('lays the far side of the edge flat, whether it drops away or stands up', () => {
     // The edge is 1 m from the middle, and the paint is 0.5 m past it.
-    const past = vec3(1.5, 0, 0.2);
-    expect(distanceBetween(unfold(vec3(1, -0.5, 0.2), UP, OUT), past)).toBeCloseTo(0);
-    expect(distanceBetween(unfold(vec3(1, 0.5, 0.2), UP, scale(OUT, -1)), past)).toBeCloseTo(0);
+    const past = vec3(1.5, 0, 0);
+    expect(distanceBetween(unfold(vec3(1, -0.5, 0), UP, OUT), past)).toBeCloseTo(0);
+    expect(distanceBetween(unfold(vec3(1, 0.5, 0), UP, scale(OUT, -1)), past)).toBeCloseTo(0);
   });
 
   it('changes nothing on the flat', () => {

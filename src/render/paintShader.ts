@@ -96,8 +96,8 @@ const float SLOPE_RANGE = ${float(SLOPE_RANGE)};
  * Paint that wraps around something thin gives out between facing this far away from where it hit, and
  * this far. Whatever faces further away is the other side of a wall.
  */
-const float WRAPS_FROM = -0.1;
-const float WRAPS_TO = -0.6;
+const float WRAPS_FROM = 0.05;
+const float WRAPS_TO = -0.4;
 /** Turned by less than FLAT. */
 const float FACES_SAME = 0.9998;
 /** Flutes begin to blur together once a pixel covers this many metres. */
@@ -237,8 +237,10 @@ bool isOn(float layer) {
 vec3 unfold(vec3 offset, vec3 facing, vec3 fold) {
   float height = dot(offset, facing);
   vec3 flatOffset = offset - facing * height;
-  float inward = max(height * dot(fold, flatOffset), 0.0);
-  return flatOffset * (1.0 + 2.0 * inward / max(dot(flatOffset, flatOffset), 1e-6)) - fold * height;
+  vec3 over = -fold * height;
+  float inward = max(-dot(over, flatOffset), 0.0) / max(dot(flatOffset, flatOffset), 1e-6);
+  vec3 onward = over + flatOffset * (1.0 + 2.0 * inward);
+  return flatOffset + onward * (abs(height) / max(length(onward), 1e-6));
 }
 
 /**

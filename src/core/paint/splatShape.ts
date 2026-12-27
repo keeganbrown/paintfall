@@ -167,19 +167,21 @@ export const reachOf = (axis: Vec3): number => SHAPE_REACH * Math.sqrt(length(ax
 export const FLAT = 0.02;
 
 /**
- * Paint folds over edges like paper. This finds the point on a flat splat that ends up at `offset` from
- * its middle, on a surface that faces `normal`. It is never nearer to the middle than the offset is, so
- * all that could be seen of a splat lies within its reach. The shader does the same.
+ * Paint folds over edges. This finds the point on a flat splat that ends up at `offset` from its middle,
+ * on a surface that faces `normal`. What has gone over an edge carries on the way the surface goes, and
+ * partly straight out from the middle, so that it does not break up where the edge is rounded off by
+ * many small faces. The point is never nearer to the middle than the offset is, so all that could be seen
+ * of a splat lies within its reach. The shader does the same.
  */
 export function unfold(offset: Vec3, facing: Vec3, normal: Vec3): Vec3 {
-  const outward = addScaled(normal, facing, -dot(normal, facing));
-  const fold = scale(outward, 1 / Math.max(length(outward), FLAT));
   const height = dot(offset, facing);
   const flat = addScaled(offset, facing, -height);
-  const unfolded = addScaled(flat, fold, -height);
+  const outward = addScaled(normal, facing, -dot(normal, facing));
+  const over = scale(outward, -height / Math.max(length(outward), FLAT));
   // A surface that faces back past the middle, such as the far side of a column, would fold inward.
-  const inward = height * dot(fold, flat);
-  return inward > 0 ? addScaled(unfolded, flat, (2 * inward) / dot(flat, flat)) : unfolded;
+  const inward = Math.max(-dot(over, flat), 0) / Math.max(dot(flat, flat), 1e-6);
+  const onward = addScaled(over, flat, 1 + 2 * inward);
+  return addScaled(flat, onward, Math.abs(height) / Math.max(length(onward), 1e-6));
 }
 
 /** Whether a point on the surface is under the part of a splat that is always covered. */

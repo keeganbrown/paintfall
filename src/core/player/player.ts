@@ -39,7 +39,13 @@ import {
 export type MovementMode = 'grounded' | 'airborne' | 'climbing' | 'gliding';
 
 /** A grip on the world. The body moves so that `hand` stays at `anchor`. */
-export type Hold = Readonly<{ hand: HandName; anchor: Vec3 }>;
+export type Hold = Readonly<{
+  hand: HandName;
+  anchor: Vec3;
+  /** The moving piece being held, if it is one, and its lift when `anchor` was last updated. */
+  piece: number | null;
+  lift: number;
+}>;
 
 export type Player = Readonly<{
   /** World position and heading of the tracking-space floor origin. */
@@ -86,16 +92,53 @@ const TURN_RELEASE = 0.3;
 const FLING_SMOOTHING = 0.35;
 
 export function stepPlayer(player: Player, input: BodyInput, surface: Surface, dt: number): Player {
-  const turned = applySnapTurn(player, input);
+  const carried = carryHold(player, input, surface);
+  const turned = applySnapTurn(carried, input, surface);
   const held = updateHold(turned, input, surface);
   const moved = held.hold
     ? climb(held, held.hold, input, surface, dt)
     : roam(held, input, surface, dt);
-  return { ...moved, jumpHeld: input.jump };
+  return { ...preventBurial(held, moved, input, surface), jumpHeld: input.jump };
+}
+
+/**
+ * A piece coming down on someone who is up against a wall can squeeze them into it, where there is
+ * no way out. Better that they stay put, and let the piece pass through them.
+ */
+function preventBurial(before: Player, after: Player, input: BodyInput, surface: Surface): Player {
+  const isBuried = (player: Player): boolean =>
+    surface.isInsidePermanent(headPosition(player, input));
+  return isBuried(after) && !isBuried(before)
+    ? { ...after, origin: before.origin, velocity: ZERO }
+    : after;
+}
+
+/** Keeps a grip on something that moves, for as long as it is there to be held. */
+function carryHold(player: Player, input: BodyInput, surface: Surface): Player {
+  const { hold } = player;
+  if (!hold || hold.piece === null) return player;
+  const letGo = { ...player, hold: null, gripping: { ...player.gripping, [hold.hand]: false } };
+  const lift = surface.liftOf(hold.piece);
+  if (lift === null) return letGo;
+
+  const rise = lift - hold.lift;
+  const isStanding = rise < 0 && isGroundWithin(player, input, surface, -rise);
+  if (!isStanding) {
+    const anchor = addScaled(hold.anchor, UP, rise);
+    return { ...player, hold: { ...hold, anchor, lift } };
+  }
+  // With no further down to go, the surface slides away through the hand instead.
+  if (surface.distance(hold.anchor) > GRAB_REACH) return letGo;
+  return { ...player, hold: { ...hold, lift } };
+}
+
+function isGroundWithin(player: Player, input: BodyInput, surface: Surface, drop: number): boolean {
+  const reach = input.head.position.y + drop;
+  return raycast(surface, headPosition(player, input), DOWN, reach) !== null;
 }
 
 /** Turns about the head, so the player's viewpoint does not shift. */
-function applySnapTurn(player: Player, input: BodyInput): Player {
+function applySnapTurn(player: Player, input: BodyInput, surface: Surface): Player {
   const pushed = Math.abs(input.turn) > TURN_THRESHOLD;
   if (!pushed) {
     return { ...player, turnHeld: player.turnHeld && Math.abs(input.turn) > TURN_RELEASE };
@@ -105,13 +148,16 @@ function applySnapTurn(player: Player, input: BodyInput): Player {
   const head = toWorld(player, input.head.position);
   const origin = sub(head, rotateY(input.head.position, yaw));
   const turned = { ...player, yaw, origin, turnHeld: true };
-  return turned.hold ? { ...turned, hold: holdAt(turned, input, turned.hold.hand) } : turned;
+  if (!turned.hold) return turned;
+  return { ...turned, hold: holdAt(turned, input, turned.hold.hand, surface) };
 }
 
-const holdAt = (player: Player, input: BodyInput, hand: HandName): Hold => ({
-  hand,
-  anchor: toWorld(player, input.hands[hand].position),
-});
+function holdAt(player: Player, input: BodyInput, hand: HandName, surface: Surface): Hold {
+  const anchor = toWorld(player, input.hands[hand].position);
+  const piece = surface.pieceAt(anchor);
+  const lift = piece === null ? null : surface.liftOf(piece);
+  return { hand, anchor, piece, lift: lift ?? 0 };
+}
 
 /** Works out which hands are gripping. The most recent grip bears the weight. */
 function updateHold(player: Player, input: BodyInput, surface: Surface): Player {
@@ -124,11 +170,11 @@ function updateHold(player: Player, input: BodyInput, surface: Surface): Player 
       !gripping[hand] &&
       surface.distance(toWorld(player, input.hands[hand].position)) < GRAB_REACH;
     gripping[hand] = wantsGrip && (gripping[hand] || justGrabbed);
-    if (justGrabbed) hold = holdAt(player, input, hand);
+    if (justGrabbed) hold = holdAt(player, input, hand, surface);
   }
   if (hold && !gripping[hold.hand]) {
     const other: HandName = hold.hand === 'left' ? 'right' : 'left';
-    hold = gripping[other] ? holdAt(player, input, other) : null;
+    hold = gripping[other] ? holdAt(player, input, other, surface) : null;
   }
   return { ...player, gripping, hold };
 }

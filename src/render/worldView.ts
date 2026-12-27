@@ -1,5 +1,6 @@
 import {
   BoxGeometry,
+  BufferAttribute,
   type BufferGeometry,
   CylinderGeometry,
   DataTexture,
@@ -20,9 +21,14 @@ import {
   type SplatStore,
   TEXTURE_WIDTH,
 } from '../core/paint/splatStore.ts';
+import type { Level } from '../core/world/level.ts';
+import type { PieceState } from '../core/world/pieces.ts';
 import type { Solid } from '../core/world/solids.ts';
 import { paintFragmentShader, paintVertexShader } from './paintShader.ts';
 import { createPaletteTexture } from './palette.ts';
+
+/** Texel for everything that never moves. Pieces come after it. */
+const PERMANENT = 0;
 
 const palette = createPaletteTexture();
 
@@ -32,11 +38,13 @@ export class WorldView {
   readonly #paint: SplatStore;
   readonly #cells: DataTexture;
   readonly #splats: DataTexture;
+  readonly #pieces: DataTexture;
 
-  constructor(solids: readonly Solid[], paint: SplatStore) {
+  constructor({ solids, pieces }: Level, paint: SplatStore) {
     this.#paint = paint;
     this.#cells = createCellTexture(paint);
     this.#splats = createSplatTexture(paint);
+    this.#pieces = createPieceTexture(pieces.length);
     const { gridOrigin, gridSize } = paint;
     const material = new ShaderMaterial({
       glslVersion: GLSL3,
@@ -45,14 +53,20 @@ export class WorldView {
       uniforms: {
         uCells: { value: this.#cells },
         uSplats: { value: this.#splats },
+        uPieces: { value: this.#pieces },
         uPalette: { value: palette },
         uGridOrigin: { value: new Vector3(gridOrigin.x, gridOrigin.y, gridOrigin.z) },
         uGridSize: { value: new Vector3(gridSize.x, gridSize.y, gridSize.z) },
         uCellSize: { value: CELL_SIZE },
         uReveal: { value: 0 },
+        uTime: { value: 0 },
       },
     });
-    this.mesh = new Mesh(mergeGeometries(solids.map(toGeometry)), material);
+    const parts = [
+      ...solids.map((solid) => toGeometry(solid, PERMANENT)),
+      ...pieces.flatMap((piece, i) => piece.solids.map((solid) => toGeometry(solid, i + 1))),
+    ];
+    this.mesh = new Mesh(mergeGeometries(parts), material);
   }
 
   set revealed(on: boolean) {
@@ -60,8 +74,15 @@ export class WorldView {
     if (uReveal) uReveal.value = on ? 1 : 0;
   }
 
-  /** Uploads whatever paint has landed since the last frame. */
-  update(): void {
+  /** Moves the pieces, and uploads whatever paint has landed since the last frame. */
+  update(pieceStates: readonly PieceState[], time: number): void {
+    const { uTime } = this.mesh.material.uniforms;
+    if (uTime) uTime.value = time;
+    pieceStates.forEach(({ lift, stir, isPresent }, i) => {
+      this.#pieces.image.data?.set([lift, stir, isPresent ? 1 : 0, 0], (i + 1) * 4);
+    });
+    this.#pieces.needsUpdate = true;
+
     const { splats, cells } = this.#paint.takeDirty();
     markDirty(this.#splats, splats);
     markDirty(this.#cells, cells);
@@ -72,6 +93,7 @@ export class WorldView {
     this.mesh.material.dispose();
     this.#cells.dispose();
     this.#splats.dispose();
+    this.#pieces.dispose();
   }
 }
 
@@ -108,9 +130,18 @@ function createSplatTexture({ splatData }: SplatStore): DataTexture {
   return texture;
 }
 
-function toGeometry(solid: Solid): BufferGeometry {
+function createPieceTexture(count: number): DataTexture {
+  const data = new Float32Array((count + 1) * 4);
+  data.set([0, 0, 1, 0], PERMANENT * 4);
+  return new DataTexture(data, count + 1, 1, RGBAFormat, FloatType);
+}
+
+/** Tags every vertex with the texel that says how it moves. */
+function toGeometry(solid: Solid, piece: number): BufferGeometry {
   const { x, y, z } = solid.center;
-  return shapeOf(solid).translate(x, y, z);
+  const geometry = shapeOf(solid).translate(x, y, z);
+  const tags = new Float32Array(geometry.getAttribute('position').count).fill(piece);
+  return geometry.setAttribute('piece', new BufferAttribute(tags, 1));
 }
 
 function shapeOf(solid: Solid): BufferGeometry {

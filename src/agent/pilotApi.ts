@@ -190,6 +190,7 @@ export class PilotApi {
   state() {
     const { game, input, isInVr } = this.#app;
     const { player, level, surface } = game;
+    const pieces = surface.pieceStates;
     const eye = headPosition(player, input);
     const toExit = rotateY(sub(level.exit, eye), -(player.yaw + yawOf(input.head.orientation)));
     const hand = (name: HandName) => {
@@ -215,6 +216,12 @@ export class PilotApi {
       hands: { left: hand('left'), right: hand('right') },
       gunHand: game.gunHand,
       splats: game.paint.total,
+      /** How many parts of the landscape are standing still, on the move, and underground. */
+      pieces: {
+        still: pieces.filter(({ isPresent, motion }) => isPresent && motion === 0).length,
+        moving: pieces.filter(({ motion }) => motion !== 0).length,
+        gone: pieces.filter(({ isPresent }) => !isPresent).length,
+      },
       exit: {
         position: roundVec(level.exit),
         distance: round(distanceBetween(eye, level.exit)),

@@ -4,6 +4,8 @@ You are standing somewhere completely white. You can see one thing: a black door
 up. You have a gun that shoots paint.
 
 Paint what is in front of you to find out what it is. Climb anything. Hold your arms out and glide.
+Do not get too attached to the view: parts of the world sink away and others rise. They turn grey just
+before they move, and it happens faster the further you get.
 Every world is generated from a seed, and each door leads to a longer one. Fall off the world and you
 are back at level 1.
 

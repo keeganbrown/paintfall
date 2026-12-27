@@ -11,6 +11,7 @@ import {
 } from '../math.ts';
 import { GLIDE_RATIO } from '../player/tuning.ts';
 import { createRng, type Rng } from '../rng.ts';
+import { createSchedule, type Piece } from './pieces.ts';
 import { type Bounds, mergeBounds, type Solid, solidBounds, solidDistance } from './solids.ts';
 
 /**
@@ -22,7 +23,10 @@ export interface Level {
   readonly seed: number;
   /** 1 for the first level; later levels are longer with wider chasms. */
   readonly number: number;
+  /** The permanent parts: islands, launch towers and the summit, so there is always a way out. */
   readonly solids: readonly Solid[];
+  /** Everything else, which comes and goes. */
+  readonly pieces: readonly Piece[];
   readonly spawn: Vec3;
   /** Floor position of the exit door. */
   readonly exit: Vec3;
@@ -56,6 +60,8 @@ const GLIDE_MARGIN = 0.55;
 const SPAWN_CLEARANCE = 4;
 const SIGHT_CLEARANCE = 1;
 const LAUNCH_TOWER_OFFSET = 7;
+/** Pieces stop this far below the ground when they sink. */
+const BURIAL = 0.1;
 
 export function generateLevel(seed: number, number = 1): Level {
   const rng = createRng(seed * 7919 + number);
@@ -75,25 +81,29 @@ export function generateLevel(seed: number, number = 1): Level {
     return buildLaunchTower(rng, island, next, chasm, sightLineX(eye, door, farEdge(island)));
   });
 
-  const isClear = (structure: Structure): boolean =>
-    structure.every(
-      (solid) =>
-        solidDistance(solid, eye) > SPAWN_CLEARANCE &&
-        !blocksSegment(solid, eye, door, SIGHT_CLEARANCE),
-    );
-  const scenery = islands.flatMap((island) => scatterStructures(rng, island)).filter(isClear);
+  const isClear = ({ solids, depth }: Piece): boolean =>
+    solids
+      .map((solid) => sweepDown(solid, depth))
+      .every(
+        (swept) =>
+          solidDistance(swept, eye) > SPAWN_CLEARANCE &&
+          !blocksSegment(swept, eye, door, SIGHT_CLEARANCE),
+      );
+  const pieces = islands.flatMap((island) => scatterPieces(rng, island, number)).filter(isClear);
 
   const solids = [
     ...islands.map(islandSolid),
     ...summit.structure,
     ...launchTowers.flatMap((tower) => tower.structure),
-    ...scenery.flat(),
   ];
-  const bounds = mergeBounds(solids.map(solidBounds));
+  const bounds = mergeBounds(
+    [...solids, ...pieces.flatMap((piece) => piece.solids)].map(solidBounds),
+  );
   return {
     seed,
     number,
     solids,
+    pieces,
     spawn,
     exit,
     route: [...launchTowers.map((tower) => tower.top), exit],
@@ -184,8 +194,9 @@ function buildLaunchTower(
   return buildTower(rng, base, height, 2, 1.8);
 }
 
-function scatterStructures(rng: Rng, island: Island): Structure[] {
-  const count = rng.int(9, 14);
+/** Pieces spend about a third of their lives underground, so there are more than there is room for. */
+function scatterPieces(rng: Rng, island: Island, levelNumber: number): Piece[] {
+  const count = rng.int(14, 21);
   return Array.from({ length: count }, () => {
     const spot = add(
       island.center,
@@ -195,7 +206,10 @@ function scatterStructures(rng: Rng, island: Island): Structure[] {
         rng.range(-0.85, 0.85) * island.halfLength,
       ),
     );
-    return rng.pick(STRUCTURE_BUILDERS)(rng, spot);
+    const solids = rng.pick(STRUCTURE_BUILDERS)(rng, spot);
+    const top = mergeBounds(solids.map(solidBounds)).max.y;
+    const depth = top - island.center.y + BURIAL;
+    return { solids, depth, schedule: createSchedule(rng, levelNumber, depth) };
   });
 }
 
@@ -242,6 +256,20 @@ const STRUCTURE_BUILDERS: readonly [StructureBuilder, ...StructureBuilder[]] = [
     return [boxOn(add(spot, vec3(0, rng.range(3, 8), 0)), half, rng.range(0, Math.PI))];
   },
 ];
+
+/** Everywhere a solid passes through while sinking by `depth`. */
+function sweepDown(solid: Solid, depth: number): Solid {
+  const center = sub(solid.center, vec3(0, depth / 2, 0));
+  switch (solid.kind) {
+    case 'box':
+      return { ...solid, center, half: add(solid.half, vec3(0, depth / 2, 0)) };
+    case 'cylinder':
+      return { ...solid, center, halfHeight: solid.halfHeight + depth / 2 };
+    case 'sphere':
+      // Domes sit on the ground, so what sinks below their widest point is out of sight.
+      return solid;
+  }
+}
 
 /** Sphere-marches one solid's distance field along a segment. */
 function blocksSegment(solid: Solid, from: Vec3, to: Vec3, clearance: number): boolean {

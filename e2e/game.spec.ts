@@ -3,8 +3,8 @@ import type { PilotApi, PilotState } from '../src/agent/pilotApi.ts';
 
 /** A seed whose first level is one of the quickest for the autopilot to finish. */
 const SHORT_SEED = 4;
-/** The paint tank on the player's own gun is always coloured. */
-const GUN_TANK_PIXELS = 8000;
+/** A seed with a sheer wall about 4 m to the left of the start, which stands still for a while. */
+const WALL_SEED = 1308;
 
 /** Fails any test whose page logs an error, which is how shader and WebXR faults show up. */
 const test = base.extend<{ failOnPageErrors: undefined }>({
@@ -33,9 +33,18 @@ function drive<T>(page: Page, script: (pilot: PilotApi) => T | Promise<T>): Prom
 }
 
 /** Counts pixels that are clearly coloured, as opposed to white, grey or ink. */
-async function countPaintedPixels(page: Page): Promise<number> {
+const countPaintedPixels = (page: Page): Promise<number> =>
+  countPixels(page, (brightest, darkest) => brightest - darkest > 60);
+
+/** Counts pixels as pale as the world is where it is moving. */
+const countPaleGreyPixels = (page: Page): Promise<number> =>
+  countPixels(page, (brightest, darkest) => darkest > 170 && brightest < 248);
+
+type PixelTest = (brightest: number, darkest: number) => boolean;
+
+async function countPixels(page: Page, test: PixelTest): Promise<number> {
   const png = (await page.screenshot()).toString('base64');
-  return page.evaluate(async (data) => {
+  const script = async (data: string, matches: PixelTest): Promise<number> => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;
     await image.decode();
@@ -43,13 +52,14 @@ async function countPaintedPixels(page: Page): Promise<number> {
     const context = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D;
     context.drawImage(image, 0, 0);
     const { data: pixels } = context.getImageData(0, 0, image.width, image.height);
-    let painted = 0;
+    let count = 0;
     for (let i = 0; i < pixels.length; i += 4) {
       const [r = 0, g = 0, b = 0] = pixels.subarray(i, i + 3);
-      if (Math.max(r, g, b) - Math.min(r, g, b) > 60) painted++;
+      if (matches(Math.max(r, g, b), Math.min(r, g, b))) count++;
     }
-    return painted;
-  }, png);
+    return count;
+  };
+  return page.evaluate(`(${script.toString()})(${JSON.stringify(png)}, ${test.toString()})`);
 }
 
 test.describe('in VR', () => {
@@ -67,7 +77,7 @@ test.describe('in VR', () => {
   });
 
   test('climbs a wall hand over hand', async ({ page }) => {
-    await open(page, 'vr', 3);
+    await open(page, 'vr', WALL_SEED);
     const [atWall, hanging, higher] = await drive(page, async (pilot) => {
       await pilot.move({ head: { yaw: 90 } });
       await pilot.move({ walk: { y: 1 } }, 1.2);
@@ -176,6 +186,18 @@ test.describe('on a flat screen', () => {
     await expect(page.locator('#level')).toHaveText('2');
   });
 
+  test('the landscape changes, and only what is moving can be seen', async ({ page }) => {
+    await page.goto('/?agent=flat&seed=5&level=8');
+    await page.waitForFunction(() => window.pilot !== undefined);
+    // Wait for the words at the start of the level to go.
+    const before = await drive(page, (pilot) => pilot.run(7.7));
+    expect(before.splats).toBe(0);
+    expect(before.pieces.moving).toBeGreaterThan(0);
+    expect(await countPaleGreyPixels(page)).toBeGreaterThan(5000);
+    const after = await drive(page, (pilot) => pilot.run(20));
+    expect(after.pieces).not.toEqual(before.pieces);
+  });
+
   test('a person can play with mouse and keyboard', async ({ page }) => {
     await page.goto('/?seed=3');
     await expect(page.getByRole('heading', { name: 'Whiteout' })).toBeVisible();
@@ -183,11 +205,12 @@ test.describe('on a flat screen', () => {
 
     await page.getByRole('button', { name: 'Play here' }).click();
     await expect(page.locator('#menu')).toBeHidden();
-    await page.mouse.move(480, 420, { steps: 5 });
+    const before = await countPaintedPixels(page);
+    await page.mouse.move(480, 500, { steps: 5 });
     await page.mouse.down();
     await page.waitForTimeout(1000);
     await page.mouse.up();
-    expect(await countPaintedPixels(page)).toBeGreaterThan(GUN_TANK_PIXELS);
+    expect(await countPaintedPixels(page)).toBeGreaterThan(before + 1000);
   });
 
   test('a person can play with a touchscreen', async ({ browser, baseURL }) => {

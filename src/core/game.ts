@@ -16,7 +16,7 @@ import { type BodyInput, HAND_NAMES, type HandName } from './player/bodyInput.ts
 import { headPosition, type Player, spawnPlayer, stepPlayer, toWorld } from './player/player.ts';
 import { createRng, type Rng } from './rng.ts';
 import { generateLevel, type Level } from './world/level.ts';
-import { createSurface, type Surface } from './world/surface.ts';
+import { Terrain } from './world/surface.ts';
 
 /** Things that happened during a step which the shell may want to show, or make felt. */
 export type GameEvent =
@@ -45,7 +45,7 @@ export class Game {
   readonly #seed: number;
   readonly #rng: Rng;
   #level: Level;
-  #surface: Surface;
+  #surface: Terrain;
   #paint: SplatStore;
   #player: Player;
   #balls: readonly Paintball[] = [];
@@ -62,7 +62,7 @@ export class Game {
     this.#rng = createRng(seed);
     this.#hue = this.#rng.next();
     this.#level = generateLevel(seed, levelNumber);
-    this.#surface = createSurface(this.#level.solids);
+    this.#surface = new Terrain(this.#level.solids, this.#level.pieces);
     this.#paint = new SplatStore(this.#level.bounds);
     this.#player = spawnPlayer(this.#level.spawn);
     this.#journey = { cleared: 0, metres: 0, furthest: levelNumber, fellOn: null };
@@ -71,7 +71,7 @@ export class Game {
   get level(): Level {
     return this.#level;
   }
-  get surface(): Surface {
+  get surface(): Terrain {
     return this.#surface;
   }
   get paint(): SplatStore {
@@ -111,6 +111,7 @@ export class Game {
 
   step(input: BodyInput, dt: number): GameEvent[] {
     this.#time += dt;
+    this.#surface.advance(this.levelTime);
     const events: GameEvent[] = [];
     this.#movePlayer(input, dt, events);
     this.#fireGun(input, dt, events);
@@ -161,7 +162,12 @@ export class Game {
       const flight = flyPaintball(ball, this.#surface, dt);
       if (flight.hit) {
         const { position, normal } = flight;
-        this.#paint.add({ position, normal, radius: ball.splatRadius, hue: ball.hue });
+        this.#paint.add({
+          position: this.#surface.toRest(position),
+          normal,
+          radius: ball.splatRadius,
+          hue: ball.hue,
+        });
         events.push({ type: 'splatted', position });
       } else if (flight.ball.position.y > this.#level.killY) {
         stillFlying.push(flight.ball);
@@ -196,7 +202,7 @@ export class Game {
 
   #startLevel(number: number, events: GameEvent[]): void {
     this.#level = generateLevel(this.#seed, number);
-    this.#surface = createSurface(this.#level.solids);
+    this.#surface = new Terrain(this.#level.solids, this.#level.pieces);
     this.#paint = new SplatStore(this.#level.bounds);
     this.#player = spawnPlayer(this.#level.spawn);
     this.#levelStartedAt = this.#time;

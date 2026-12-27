@@ -30,8 +30,14 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
 - **The world is a distance field** (`core/world/surface.ts`). Walking, climbing, paintballs and
   hand contact all ask it the same question. A new shape needs a `solidDistance` and `solidBounds`
   case and a mesh in `render/worldView.ts`, and is then climbable and paintable.
+- **The landscape changes.** A level has permanent `solids` (islands, launch towers, summit) and
+  `pieces` (all other scenery) that sink and rise. `core/world/pieces.ts` gives a piece's state as a
+  pure function of level time; `Terrain` answers distance queries for that moment. The route uses
+  permanent solids only, so a level can always be finished. Pieces must only move vertically
+  (lookup is by column) and slower than `RISE_SPEED` (so they can carry a player).
+- **Nothing may push the player into a permanent solid**: there is no way out. See `preventBurial`.
 - **Paint** (`core/paint/splatStore.ts`, `render/paintShader.ts`): splats are listed per 2 m cell in
-  a texture; each pixel checks the splats in its own cell. The store's array layout and the shader's
+  a texture, at the position they have when their piece is fully risen, so paint moves with it; each pixel checks the splats in its own cell. The store's array layout and the shader's
   indexing must change together.
 - **Movement feel** lives in `core/player/tuning.ts`. The level generator uses the glide numbers
   from there to keep chasms crossable.
@@ -60,7 +66,8 @@ npm run pilot -- --vr --seed 3 \
   `grip: true`, then move that hand down.
 - **Flat:** `pilot.hold({ moveY: 1, yaw: 30, climb: true, fire: true, glide: true })`, then `run`.
 - **You cannot see white on white either.** `pilot.reveal()` shades unpainted surfaces,
-  `pilot.probe(yaw, pitch)` measures distances, and `state().surroundings` has the basics.
+  `pilot.probe(yaw, pitch)` measures distances, and `state().surroundings` has the basics. `state().pieces`
+  counts what is still, moving and gone; moving pieces show grey.
 - Falling off the world is death: the game goes back to level 1. `state().journey` says how far the
   run has got and where the last one ended (`fellOn`).
 - `pilot.autopilot()` plays toward the exit by itself in either mode. It is good for reaching a
@@ -69,7 +76,7 @@ npm run pilot -- --vr --seed 3 \
 
 ## Testing
 
-- Movement or generation changes: `test/game.test.ts` plays 27 generated levels from start to exit.
+- Movement or generation changes: `test/game.test.ts` plays 28 generated levels from start to exit.
 - Anything visual: take a screenshot and look at it. Unit tests cannot see the shader.
 - Emulated VR does not cover comfort, frame rate on the headset, or how controllers feel. Say so
   when reporting VR work as tested.

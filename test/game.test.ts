@@ -5,6 +5,8 @@ import { flyPaintball } from '../src/core/paint/paintball.ts';
 import { Autopilot } from '../src/core/pilot/autopilot.ts';
 import { type FlatControls, FlatPilot, IDLE_CONTROLS } from '../src/core/pilot/flatPilot.ts';
 import { type BodyInput, RESTING_INPUT } from '../src/core/player/bodyInput.ts';
+import { headPosition } from '../src/core/player/player.ts';
+import { createRng } from '../src/core/rng.ts';
 import { createSurface } from '../src/core/world/surface.ts';
 
 const DT = 1 / 60;
@@ -69,6 +71,39 @@ function jumpToTheirDoom(game: Game): GameEvent[] {
   return [...walk, ...play(game, () => IDLE_CONTROLS, 3)];
 }
 
+describe('the later, faster levels', () => {
+  it('never trap or lose track of a player blundering about in them', () => {
+    for (const seed of [1, 2, 3, 4]) {
+      const game = new Game(seed, 9);
+      const rng = createRng(seed);
+      const pilot = new FlatPilot();
+      let controls: FlatControls = IDLE_CONTROLS;
+      let buriedFor = 0;
+      for (let frame = 0; frame < 90 / DT; frame++) {
+        if (frame % 60 === 0) {
+          controls = {
+            ...IDLE_CONTROLS,
+            yaw: rng.range(-Math.PI, Math.PI),
+            moveY: rng.int(0, 1),
+            run: rng.next() < 0.3,
+            climb: rng.next() < 0.5,
+            glide: rng.next() < 0.5,
+            jump: rng.next() < 0.3,
+          };
+        }
+        const input = pilot.pose(controls, game.player, game.surface, DT);
+        game.step(input, DT);
+        const { x, y, z } = game.player.origin;
+        expect(Number.isFinite(x + y + z)).toBe(true);
+        expect(game.surface.isInsidePermanent(headPosition(game.player, input))).toBe(false);
+        const isBuried = game.surface.distance(headPosition(game.player, input)) < 0;
+        buriedFor = isBuried ? buriedFor + DT : 0;
+        expect(buriedFor, `seed ${seed} at ${game.time}`).toBeLessThan(1);
+      }
+    }
+  });
+});
+
 describe('falling off the world', () => {
   it('kills the player and starts again from level 1, unpainted', () => {
     const game = new Game(1, 3);
@@ -106,7 +141,11 @@ describe('finishing levels', () => {
   // Seeds 134 and 159 have slabs overhanging a launch tower, which must be climbed around.
   // Seed 325 has a pillar capped by a slab, which must be let go of.
   const seeds = [...Array.from({ length: 24 }, (_, seed) => seed), 134, 159, 325];
-  const cases = seeds.map((seed) => ({ seed, number: 1 + (seed % 5) }));
+  const cases = [
+    ...seeds.map((seed) => ({ seed, number: 1 + (seed % 5) })),
+    // A slab sinks onto the player here while they are up against a tower.
+    { seed: 318, number: 9 },
+  ];
 
   it.each(cases)('seed $seed level $number can be completed', ({ seed, number }) => {
     const game = new Game(seed, number);
@@ -116,7 +155,9 @@ describe('finishing levels', () => {
     const limit = 240;
     while (game.level.number === number && game.time < limit) {
       const controls = autopilot.steer(game.level, game.player, game.surface, DT);
-      game.step(pilot.pose(controls, game.player, game.surface, DT), DT);
+      const input = pilot.pose(controls, game.player, game.surface, DT);
+      game.step(input, DT);
+      expect(game.surface.isInsidePermanent(headPosition(game.player, input))).toBe(false);
       modes.add(game.player.mode);
     }
     expect(game.level.number, `stuck at ${JSON.stringify(game.player.origin)}`).toBe(number + 1);

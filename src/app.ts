@@ -83,7 +83,7 @@ export class App {
       this.#veil.mesh,
       new HemisphereLight(0xffffff, 0x777788, 3),
     );
-    this.#world = new WorldView(this.game.level.solids, this.game.paint);
+    this.#world = new WorldView(this.game.level, this.game.paint);
     this.#exit = createExitView(this.game.level.exit);
     this.#scene.add(this.#world.mesh, this.#exit);
     this.#introduce(this.game.level);
@@ -159,7 +159,7 @@ export class App {
     this.#world.dispose();
     if (this.#sign) this.#scene.remove(this.#sign);
     this.#sign = null;
-    this.#world = new WorldView(level.solids, this.game.paint);
+    this.#world = new WorldView(level, this.game.paint);
     this.#world.revealed = this.#isRevealed;
     this.#exit = createExitView(level.exit);
     this.#scene.add(this.#world.mesh, this.#exit);
@@ -191,7 +191,7 @@ export class App {
     this.#card.update(this.game.levelTime, head, player.yaw + yawOf(this.#input.head.orientation));
     this.#card.mesh.visible &&= this.isInVr || this.isFlatPlayerPresent;
     this.#veil.update(this.game.doom, head);
-    this.#world.update();
+    this.#world.update(this.game.surface.pieceStates, this.game.levelTime);
     this.renderer.render(this.#scene, this.#camera);
   }
 

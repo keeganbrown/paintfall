@@ -7,12 +7,15 @@ import { type Solid, solidBounds } from '../core/world/solids.ts';
 export const MAX_CASTERS = 10;
 export const MAX_CASTER_SOLIDS = 48;
 
-/** Shadows grow sharper as the piece comes down. Metres from full shade to none. */
-const SHARPEST_EDGE = 0.06;
-const SOFTENING = 0.012;
+/**
+ * Shadows grow sharper as the piece comes down, so that nothing sticks out from under it to vanish
+ * when it lands. Metres from full shade to none.
+ */
+const SHARPEST_EDGE = 0.01;
+const SOFTENING = 0.014;
 /** The shadow over the player is never fainter than this, and ends up nearly solid. */
-const MIN_ALARM = 0.35;
-const MAX_ALARM = 0.9;
+const MIN_ALARM = 0.45;
+const MAX_ALARM = 0.97;
 
 const BOX = 0;
 const ROUND = 1;

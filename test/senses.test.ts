@@ -27,6 +27,8 @@ const rightHandAt = (position: Vec3): BodyInput => ({
   hands: { ...RESTING_INPUT.hands, right: { ...RESTING_INPUT.hands.right, position } },
 });
 
+/** None. */
+const swarm = { warningTo: () => null };
 type Situation = Partial<{ player: Player; sky: Sky; input: BodyInput }>;
 
 /** What is noticed over some time in which `at` says how things stand. */
@@ -34,7 +36,9 @@ function notice(seconds: number, at: (t: number) => Situation, senses = new Sens
   const cues: Cue[] = [];
   for (let i = 0; i < Math.round(seconds / DT); i++) {
     const { input = RESTING_INPUT, ...changed } = at(i * DT);
-    cues.push(...senses.step({ player, surface, sky: clearSky, ...changed }, input, STANDING, DT));
+    cues.push(
+      ...senses.step({ player, surface, sky: clearSky, swarm, ...changed }, input, STANDING, DT),
+    );
   }
   return cues;
 }
@@ -52,7 +56,7 @@ it('hears footsteps when walking', () => {
   const cues: Cue[] = [];
   for (let t = 0; t < 2; t += DT) {
     gait = stepGait(gait, WALK_SPEED, DT);
-    cues.push(...senses.step({ player, surface, sky: clearSky }, RESTING_INPUT, gait, DT));
+    cues.push(...senses.step({ player, surface, sky: clearSky, swarm }, RESTING_INPUT, gait, DT));
   }
   expect(only('footfall', cues).length).toBeGreaterThan(3);
 });

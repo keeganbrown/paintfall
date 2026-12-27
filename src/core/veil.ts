@@ -34,7 +34,9 @@ const REACH = { from: 3, to: 1.3 };
 const CLOSED_AT_THRESHOLD = 0.9;
 
 /** Seconds before it begins to lift, and that it then takes. */
-const HOLD: Record<CauseOfDeath | 'door', number> = { door: 0, fell: 0, crushed: 0.2 };
+const HOLD: Record<CauseOfDeath | 'door', number> = {
+  ...{ door: 0, fell: 0, crushed: 0.2, swarmed: 0.2 },
+};
 const LIFT = 1.4;
 /** Most of the ink is out of view behind the player, so it hurries once it has cleared the new door. */
 const LIFT_CURVE = 1.4;
@@ -61,5 +63,6 @@ function afterArrival({ death }: Journey, levelTime: number): number {
 }
 
 function slitAt({ death }: Journey, levelTime: number): number {
-  return death?.cause === 'crushed' ? 1 - smoothstep(0, SLIT, levelTime) : 0;
+  const isSudden = death !== null && death.cause !== 'fell';
+  return isSudden ? 1 - smoothstep(0, SLIT, levelTime) : 0;
 }

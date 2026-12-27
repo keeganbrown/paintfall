@@ -71,7 +71,10 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   coming within reach of a hold, gusts, and the beats of the warning. Sound (`foley.ts`) and haptics
   (`input/haptics.ts`) each turn those and the `GameEvent`s into something to hear or feel.
 - **The view bobs** with each step (`core/player/gait.ts`), half as much in VR. It is applied only
-  when drawing; the game rules never see it.
+  when drawing; the game rules never see it. Neither do they see the easing (`core/show/footing.ts`)
+  that keeps a step up or down from lurching in a headset.
+- **Every level starts facing the exit**, whichever way the player has physically turned, so yaw 0 is
+  not always toward -Z; `state().exit.bearing` says where the door is.
 - **The player's own body is only for show** (`core/show`, drawn by `render/bodyView.ts`). In VR hands
   are drawn where they are held. On a flat screen they are arranged to be seen, with sway, and need
   not be where the rules have them; paint is drawn leaving the muzzle and easing onto its true path.

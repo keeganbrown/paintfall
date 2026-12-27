@@ -4,13 +4,16 @@ import {
   clamp,
   distanceBetween,
   FORWARD,
+  horizontal,
   length,
   normalize,
   rotate,
   rotateY,
   scale,
+  sub,
   type Vec3,
   vec3,
+  yawOf,
 } from './math.ts';
 import { flyPaintball, MUZZLE_SPEED, type Paintball } from './paint/paintball.ts';
 import { SplatStore } from './paint/splatStore.ts';
@@ -133,14 +136,14 @@ export class Game {
     this.#sky.advance(this.levelTime, this.#player, this.#paint.total);
     for (const drop of this.#sky.landed) events.push({ type: 'pieceLanded', drop });
     if (this.#sky.hits(this.#bodyPoints(input))) {
-      this.#die('crushed', events);
+      this.#die('crushed', input, events);
       return events;
     }
     this.#movePlayer(input, dt, events);
     this.#fireGun(input, dt, events);
     this.#flyBalls(dt, events);
-    if (this.#hasReachedExit(input)) this.#clearLevel(events);
-    else if (this.#player.origin.y < this.#level.killY) this.#die('fell', events);
+    if (this.#hasReachedExit(input)) this.#clearLevel(input, events);
+    else if (this.#player.origin.y < this.#level.killY) this.#die('fell', input, events);
     return events;
   }
 
@@ -213,7 +216,7 @@ export class Game {
     return distanceBetween(headPosition(this.#player, input), door) < EXIT_RADIUS;
   }
 
-  #clearLevel(events: GameEvent[]): void {
+  #clearLevel(input: BodyInput, events: GameEvent[]): void {
     const { number, spawn, exit } = this.#level;
     const { cleared, metres, furthest } = this.#journey;
     this.#journey = {
@@ -223,25 +226,32 @@ export class Game {
       death: null,
     };
     events.push({ type: 'levelCleared', level: number });
-    this.#startLevel(number + 1, events);
+    this.#startLevel(number + 1, input, events);
   }
 
-  #die(cause: CauseOfDeath, events: GameEvent[]): void {
+  #die(cause: CauseOfDeath, input: BodyInput, events: GameEvent[]): void {
     const { number } = this.#level;
     this.#journey = { ...this.#journey, cleared: 0, metres: 0, death: { level: number, cause } };
     events.push({ type: 'died', level: number, cause });
-    this.#startLevel(FIRST_LEVEL, events);
+    this.#startLevel(FIRST_LEVEL, input, events);
   }
 
-  #startLevel(number: number, events: GameEvent[]): void {
+  #startLevel(number: number, input: BodyInput, events: GameEvent[]): void {
     this.#level = generateLevel(this.#seed, number);
     this.#sky = new Skyfall(this.#level);
     this.#paint = new SplatStore(this.#level.bounds);
-    this.#player = spawnPlayer(this.#level.spawn);
+    this.#player = spawnFacingExit(this.#level, input);
     this.#levelStartedAt = this.#time;
     this.#balls = [];
     events.push({ type: 'levelStarted', level: this.#level });
   }
+}
+
+/** Whichever way the player has turned, and wherever in their room they stand. */
+function spawnFacingExit({ spawn, exit }: Level, { head }: BodyInput): Player {
+  const { x, z } = sub(exit, spawn);
+  const yaw = Math.atan2(-x, -z) - yawOf(head.orientation);
+  return spawnPlayer(sub(spawn, rotateY(horizontal(head.position), yaw)), yaw);
 }
 
 /** What the player would feel happen between two steps, if anything. */

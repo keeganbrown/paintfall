@@ -414,6 +414,34 @@ test.describe('on a flat screen', () => {
     await context.close();
   });
 
+  test('a game in a headset waits while the headset shows its own menu', async ({ page }) => {
+    await page.addInitScript({ path: 'node_modules/iwer/build/iwer.js' });
+    await page.addInitScript(() => {
+      const { XRDevice, metaQuest3 } = (window as unknown as { IWER: typeof import('iwer') }).IWER;
+      const headset = new XRDevice(metaQuest3, { stereoEnabled: true });
+      headset.installRuntime({ forceInstall: true });
+      Object.assign(window, { headset });
+    });
+    const setVisibility = (state: 'visible' | 'visible-blurred') =>
+      page.evaluate((next) => {
+        const { headset } = window as unknown as { headset: import('iwer').XRDevice };
+        headset.updateVisibilityState(next);
+      }, state);
+    /** The words at the start of a level come and go with game time. */
+    const inkCount = () => countPixels(page, (brightest) => brightest < 100);
+
+    await page.goto('/?seed=3');
+    await page.getByRole('button', { name: 'Enter VR' }).click();
+    await expect.poll(inkCount, { timeout: 20_000 }).toBeLessThan(100_000);
+    await setVisibility('visible-blurred');
+    await page.waitForTimeout(500);
+    const atFirst = await page.screenshot();
+    await page.waitForTimeout(3000);
+    expect((await page.screenshot()).equals(atFirst)).toBe(true);
+    await setVisibility('visible');
+    await expect.poll(async () => (await page.screenshot()).equals(atFirst)).toBe(false);
+  });
+
   test('agent controls are not exposed to ordinary players', async ({ page }) => {
     await page.goto('/?seed=3');
     await expect(page.locator('#menu')).toBeVisible();

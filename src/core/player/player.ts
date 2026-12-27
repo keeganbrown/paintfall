@@ -77,6 +77,8 @@ const DOWN = scale(UP, -1);
 /** Movement is split into steps this small so that nothing tunnels through thin walls. */
 const MAX_MOVE_STEP = 0.12;
 const DEPENETRATION_PASSES = 4;
+/** Overlaps smaller than this are only rounding. */
+const TOUCHING = 0.01;
 /** The legs are a sphere that starts just above step height. */
 const LEG_CENTER = STEP_HEIGHT + BODY_RADIUS;
 /** While walking, stay stuck to ground that drops away by up to this much. */
@@ -257,17 +259,31 @@ function moveBody(
     return drop === null ? null : head.y - drop;
   };
 
+  /** Whether whatever is above a step would only push the player back off it. */
+  const lacksHeadroom = (above: Vec3): boolean => {
+    const push = pushOut(add(above, headOffset), surface);
+    if (length(push) < TOUCHING) return false;
+    const ground = groundBelow(add(above, push));
+    return push.y < -TOUCHING || ground === null || ground < above.y - TOUCHING;
+  };
+
   let origin = player.origin;
   let grounded = startedGrounded;
   const steps = Math.max(1, Math.ceil(length(move) / MAX_MOVE_STEP));
   const stride = scale(move, 1 / steps);
   const maxRise = (RISE_SPEED * dt) / steps;
   for (let i = 0; i < steps; i++) {
+    const start = origin;
     origin = add(origin, grounded ? horizontal(stride) : stride);
     origin = add(origin, pushOut(add(origin, headOffset), surface));
 
     const ground = groundBelow(origin);
     const hoistingOntoLedge = ground !== null && ground - origin.y > STEP_HEIGHT;
+    const isSteppingUp = grounded && !hoistingOntoLedge && ground !== null && ground > origin.y;
+    if (isSteppingUp && lacksHeadroom(vec3(origin.x, ground, origin.z))) {
+      origin = start;
+      continue;
+    }
     if (!hoistingOntoLedge) origin = add(origin, pushOut(add(origin, legOffset), surface));
 
     const reach = grounded ? GROUND_STICK : 0;

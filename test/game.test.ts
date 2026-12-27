@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { Game, type GameEvent } from '../src/core/game.ts';
-import { fromYawPitch, vec3 } from '../src/core/math.ts';
+import {
+  distanceBetween,
+  dot,
+  FORWARD,
+  fromYawPitch,
+  horizontal,
+  normalize,
+  rotateY,
+  sub,
+  vec3,
+} from '../src/core/math.ts';
 import { flyPaintball } from '../src/core/paint/paintball.ts';
 import { Autopilot } from '../src/core/pilot/autopilot.ts';
 import { type FlatControls, FlatPilot, IDLE_CONTROLS } from '../src/core/pilot/flatPilot.ts';
@@ -163,6 +173,23 @@ describe('announcing what happens', () => {
     expect(count(events, 'glideStarted')).toBeGreaterThan(0);
     expect(count(events, 'thrown')).toBeGreaterThan(0);
     expect(events.slice(-2).map((e) => e.type)).toEqual(['levelCleared', 'levelStarted']);
+  });
+});
+
+describe('the start of a level', () => {
+  it.each([0, 2, Math.PI, -1.2])('faces the door, though the player looks %f away', (yaw) => {
+    const game = new Game(1);
+    const head = { position: vec3(0.4, 1.7, -0.3), orientation: fromYawPitch(yaw, 0.2) };
+    const input = { ...RESTING_INPUT, head, move: { x: 0, y: 1 } };
+    for (let t = 0; t < 60 && !game.journey.death; t += DT) game.step(input, DT);
+    expect(game.journey.death).not.toBeNull();
+    const { player, level } = game;
+    const eye = headPosition(player, input);
+    const ahead = rotateY(FORWARD, player.yaw + yaw);
+    const toDoor = normalize(horizontal(sub(level.exit, eye)));
+    expect(dot(ahead, toDoor)).toBeCloseTo(1);
+    expect(distanceBetween(horizontal(eye), horizontal(level.spawn))).toBeCloseTo(0);
+    expect(player.origin.y).toBeCloseTo(level.spawn.y);
   });
 });
 

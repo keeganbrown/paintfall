@@ -8,6 +8,7 @@ import {
 } from '../src/core/player/bodyInput.ts';
 import { type Player, spawnPlayer, stepPlayer, toWorld } from '../src/core/player/player.ts';
 import { GLIDE_RATIO, GLIDE_SPEED, RUN_SPEED, WALK_SPEED } from '../src/core/player/tuning.ts';
+import { LIP, RISER, block as slabAt } from '../src/core/world/masonry.ts';
 import type { Solid } from '../src/core/world/solids.ts';
 import { createSurface } from '../src/core/world/surface.ts';
 
@@ -44,6 +45,39 @@ function simulate(
 }
 
 const walking: BodyInput = { ...RESTING_INPUT, move: { x: 0, y: 1 } };
+
+describe('a step with no headroom above it', () => {
+  // A pedestal: a plinth low enough to step onto, under a cap at about eye level.
+  const half = 0.62;
+  const height = 1.2;
+  const shaft = 2 * RISER;
+  const pedestal: Solid[] = [
+    slabAt(vec3(0, 0, 0), half + 0.3, RISER, half + 0.3),
+    slabAt(vec3(0, RISER, 0), half, height + shaft - RISER, half),
+    slabAt(vec3(0, height + shaft, 0), half + LIP, 0.22, half + LIP),
+  ];
+
+  it.each([1.45, 1.6, 1.75])('does not shake a player pressed against it, eyes at %f m', (eyes) => {
+    const head = { ...RESTING_INPUT.head, position: vec3(0, eyes, 0) };
+    const surface = createSurface([floor, ...pedestal]);
+    for (let turn = 0; turn < 24; turn++) {
+      const yaw = (turn * Math.PI) / 12 + 0.05;
+      let player = spawnPlayer(vec3(2 * Math.sin(yaw), 0, 2 * Math.cos(yaw)), yaw);
+      let changes = 0;
+      let lastRise = 0;
+      for (let i = 0; i < 2 / DT; i++) {
+        const { y } = player.origin;
+        player = stepPlayer(player, { ...walking, head }, surface, DT);
+        const rise = player.origin.y - y;
+        if (Math.abs(rise) < 0.004) continue;
+        if (rise * lastRise < 0) changes++;
+        lastRise = rise;
+      }
+      // Once up and once down is only clipping a corner on the way past.
+      expect(changes, `changes of direction, turn ${turn}`).toBeLessThanOrEqual(2);
+    }
+  });
+});
 
 describe('walking', () => {
   it.each([1 / 120, 1 / 72, 1 / 20])('covers ground at walk speed with dt %f', (dt) => {

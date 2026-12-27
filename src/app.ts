@@ -4,6 +4,7 @@ import { type Clock, RealTimeClock } from './clock.ts';
 import { Game, type GameEvent } from './core/game.ts';
 import { levelCard } from './core/levelCard.ts';
 import {
+  add,
   distanceBetween,
   fromYawPitch,
   horizontal,
@@ -11,6 +12,7 @@ import {
   multiply,
   sub,
   type Vec3,
+  vec3,
   yawOf,
 } from './core/math.ts';
 import { type FlatControls, FlatPilot, IDLE_CONTROLS } from './core/pilot/flatPilot.ts';
@@ -18,6 +20,7 @@ import { type BodyInput, RESTING_INPUT } from './core/player/bodyInput.ts';
 import { eyeRise, type Gait, STANDING, stepGait } from './core/player/gait.ts';
 import { headPosition, toWorld } from './core/player/player.ts';
 import { type Cue, Senses } from './core/player/senses.ts';
+import { easeFooting, type Footing, LEVEL } from './core/show/footing.ts';
 import { type Veil, veilOver } from './core/veil.ts';
 import type { Level } from './core/world/level.ts';
 import { shadowStrength } from './core/world/skyfall.ts';
@@ -76,6 +79,7 @@ export class App {
   readonly #haptics = new Haptics();
   #input: BodyInput = RESTING_INPUT;
   #gait: Gait = STANDING;
+  #footing: Footing = LEVEL;
   #isRevealed = false;
   #lastFrameAt = 0;
 
@@ -118,6 +122,15 @@ export class App {
     return this.renderer.xr.isPresenting;
   }
 
+  /**
+   * Whether the headset is showing its own menu, or has been taken off. The controllers do nothing
+   * then, so nothing should come falling down on the player either.
+   */
+  get isInterrupted(): boolean {
+    const session = this.renderer.xr.getSession();
+    return session !== null && session.visibilityState !== 'visible';
+  }
+
   /** Debug aid: shades unpainted surfaces so the whole world can be seen. */
   set revealed(on: boolean) {
     this.#isRevealed = on;
@@ -133,9 +146,8 @@ export class App {
     const session = await navigator.xr.requestSession('immersive-vr', {
       requiredFeatures: ['local-floor'],
     });
-    // The headset has been taken off, or the player has left VR: nothing should go on falling loudly.
     session.addEventListener('visibilitychange', () => {
-      if (session.visibilityState === 'hidden') this.sound.pause();
+      if (this.isInterrupted) this.sound.pause();
       else this.sound.play();
     });
     session.addEventListener('end', () => this.sound.pause());
@@ -153,9 +165,13 @@ export class App {
     for (const dt of steps) {
       this.beforeStep(dt);
       this.#input = this.#readInput(frame, dt);
-      const before = this.game.player.origin;
+      const { player: before, level } = this.game;
       for (const event of this.game.step(this.#input, dt)) this.#show(event);
-      this.#gait = stepGait(this.#gait, this.#groundSpeed(before, dt), dt);
+      this.#gait = stepGait(this.#gait, this.#groundSpeed(before.origin, dt), dt);
+      const isElsewhere = this.game.level !== level;
+      this.#footing = isElsewhere
+        ? LEVEL
+        : easeFooting(this.#footing, before, this.game.player, dt);
       for (const cue of this.#senses.step(this.game, this.#input, this.#gait, dt)) {
         this.#makeFelt(cue);
       }
@@ -216,13 +232,15 @@ export class App {
   #draw(elapsed: number): void {
     const { player, gunHand, hue, balls, surface } = this.game;
     const { sky, levelTime, time } = this.game;
-    const rise = eyeRise(this.#gait) * (this.isInVr ? VR_STEP_SHARE : 1);
+    const rise = this.#footing + eyeRise(this.#gait) * (this.isInVr ? VR_STEP_SHARE : 1);
     this.#rig.position.set(player.origin.x, player.origin.y + rise, player.origin.z);
     this.#rig.rotation.y = player.yaw;
     if (!this.isInVr) this.#flatCamera.update(this.#input.head, player, elapsed);
     this.#sign.mesh.visible = this.isInVr && this.game.level.number === 1;
     this.#body.group.visible = this.isInVr || this.isFlatPlayerPresent;
     const head = headPosition(player, this.#input);
+    /** Where the player sees from, which steps along more smoothly than they do. */
+    const eyes = add(head, vec3(0, rise, 0));
     const threat = sky.threatTo(head);
     const danger = threat ? shadowStrength(threat.height, 1) : 0;
     const { isInVr } = this;
@@ -246,11 +264,11 @@ export class App {
     const { muzzle } = this.#body;
     const source = toWorld(player, this.#input.hands[gunHand].position);
     this.#effects.update({ balls, source, muzzle, carried: player.velocity }, elapsed);
-    this.#wind.update(head, player.velocity, player.mode === 'climbing', elapsed);
-    this.#card.update(levelTime, head, player.yaw + yawOf(this.#input.head.orientation));
+    this.#wind.update(eyes, player.velocity, player.mode === 'climbing', elapsed);
+    this.#card.update(levelTime, eyes, player.yaw + yawOf(this.#input.head.orientation));
     this.#card.mesh.visible &&= this.isInVr || this.isFlatPlayerPresent;
-    const veil = this.#veilNow(head);
-    this.#veil.update(veil, head);
+    const veil = this.#veilNow(eyes);
+    this.#veil.update(veil, eyes);
     this.onVeil(veil.closed);
     this.#exit.update(this.game.time, head);
     this.#world.update(sky, levelTime, threat?.drop ?? null);

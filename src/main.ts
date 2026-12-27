@@ -103,7 +103,7 @@ function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
   const app = new App(canvas, options.seed, options.level);
   const player = createFlatSource(canvas);
   app.controls = player.read;
-  app.clock = new RealTimeClock(() => !app.isInVr && !player.isActive);
+  app.clock = new RealTimeClock(() => (app.isInVr ? app.isInterrupted : !player.isActive));
 
   const title = new TitlePage(element('title-paint'), element('title'), element('menu'));
   let hasStarted = false;

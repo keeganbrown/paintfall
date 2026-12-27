@@ -53,6 +53,9 @@ const CORNICE = [
 ];
 const KEYSTONE = { foot: 0.3, top: 0.44, below: 0.03, above: 0.16, depth: 0.56 };
 
+/** Kept from level to level, so that its shader is compiled only once. */
+const lacquer = createLacquer();
+
 /** Where the number goes: the middle of a surface facing the player, and how far it is from centre. */
 export type Plaque = Readonly<{ y: number; z: number; height: number }>;
 
@@ -81,7 +84,7 @@ export function createDoorFrame(door: DoorShape): DoorFrame {
       ? entablature(outerWidth, crown + ARCHITRAVE_WIDTH)
       : keystone(crown + ARCHITRAVE_WIDTH);
   parts.push(...head.parts);
-  const mesh = new Mesh(mergeGeometries(parts), createLacquer());
+  const mesh = new Mesh(mergeGeometries(parts), lacquer);
   return { ...head, mesh };
 }
 

@@ -22,10 +22,14 @@ import {
 } from '../core/doorway.ts';
 import { distanceBetween, type Vec3 } from '../core/math.ts';
 import { createDoorFrame, type Plaque, THRESHOLD } from './doorFrame.ts';
+import { prefersReducedMotion } from './motionPreference.ts';
 import { INK } from './palette.ts';
 import { portalFragmentShader, portalVertexShader } from './portalShader.ts';
 import { SmokeView } from './smokeView.ts';
 import { font, TextPanel } from './textPanel.ts';
+
+/** Kept from level to level, so that its shader is compiled only once. */
+const inkWithin = createPortalMaterial();
 
 /** The one thing visible in the white: a doorway full of ink, under a thread of its smoke. */
 export class ExitView {
@@ -33,7 +37,7 @@ export class ExitView {
   readonly #floor: Vec3;
   readonly #door = new Group();
   readonly #frame: Mesh;
-  readonly #portal: Mesh<ShapeGeometry, ShaderMaterial>;
+  readonly #portal: Mesh;
   readonly #numeral: TextPanel;
   readonly #smoke: SmokeView;
   readonly #top: number;
@@ -56,52 +60,57 @@ export class ExitView {
 
   /** `time` is game time in seconds. */
   update(time: number, head: Vec3): void {
+    const stirring = prefersReducedMotion ? 0 : time;
     const distance = distanceBetween(head, this.#floor);
     const scale = doorScale(distance);
     this.#door.scale.setScalar(scale);
     this.#smoke.mesh.position.y = this.#top * scale;
-    this.#smoke.update(time, scale);
+    this.#smoke.update(stirring, scale);
 
     const numeralOpacity = numeralVisibility(distance);
     this.#numeral.mesh.material.opacity = numeralOpacity;
     this.#numeral.mesh.material.visible = numeralOpacity > 0;
 
-    const { uTime, uShare, uVisibility, uNearness } = this.#portal.material.uniforms;
-    if (uTime) uTime.value = time;
+    const { uTime, uShare, uVisibility, uNearness } = inkWithin.uniforms;
+    if (uTime) uTime.value = stirring;
     if (uShare) uShare.value = whiteBeyond(distance);
     if (uVisibility) uVisibility.value = visibilityBeyond(distance);
     if (uNearness) uNearness.value = nearness(distance);
   }
 
   dispose(): void {
-    for (const { geometry, material } of [this.#frame, this.#portal]) {
-      geometry.dispose();
-      (material as ShaderMaterial).dispose();
-    }
+    this.#frame.geometry.dispose();
+    this.#portal.geometry.dispose();
     this.#numeral.dispose();
     this.#smoke.dispose();
   }
 }
 
-function createPortal(door: DoorShape): Mesh<ShapeGeometry, ShaderMaterial> {
+function createPortal(door: DoorShape): Mesh {
   const { halfWidth, spring, arc } = door;
+  const { uOpening, uArc } = inkWithin.uniforms;
+  uOpening?.value.set(halfWidth, spring, heightOfOpening(door));
+  uArc?.value.set(arc.offset, arc.y, arc.radius);
   const opening = new Shape(outlineOf(door).map(({ x, y }) => new Vector2(x, y)));
-  const material = new ShaderMaterial({
+  return new Mesh(new ShapeGeometry(opening), inkWithin);
+}
+
+function createPortalMaterial(): ShaderMaterial {
+  return new ShaderMaterial({
     glslVersion: GLSL3,
     vertexShader: portalVertexShader,
     fragmentShader: portalFragmentShader,
     side: DoubleSide,
     uniforms: {
       uInk: { value: INK },
-      uOpening: { value: new Vector3(halfWidth, spring, heightOfOpening(door)) },
-      uArc: { value: new Vector3(arc.offset, arc.y, arc.radius) },
+      uOpening: { value: new Vector3() },
+      uArc: { value: new Vector3() },
       uTime: { value: 0 },
       uShare: { value: 0 },
       uVisibility: { value: 0 },
       uNearness: { value: 0 },
     },
   });
-  return new Mesh(new ShapeGeometry(opening), material);
 }
 
 function createNumeral(level: number, plaque: Plaque): TextPanel {

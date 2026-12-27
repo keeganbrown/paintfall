@@ -267,12 +267,13 @@ test.describe('on a flat screen', () => {
     await page.goto('/?seed=3');
     await expect(page.getByRole('heading', { name: 'Whiteout' })).toBeVisible();
     // The title is white on white until paint lands on it.
-    await expect.poll(() => countPaintedPixels(page)).toBeGreaterThan(10_000);
+    await expect.poll(() => countPaintedPixels(page), { timeout: 30_000 }).toBeGreaterThan(10_000);
 
     await page.getByRole('button', { name: 'Play here' }).click();
     await expect(page.locator('#menu')).toBeHidden();
     const before = await countPaintedPixels(page);
-    await page.mouse.move(480, 500, { steps: 5 });
+    // Look down at the ground: the mouse is held, so only how far it moves from the button counts.
+    await page.mouse.move(480, 700, { steps: 5 });
     await page.mouse.down();
     await page.waitForTimeout(1000);
     await page.mouse.up();

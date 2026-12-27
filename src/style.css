@@ -449,3 +449,15 @@ button:focus-visible {
     font-size: 0.875rem;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  .round {
+    transition: none;
+  }
+
+  button:active,
+  .round.held {
+    scale: none;
+  }
+}

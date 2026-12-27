@@ -12,13 +12,16 @@ const STRANDS = 4;
 const SEGMENTS = 140;
 const HEIGHT = 74;
 
+/** Kept from level to level, so that its shader is compiled only once. */
+const material = createSmokeMaterial();
+
 /** Ink rising like smoke off a snuffed candle: a few thin, twisting ribbons in a single draw call. */
 export class SmokeView {
-  readonly mesh = new Mesh(createRibbons(), createSmokeMaterial());
+  readonly mesh = new Mesh(createRibbons(), material);
 
   /** `width` is that of whatever the smoke is rising from. */
   constructor(width: number) {
-    const { uWidth } = this.mesh.material.uniforms;
+    const { uWidth } = material.uniforms;
     if (uWidth) uWidth.value = width;
     // The shader moves the ribbons, so three.js cannot judge whether they are in view.
     this.mesh.frustumCulled = false;
@@ -26,14 +29,13 @@ export class SmokeView {
 
   /** `scale` is how much larger than life its source is being drawn. */
   update(time: number, scale: number): void {
-    const { uTime, uScale } = this.mesh.material.uniforms;
+    const { uTime, uScale } = material.uniforms;
     if (uTime) uTime.value = time;
     if (uScale) uScale.value = scale;
   }
 
   dispose(): void {
     this.mesh.geometry.dispose();
-    this.mesh.material.dispose();
   }
 }
 

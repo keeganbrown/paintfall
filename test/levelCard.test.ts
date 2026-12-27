@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { cardOpacity, levelCard } from '../src/core/levelCard.ts';
+import { breakLine, cardOpacity, levelCard } from '../src/core/levelCard.ts';
 
 const start = { cleared: 0, metres: 0, furthest: 1, death: null };
 
@@ -62,4 +62,18 @@ it('leaves soon after the player sets to work, but not before it can be read, no
   expect(cardOpacity({ ...reading, levelTime: 4, dismissedAt: 3 })).toBe(0);
   expect(cardOpacity({ ...reading, levelTime: 2, dismissedAt: 0.1 })).toBe(1);
   expect(cardOpacity({ ...reading, levelTime: 3.5, dismissedAt: 0.1 })).toBe(0);
+});
+
+it('breaks a line that does not fit into two of much the same length, between sentences if it can', () => {
+  const fits = (text: string): boolean => text.length <= 24;
+  expect(breakLine('Back to level 1.', fits)).toEqual(['Back to level 1.']);
+  expect(breakLine('Paint the ground before you trust it.', fits)).toEqual([
+    'Paint the ground',
+    'before you trust it.',
+  ]);
+  expect(breakLine('A red shadow is yours. Step out of it.', fits)).toEqual([
+    'A red shadow is yours.',
+    'Step out of it.',
+  ]);
+  expect(breakLine('Indivisiblyandwithoutanyspaces', fits)).toHaveLength(1);
 });

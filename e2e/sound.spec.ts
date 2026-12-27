@@ -193,7 +193,7 @@ test('falling sounds fade out without a click when their level ends', async ({ p
 });
 
 test('half a minute of level 10 stays clean, and warnings stand out', async ({ page }) => {
-  const [seconds, game] = [32, { seed: 35, level: 10 }];
+  const [seconds, game] = [32, { seed: 2, level: 10 }];
   const everything = await record(page, seconds, playGame, game);
   const warnings = await record(page, seconds, playGame, { ...game, only: 'warned' });
   expect(peakOf(everything)).toBeLessThan(0.95);

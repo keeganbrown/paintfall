@@ -38,7 +38,7 @@ const LIFT = 1.4;
 /** Most of the ink is out of view behind the player, so it hurries once it has cleared the new door. */
 const LIFT_CURVE = 1.7;
 
-const SLIT = { height: 0.5, seconds: 0.13 };
+const SLIT = { height: 0.4, seconds: 0.13 };
 
 export function veilOver({ journey, levelTime, falling, exit, head }: Moment): Veil {
   const toDoor = sub(add(exit, DOOR_MIDDLE), head);

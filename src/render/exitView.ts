@@ -104,7 +104,8 @@ function createPortal(door: DoorShape): Mesh<ShapeGeometry, ShaderMaterial> {
   return new Mesh(new ShapeGeometry(opening), material);
 }
 
-function createNumeral(level: number, { height }: Plaque): TextPanel {
+function createNumeral(level: number, plaque: Plaque): TextPanel {
+  const height = plaque.height * 1000;
   const panel = new TextPanel(height * 1.2, height);
   panel.draw((context) => {
     context.fillStyle = '#fff';

@@ -44,7 +44,8 @@ float outside(vec2 p) {
   p.x = abs(p.x);
   float side = p.x - uOpening.x;
   float head = length(p - vec2(-uArc.x, uArc.y)) - uArc.z;
-  return max(-p.y, p.y < uOpening.y ? side : max(head, p.y - uOpening.z));
+  float body = max(-p.y, side);
+  return p.y < uOpening.y ? body : max(body, max(head, p.y - uOpening.z));
 }
 
 float doorway(vec2 p) {

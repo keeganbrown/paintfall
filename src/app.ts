@@ -1,12 +1,4 @@
-import {
-  Color,
-  Group,
-  HemisphereLight,
-  type Mesh,
-  PerspectiveCamera,
-  Scene,
-  WebGLRenderer,
-} from 'three';
+import { Color, Group, HemisphereLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { GameSound } from './audio/gameSound.ts';
 import { type Clock, RealTimeClock } from './clock.ts';
 import { Game, type GameEvent } from './core/game.ts';
@@ -33,7 +25,7 @@ import { BallsView } from './render/ballsView.ts';
 import { BodyView } from './render/bodyView.ts';
 import { CardView } from './render/cardView.ts';
 import { ExitView } from './render/exitView.ts';
-import { createSignView } from './render/signView.ts';
+import { SignView } from './render/signView.ts';
 import { VeilView } from './render/veilView.ts';
 import { WindView } from './render/windView.ts';
 import { WorldView } from './render/worldView.ts';
@@ -72,12 +64,12 @@ export class App {
   readonly #balls = new BallsView();
   readonly #wind = new WindView();
   readonly #card = new CardView();
+  readonly #sign = new SignView();
   readonly #veil = new VeilView();
   readonly #flatPilot = new FlatPilot();
   readonly #vrInput = new VrInput();
   #world: WorldView;
   #exit: ExitView;
-  #sign: Mesh | null = null;
   #input: BodyInput = RESTING_INPUT;
   #gait: Gait = STANDING;
   #isRevealed = false;
@@ -98,6 +90,7 @@ export class App {
       this.#balls.mesh,
       this.#wind.lines,
       this.#card.mesh,
+      this.#sign.mesh,
       this.#veil.mesh,
       new HemisphereLight(0xffffff, 0x777788, 3),
     );
@@ -193,8 +186,6 @@ export class App {
     this.#scene.remove(this.#world.mesh, this.#exit.group);
     this.#world.dispose();
     this.#exit.dispose();
-    if (this.#sign) this.#scene.remove(this.#sign);
-    this.#sign = null;
     this.#world = new WorldView(level, this.game.paint);
     this.#world.revealed = this.#isRevealed;
     this.#exit = new ExitView(level.exit, level.number);
@@ -204,9 +195,7 @@ export class App {
 
   #introduce({ number, spawn, exit }: Level): void {
     this.#card.write(levelCard(number, distanceBetween(spawn, exit), this.game.journey));
-    if (number !== 1) return;
-    this.#sign = createSignView(spawn);
-    this.#scene.add(this.#sign);
+    this.#sign.placeBeside(spawn);
   }
 
   #draw(): void {
@@ -220,7 +209,7 @@ export class App {
       this.#camera.position.set(p.x, p.y, p.z);
       this.#camera.quaternion.set(q.x, q.y, q.z, q.w);
     }
-    if (this.#sign) this.#sign.visible = this.isInVr;
+    this.#sign.mesh.visible = this.isInVr && this.game.level.number === 1;
     this.#body.group.visible = this.isInVr || this.isFlatPlayerPresent;
     const head = headPosition(player, this.#input);
     const threat = sky.threatTo(head);

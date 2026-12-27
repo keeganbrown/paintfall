@@ -111,9 +111,9 @@ function createMaterial(): ShaderMaterial {
           }
         #endif
         vec3 color = uInk;
-        if (abs(direction.y) < uSlit) {
-          color = vec3(1.0);
-          ink = 1.0;
+        if (uSlit > 0.0) {
+          float height = abs(direction.y);
+          color = mix(vec3(1.0), uInk, smoothstep(uSlit - fwidth(height), uSlit, height));
         }
         fragColor = linearToOutputTexel(vec4(color, ink));
       }

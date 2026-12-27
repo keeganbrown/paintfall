@@ -112,7 +112,10 @@ export function stepPlayer(player: Player, input: BodyInput, surface: Surface, d
   const moved = held.hold
     ? climb(held, held.hold, input, surface, dt)
     : roam(held, input, surface, dt);
-  return { ...moved, head: headPosition(moved, input), jumpHeld: input.jump };
+  const head = headPosition(moved, input);
+  // Should some measurement ever go wrong, better to stand still for a moment than to be lost for good.
+  if (!Number.isFinite(length(head))) return { ...player, velocity: ZERO, head: null };
+  return { ...moved, head, jumpHeld: input.jump };
 }
 
 /**

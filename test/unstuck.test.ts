@@ -92,6 +92,16 @@ describe('a head that jumps', () => {
   });
 });
 
+it('nobody is lost for good where something cannot be measured', () => {
+  const good = terrainOf();
+  const broken = { distance: () => Number.NaN, normal: () => vec3(Number.NaN, 0, 0) };
+  const walking = { ...RESTING_INPUT, move: { x: 0, y: 1 } };
+  const before = spawnPlayer(vec3(1, 0, 2));
+  const during = stepPlayer(before, walking, broken, DT);
+  expect(during.origin).toEqual(before.origin);
+  expect(run(during, 1, good, () => walking).origin.z).toBeLessThan(-1);
+});
+
 describe('being shut in', () => {
   const HEAD = vec3(0, 1.6, 0);
   /** A room 3 m across with walls all around, and a roof with a hole this wide. */

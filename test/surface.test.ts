@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FORWARD, scale, UP, vec3 } from '../src/core/math.ts';
+import { loopsDistance } from '../src/core/world/outlines.ts';
 import { type Solid, solidBounds, solidDistance } from '../src/core/world/solids.ts';
 import { createSurface, MAX_DISTANCE, raycast } from '../src/core/world/surface.ts';
 
@@ -24,6 +25,17 @@ describe('solidDistance', () => {
       2,
     );
   });
+});
+
+it('an outline with the same corner twice is still measured', () => {
+  const corners = [
+    { x: 0, z: 0 },
+    { x: 2, z: 0 },
+    { x: 2, z: 0 },
+    { x: 0, z: 2 },
+  ];
+  expect(loopsDistance(3, 0, [corners])).toBeCloseTo(1);
+  expect(loopsDistance(0.5, 0.5, [corners])).toBeCloseTo(-0.5);
 });
 
 it('solidBounds encloses a rotated box', () => {

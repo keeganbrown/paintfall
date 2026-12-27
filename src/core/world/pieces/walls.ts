@@ -188,7 +188,7 @@ export function pediment(rng: Rng, size: number): Shape {
     const apex = rise - inset * Math.hypot(1, slope);
     const reach = (apex - inset) / slope;
     const end = cut - inset;
-    if (end >= reach) return [at(-reach, inset), at(0, apex), at(reach, inset)];
+    if (end > reach - 0.01) return [at(-reach, inset), at(0, apex), at(reach, inset)];
     return [at(-reach, inset), at(0, apex), at(end, apex - end * slope), at(end, inset)];
   };
   return [

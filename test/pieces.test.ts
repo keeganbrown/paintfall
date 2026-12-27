@@ -200,3 +200,20 @@ describe('stairs', () => {
     expect(Math.max(...heights)).toBeCloseTo(top, 1);
   });
 });
+
+it('no kind has an outline with an edge of no length', () => {
+  // Nothing can be measured from one, nor can it face any way.
+  for (const kind of KINDS) {
+    for (let seed = 0; seed < 150; seed++) {
+      const loops = buildKind(createRng(seed), kind, 0.6 + (seed % 7) * 0.2).flatMap((solid) =>
+        solid.kind === 'prism' ? solid.loops : [],
+      );
+      for (const loop of loops) {
+        loop.forEach((from, i) => {
+          const to = loop[(i + 1) % loop.length] ?? from;
+          expect(Math.hypot(to.x - from.x, to.z - from.z), `${kind} ${seed}`).toBeGreaterThan(1e-4);
+        });
+      }
+    }
+  }
+});

@@ -66,7 +66,9 @@ export function loopsDistance(x: number, z: number, loops: readonly Loop[]): num
       const ez = from.z - to.z;
       const wx = x - to.x;
       const wz = z - to.z;
-      const along = Math.min(1, Math.max(0, (wx * ex + wz * ez) / (ex * ex + ez * ez)));
+      // An edge of no length would be nothing over nothing, and one such answer spreads to everything.
+      const squared = ex * ex + ez * ez;
+      const along = squared === 0 ? 0 : Math.min(1, Math.max(0, (wx * ex + wz * ez) / squared));
       const gx = wx - ex * along;
       const gz = wz - ez * along;
       nearest = Math.min(nearest, gx * gx + gz * gz);

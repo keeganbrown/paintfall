@@ -163,11 +163,34 @@ export function smearAxis(normal: Vec3, direction: Vec3, turn: number): Vec3 {
 /** How far a smeared splat reaches, in radii. Smearing keeps its area the same. */
 export const reachOf = (axis: Vec3): number => SHAPE_REACH * Math.sqrt(length(axis));
 
+/** Slopes gentler than this, in radians, are as good as flat. */
+export const FLAT = 0.02;
+
+/**
+ * Paint folds over edges. This finds the point on a flat splat that ends up at `offset` from its middle,
+ * on a surface that faces `normal`. What has gone over an edge carries on the way the surface goes, and
+ * partly straight out from the middle, so that it does not break up where the edge is rounded off by
+ * many small faces. The point is never nearer to the middle than the offset is, so all that could be seen
+ * of a splat lies within its reach. The shader does the same.
+ */
+export function unfold(offset: Vec3, facing: Vec3, normal: Vec3): Vec3 {
+  const height = dot(offset, facing);
+  const flat = addScaled(offset, facing, -height);
+  const outward = addScaled(normal, facing, -dot(normal, facing));
+  const over = scale(outward, -height / Math.max(length(outward), FLAT));
+  // A surface that faces back past the middle, such as the far side of a column, would fold inward.
+  const inward = Math.max(-dot(over, flat), 0) / Math.max(dot(flat, flat), 1e-6);
+  const onward = addScaled(over, flat, 1 + 2 * inward);
+  return addScaled(flat, onward, Math.abs(height) / Math.max(length(onward), 1e-6));
+}
+
 /** Whether a point on the surface is under the part of a splat that is always covered. */
 export function isUnderBody(point: Vec3, middle: Vec3, axis: Vec3, radius: number): boolean {
-  const x = point.x - middle.x;
-  const y = point.y - middle.y;
-  const z = point.z - middle.z;
+  return isInBody(point.x - middle.x, point.y - middle.y, point.z - middle.z, axis, radius);
+}
+
+/** The same, for an offset from the middle that has been unfolded. */
+export function isInBody(x: number, y: number, z: number, axis: Vec3, radius: number): boolean {
   const stretch = Math.sqrt(dot(axis, axis));
   const along = (x * axis.x + y * axis.y + z * axis.z) / stretch;
   const acrossSquared = x * x + y * y + z * z - along * along;

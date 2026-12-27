@@ -272,7 +272,7 @@ test.describe('on a flat screen', () => {
         const sound = new SkySound(stage);
         const half = { x: 1, y: 2, z: 1 };
         const drop = {
-          ...{ shape: 0, at: { x: 0, y: 0, z: 0 }, startedAt: 0, fallTime, paintBefore: 0 },
+          ...{ number: 1, shape: 0, at: { x: 0, y: 0, z: 0 }, startedAt: 0, fallTime },
           solids: [{ kind: 'box', center: { x: 0, y: 2, z: 0 }, half, yaw: 0 }] as const,
         };
         const sky = { falling: [drop] };

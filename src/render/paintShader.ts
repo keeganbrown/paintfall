@@ -1,5 +1,5 @@
 import { ATLAS_SIZE, DEPTH_RANGE, SHAPE_COUNT, SLOPE_RANGE } from '../core/paint/splatRelief.ts';
-import { SHAPE_REACH } from '../core/paint/splatShape.ts';
+import { FLAT, SHAPE_REACH } from '../core/paint/splatShape.ts';
 import {
   DRIP_REACH,
   DRIP_STEEPNESS,
@@ -18,7 +18,7 @@ in float piece;
 
 /**
  * Two rows per piece. First: where it comes to rest, and how far above that it is.
- * Second: how grey it is, how much paint is older than it, and whether it has appeared yet.
+ * Second: how grey it is, whether it has appeared yet, and its number.
  */
 uniform highp sampler2D uPieces;
 
@@ -28,7 +28,8 @@ out vec3 vNormal;
 /** How far above there it is now. */
 out float vHeight;
 out float vGrey;
-out float vPaintBefore;
+/** The number of the piece that this is part of. See Layer. */
+out float vPiece;
 
 void main() {
   int column = int(piece + 0.5);
@@ -38,9 +39,9 @@ void main() {
   vNormal = normal;
   vHeight = place.w;
   vGrey = look.x;
-  vPaintBefore = look.y;
+  vPiece = look.z;
   // A piece that has yet to appear collapses to a single point off screen.
-  gl_Position = look.z > 0.5
+  gl_Position = look.y > 0.5
     ? projectionMatrix * modelViewMatrix * vec4(vRest + vec3(0.0, vHeight, 0.0), 1.0)
     : vec4(2.0, 2.0, 2.0, 1.0);
 }
@@ -60,7 +61,7 @@ in vec3 vRest;
 in vec3 vNormal;
 in float vHeight;
 in float vGrey;
-in float vPaintBefore;
+in float vPiece;
 out vec4 fragColor;
 
 uniform usampler2D uCells;
@@ -91,8 +92,18 @@ const float SHAPE_REACH = ${float(SHAPE_REACH)};
 const float DEPTH_RANGE = ${float(DEPTH_RANGE)};
 const float SLOPE_RANGE = ${float(SLOPE_RANGE)};
 
-/** Surfaces facing further away than this from a splat are the far side of a thin wall. */
-const float MIN_FACING = -0.3;
+/**
+ * Paint that wraps around something thin gives out between facing this far away from where it hit, and
+ * this far. Whatever faces further away is the other side of a wall.
+ */
+const float WRAPS_FROM = 0.05;
+const float WRAPS_TO = -0.4;
+/** Turned by less than FLAT. */
+const float FACES_SAME = 0.9998;
+/** Flutes begin to blur together once a pixel covers this many metres. */
+const float FLUTES_FADE = 0.012;
+/** Slopes gentler than this are as good as flat. */
+const float FLAT = ${float(FLAT)};
 /** Seconds for paint to spread out once it hits. */
 const float SPREAD_TIME = ${float(SPREAD_TIME)};
 /** Paint is a slightly different hue where it is thin. */
@@ -116,6 +127,11 @@ const float DRIP_SHORTEST = 0.8;
 const float DRIP_SPAN = 0.66;
 /** How smoothly they leave the splat. */
 const float DRIP_WEBBING = 0.05;
+/** How many times wider they spread where they meet a floor, once this much more has run down. */
+const float PUDDLE = 2.6;
+const float PUDDLE_DEPTH = 0.08;
+/** Further to the side than this, a column would have curved away from where the puddle would be. */
+const float PUDDLE_SPAN = 0.33;
 /** Seconds for them to run all the way down. */
 const float DRIP_TIME = 1.6;
 
@@ -186,8 +202,11 @@ Film splatShape(int id, vec3 offset, vec3 along, vec3 across, vec2 size, float p
   return Film(relief.x * DEPTH_RANGE, lean, shape.a);
 }
 
-/** Lets paint on a wall run straight down, from a place given as (across, down) in radii. */
-void addDrip(inout Film film, vec2 at, vec3 side, vec3 down, float id, float age) {
+/**
+ * Lets paint on a wall run straight down. The place is given as (across, down, out from the wall), in
+ * radii. Where a run meets the floor, it gathers there.
+ */
+void addDrip(inout Film film, vec3 at, bool isFloor, vec3 side, vec3 down, float id, float age) {
   if (abs(at.x) > DRIP_SPAN) return;
   float column = floor(at.x / DRIP_SPACING);
   vec3 luck = randoms(vec2(id, column + 9.0));
@@ -200,6 +219,11 @@ void addDrip(inout Film film, vec2 at, vec3 side, vec3 down, float id, float age
   float tip = mix(DRIP_TOP, furthest, settle(age / DRIP_TIME - 0.2 * luck.x));
   float width = mix(thin, bead, smoothstep(tip - 5.0 * bead, tip, at.y));
   vec2 fromSpine = vec2(at.x - middle, at.y - clamp(at.y, DRIP_TOP, tip));
+  if (isFloor) {
+    if (abs(middle) > PUDDLE_SPAN) return;
+    width = PUDDLE * bead * smoothstep(0.0, PUDDLE_DEPTH, tip - at.y) + 1e-4;
+    fromSpine.y = at.z;
+  }
   float depth = width - length(fromSpine);
 
   float share = smoothstep(-DRIP_WEBBING, DRIP_WEBBING, depth - film.depth);
@@ -207,11 +231,26 @@ void addDrip(inout Film film, vec2 at, vec3 side, vec3 down, float id, float age
   film.lean = mix(film.lean, (fromSpine.x * side + fromSpine.y * down) / width, share);
 }
 
+/** Whether paint in a layer is on the piece that this pixel is part of. Matches isOn in the core. */
+bool isOn(float layer) {
+  return layer < 0.0 ? abs(vPiece + layer) < 0.5 : vPiece < layer + 0.5;
+}
+
+/** Finds the point on a flat splat that ends up here. Matches unfold in the core, which says more. */
+vec3 unfold(vec3 offset, vec3 facing, vec3 fold) {
+  float height = dot(offset, facing);
+  vec3 flatOffset = offset - facing * height;
+  vec3 over = -fold * height;
+  float inward = max(-dot(over, flatOffset), 0.0) / max(dot(flatOffset, flatOffset), 1e-6);
+  vec3 onward = over + flatOffset * (1.0 + 2.0 * inward);
+  return flatOffset + onward * (abs(height) / max(length(onward), 1e-6));
+}
+
 /**
  * Adds one splat to a pixel, underneath whatever is already there. See SplatStore for its layout.
  *
- * A splat folds over edges like paper. Taking away the fold flattens it again, so that everything about
- * it can be measured on the flat, and only the way it leans has to be folded back.
+ * A splat folds over edges like paper. Once it is unfolded, everything about it can be measured on the
+ * flat, and only the way it leans has to be folded back.
  */
 void lay(inout Coat coat, int id, vec3 normal, float pixel) {
   int texel = (id - 1) * TEXELS_PER_SPLAT;
@@ -220,38 +259,44 @@ void lay(inout Coat coat, int id, vec3 normal, float pixel) {
   float distanceSquared = dot(offset, offset);
   if (distanceSquared > place.w * place.w) return;
   vec4 front = texelFetch(uSplats, texelAt(texel + 1), 0);
+  float layer = floor(front.w);
+  if (!isOn(layer)) return;
   vec3 facing = front.xyz;
   float turn = dot(normal, facing);
-  if (turn < MIN_FACING) return;
+  if (turn < WRAPS_TO) return;
+  vec4 smear = texelFetch(uSplats, texelAt(texel + 2), 0);
   vec4 past = texelFetch(uSplats, texelAt(texel + 3), 0);
   float spread = settle((uTime - past.z) / SPREAD_TIME);
-  float radius = mix(past.x, front.w, spread);
-  bool isWall = abs(facing.y) < DRIP_STEEPNESS && normal.y < DRIP_STEEPNESS;
-  bool isUnderDrips = isWall && offset.y < -DRIP_STEEPNESS * DRIP_TOP * radius;
-
-  vec3 fold = normal - facing * turn;
-  fold /= max(length(fold), 0.02);
-  offset -= fold * dot(offset, facing);
-
-  vec4 smear = texelFetch(uSplats, texelAt(texel + 2), 0);
-  Film film = Film(-DEPTH_RANGE, vec3(0.0), 0.0);
+  float radius = mix(past.x, smear.w, spread);
+  bool isUnderDrips =
+    abs(facing.y) < DRIP_STEEPNESS && offset.y < -DRIP_STEEPNESS * DRIP_TOP * radius;
   float stretch = length(smear.xyz);
   vec2 size = radius * vec2(sqrt(stretch), inversesqrt(stretch));
-  if (distanceSquared < SHAPE_REACH * SHAPE_REACH * size.x * size.x) {
+  bool isInReach = distanceSquared < SHAPE_REACH * SHAPE_REACH * size.x * size.x;
+  if (!isInReach && !isUnderDrips) return;
+
+  vec3 fold = normal - facing * turn;
+  fold /= max(length(fold), FLAT);
+  vec3 flatOffset = turn > FACES_SAME ? offset : unfold(offset, facing, fold);
+  Film film = Film(-DEPTH_RANGE, vec3(0.0), 0.0);
+  if (isInReach) {
     vec3 along = smear.xyz / stretch;
-    film = splatShape(id, offset, along, cross(facing, along), size, pixel / radius);
+    film = splatShape(id, flatOffset, along, cross(facing, along), size, pixel / radius);
   }
   if (isUnderDrips) {
     vec3 side = normalize(vec3(facing.z, 0.0, -facing.x));
     vec3 down = cross(side, facing);
-    vec2 at = vec2(dot(offset, side), dot(offset, down)) / radius;
-    addDrip(film, at, side, down, float(id), uTime - past.w);
+    bool isFloor = normal.y > DRIP_STEEPNESS;
+    vec3 from = isFloor ? offset : flatOffset;
+    vec3 at = vec3(dot(from, side), dot(from, down), dot(from, facing)) / radius;
+    addDrip(film, at, isFloor, side, down, float(id), uTime - past.w);
   }
 
+  film.depth -= 2.0 * DEPTH_RANGE * (1.0 - smoothstep(WRAPS_TO, WRAPS_FROM, turn));
   float edge = clamp(pixel / radius, 1e-4, DEPTH_RANGE);
   if (film.depth < -max(edge, TUCK)) return;
   float tint = THIN_TINT * (1.0 - film.thickness);
-  vec3 paint = paintOf(smear.w + tint);
+  vec3 paint = paintOf(front.w - layer + tint);
   // Fresh paint that has hit old paint spreads out through it.
   float fresh = smoothstep(0.0, POOL_BLEND, 2.0 * spread * radius - sqrt(distanceSquared));
   if (fresh < 1.0) paint = mix(paintOf(past.y + tint), paint, fresh);
@@ -260,6 +305,17 @@ void lay(inout Coat coat, int id, vec3 normal, float pixel) {
   coat.paint += vec4(paint * coat.below, 1.0) * amount;
   coat.lean += (film.lean - facing * dot(film.lean, fold)) * amount;
   coat.below *= 1.0 - TUCK_SHADE * smoothstep(-TUCK, 0.0, film.depth);
+}
+
+/**
+ * Which way a surface faces where a pixel sees it. In the hollows of flutes, which have short normals,
+ * the triangle itself has to be asked. Far away they are too fine to see, and would only flicker.
+ */
+vec3 lightNormal(vec3 broad, vec3 stepX, vec3 stepY, float pixel) {
+  if (dot(vNormal, vNormal) > 0.5) return broad;
+  vec3 facet = normalize(cross(stepX, stepY));
+  if (dot(facet, broad) < 0.0) facet = -facet;
+  return normalize(mix(facet, broad, smoothstep(FLUTES_FADE, 4.0 * FLUTES_FADE, pixel)));
 }
 
 /** Thick wet paint, in a white room lit from above. */
@@ -272,8 +328,10 @@ vec3 lit(vec3 paint, vec3 normal, vec3 lean) {
   vec3 bounced = reflect(-eye, surface);
   float grazing = 1.0 - clamp(dot(eye, surface), 0.0, 1.0);
   float toKey = dot(bounced, KEY);
-  // One soft lamp: a crisp reflection of it, and a wide faint glow around that.
-  float key = 0.5 * smoothstep(0.94, 1.0, toKey) + 0.12 * smoothstep(0.45, 0.95, toKey);
+  // One soft lamp: a crisp reflection of it, and a wide faint glow around that. Broad flat paint would
+  // be bleached by the first, which belongs on lips and beads.
+  float crisp = mix(0.15, 0.5, clamp(3.0 * length(lean), 0.0, 1.0));
+  float key = crisp * smoothstep(0.94, 1.0, toKey) + 0.12 * smoothstep(0.45, 0.95, toKey);
   // White walls show most where paint is seen at a glancing angle.
   float room = pow(grazing, 5.0) * smoothstep(0.0, 0.5, bounced.y);
   return mix(color, vec3(1.0), clamp(key + 0.18 * room, 0.0, 1.0));
@@ -357,23 +415,24 @@ void main() {
   vec3 color = mix(vec3(1.0), MOVING, vGrey);
   vec3 normal = normalize(vNormal);
   float pixel = pixelSize(stepX, stepY);
+  vec3 light = lightNormal(normal, stepX, stepY, pixel);
 
   Coat coat = Coat(vec4(0.0), vec3(0.0), 1.0);
   for (int i = 0; i < TEXELS_PER_CELL * 4; i++) {
     if (i > 0 && (i & 3) == 0) ids = texelFetch(uCells, texelAt(start + (i >> 2)), 0);
     uint id = ids[i & 3];
     if (id == 0u || coat.paint.a > 1.0 - COVERED) break;
-    if (float(id) > vPaintBefore) lay(coat, int(id), normal, pixel);
+    lay(coat, int(id), normal, pixel);
   }
   if (coat.paint.a > 0.0) {
     vec3 paint = coat.paint.rgb / coat.paint.a;
-    color = mix(color, lit(paint, normal, coat.lean / coat.paint.a), coat.paint.a);
+    color = mix(color, lit(paint, light, coat.lean / coat.paint.a), coat.paint.a);
   }
   if (isShaded) color = shadowed(color, vRest, normal, pixel);
 
   // Debug view for developers and agents: shades the unpainted world too.
-  float light = 0.775 + 0.225 * dot(normal, LIGHT);
-  color = mix(color, min(color, vec3(light * light)), uReveal);
+  float shade = 0.775 + 0.225 * dot(light, LIGHT);
+  color = mix(color, min(color, vec3(shade * shade)), uReveal);
 
   fragColor = vec4(color, 1.0);
   fragColor = linearToOutputTexel(fragColor);

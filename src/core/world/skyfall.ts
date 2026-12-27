@@ -1,4 +1,5 @@
-import { addScaled, clamp, type Vec3, vec3 } from '../math.ts';
+import { addScaled, clamp, UP, type Vec3, vec3 } from '../math.ts';
+import { type Layer, onFalling, onStanding } from '../paint/layers.ts';
 import type { Player } from '../player/player.ts';
 import { createRng, type Rng } from '../rng.ts';
 import { footprintDistance, footprintsOf } from './footprint.ts';
@@ -15,11 +16,21 @@ import {
 } from './placement.ts';
 import { moveSolid, type Solid } from './solids.ts';
 import { type Storm, stormOf } from './storm.ts';
-import { Cluster, gradient, MAX_DISTANCE, type Surface, Terrain } from './surface.ts';
+import {
+  broadNormal,
+  Cluster,
+  gradient,
+  MAX_DISTANCE,
+  nearestOf,
+  type Surface,
+  Terrain,
+} from './surface.ts';
 
 /** A piece of the world that has fallen from the sky, or is on its way down. */
 export type Drop = Readonly<{
-  /** Which of the level's shapes it is. */
+  /** Pieces are numbered from one, in the order they fall, which is also the order they land. */
+  number: number;
+  /** Which of the level's shapes it is. Those are not used up in order. */
   shape: number;
   /** Where its base comes to rest. */
   at: Vec3;
@@ -28,14 +39,18 @@ export type Drop = Readonly<{
   /** Level time when it began to fall. */
   startedAt: number;
   fallTime: number;
-  /** How much paint there was before it fell. It covers that paint, rather than wearing it. */
-  paintBefore: number;
 }>;
 
 /** A piece that is ready to fall. `index` says which of the level's shapes it is. */
 type Waiting = Readonly<{ index: number; shape: Shape; refusals: number }>;
 
 type Spot = Readonly<{ island: Island; x: number; z: number }>;
+
+/**
+ * How paint is recorded: where what it hit will come to rest, which way that faces as a whole, and which
+ * pieces the paint is on.
+ */
+export type Hit = Readonly<{ position: Vec3; normal: Vec3; layer: Layer }>;
 
 /** Whoever the pieces are aimed at. */
 export type Quarry = Readonly<{ origin: Vec3; velocity: Vec3 }>;
@@ -121,6 +136,8 @@ export class Skyfall {
   #moved: readonly Drop[] = [];
   #time = 0;
   #lastTime = 0;
+  /** The number of the last piece to land. */
+  #lastLanded = 0;
   /** Everything that has yet to fall, in the order it will be tried. */
   #queue: readonly Waiting[];
   #nextDropAt = FIRST_DROP_AT;
@@ -154,15 +171,18 @@ export class Skyfall {
   }
 
   /** Moves on to `time`, in seconds since the level began. */
-  advance(time: number, quarry: Quarry, paintSoFar: number): void {
+  advance(time: number, quarry: Quarry): void {
     this.#lastTime = this.#time;
     this.#time = time;
-    if (time >= this.#nextDropAt) this.#release(quarry, paintSoFar);
+    if (time >= this.#nextDropAt) this.#release(quarry);
     else this.#prepare();
     for (const drop of this.landed) this.#bodies.delete(drop);
     this.#moved = this.#falling;
     this.#falling = this.#moved.filter((drop) => time < drop.startedAt + drop.fallTime);
-    for (const drop of this.landed) this.terrain.add(drop.solids);
+    for (const drop of this.landed) {
+      this.terrain.add(drop.solids);
+      this.#lastLanded = drop.number;
+    }
   }
 
   /** Whether a piece passed through any of these points during the last step. */
@@ -234,11 +254,16 @@ export class Skyfall {
     return false;
   }
 
-  /** Where the bit of surface nearest `p` will be once it has landed. */
-  toRest(p: Vec3): Vec3 {
+  /** What paint that hits the surface at `p` is on. */
+  hitAt(p: Vec3): Hit {
     const { gap, drop } = this.#nearest(p);
-    if (!drop || gap > this.terrain.distance(p)) return p;
-    return vec3(p.x, p.y - heightOf(drop, this.#time), p.z);
+    if (!drop || gap > this.terrain.distance(p)) {
+      const normal = facingAt(this.terrain.solidsNear(p), p);
+      return { position: p, normal, layer: onStanding(this.#lastLanded) };
+    }
+    const position = vec3(p.x, p.y - heightOf(drop, this.#time), p.z);
+    const normal = facingAt(drop.solids, position);
+    return { position, normal, layer: onFalling(drop.number) };
   }
 
   #nearest(p: Vec3): { gap: number; drop: Drop | null } {
@@ -260,7 +285,7 @@ export class Skyfall {
    * Lets a piece go, if a spot turns up that one of those waiting fits. Only one is looked into per
    * step, because checking what is under it takes a while.
    */
-  #release(quarry: Quarry, paintBefore: number): void {
+  #release(quarry: Quarry): void {
     const candidate = this.#findCandidate(quarry);
     if (!candidate) return;
     const { piece, spot } = candidate;
@@ -272,12 +297,12 @@ export class Skyfall {
       return;
     }
     const drop: Drop = {
+      number: this.#drops.length + 1,
       shape: piece.index,
       at,
       solids: moveAll(piece.shape, at),
       startedAt: this.#time,
       fallTime: this.#storm.fallTime,
-      paintBefore,
     };
     this.#settled.add(drop.solids);
     this.#drops.push(drop);
@@ -340,6 +365,11 @@ export class Skyfall {
       z: clamp(target.z + distance * Math.sin(angle), center.z - halfLength, center.z + halfLength),
     };
   }
+}
+
+function facingAt(solids: readonly Solid[], p: Vec3): Vec3 {
+  const nearest = nearestOf(solids, p);
+  return nearest ? broadNormal(nearest, p) : UP;
 }
 
 const moveAll = (shape: Shape, by: Vec3): Shape => shape.map((solid) => moveSolid(solid, by));

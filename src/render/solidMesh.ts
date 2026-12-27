@@ -5,12 +5,18 @@ import type { Arc, Box, Cylinder, Prism, Shell, Solid } from '../core/world/soli
 /** Triangles ready for the GPU. */
 export type MeshData = Readonly<{
   positions: Float32Array<ArrayBuffer>;
-  /** Four per corner, because GPUs like it so. From -127 to 127; the last is unused. */
+  /**
+   * Four per corner, because GPUs like it so, the last unused. They are `SMOOTH` long, except in the
+   * hollows of flutes. There they are half that, and say which way the column faces as a whole: paint
+   * runs over flutes as if they were not there, and the shader can tell which way a hollow faces.
+   */
   normals: Int8Array<ArrayBuffer>;
   /** Which piece each corner belongs to. */
   pieces: Uint16Array<ArrayBuffer>;
   indices: Uint32Array<ArrayBuffer>;
 }>;
+
+const SMOOTH = 127;
 
 /** Curves stray from round by at most this many metres. */
 const ROUNDNESS = 0.012;
@@ -45,7 +51,7 @@ function unitCircle(sides: number): readonly Point[] {
 }
 
 /** A point on an outline, and which way its edge faces there. */
-type RimPoint = Readonly<{ x: number; z: number; nx: number; nz: number }>;
+type RimPoint = Readonly<{ x: number; z: number; nx: number; nz: number; isHollow?: boolean }>;
 /** The same for the outline that something round has when cut down its middle. */
 type ProfilePoint = Readonly<{ r: number; y: number; nr: number; ny: number }>;
 type Corners = readonly [number, number, number];
@@ -197,10 +203,11 @@ export class MeshBuilder {
   #wall(run: readonly RimPoint[], halfHeight: number, taper: number): void {
     const first = this.#corners;
     const lean = (1 - taper) / (2 * halfHeight);
-    for (const { x, z, nx, nz } of run) {
+    for (const { x, z, nx, nz, isHollow } of run) {
       const up = lean * (x * nx + z * nz);
-      this.#corner(x, -halfHeight, z, nx, up, nz);
-      this.#corner(x * taper, halfHeight, z * taper, nx, up, nz);
+      const length = isHollow ? SMOOTH / 2 : SMOOTH;
+      this.#corner(x, -halfHeight, z, nx, up, nz, length);
+      this.#corner(x * taper, halfHeight, z * taper, nx, up, nz, length);
     }
     const [a, b] = run;
     if (!a || !b) return;
@@ -276,7 +283,15 @@ export class MeshBuilder {
   }
 
   /** Where a corner is, and which way it faces, before the solid is turned and put in its place. */
-  #corner(x: number, y: number, z: number, nx: number, ny: number, nz: number): void {
+  #corner(
+    x: number,
+    y: number,
+    z: number,
+    nx: number,
+    ny: number,
+    nz: number,
+    length = SMOOTH,
+  ): void {
     if (this.#corners === this.#pieces.length) {
       this.#positions = grown(this.#positions);
       this.#normals = grown(this.#normals);
@@ -290,7 +305,7 @@ export class MeshBuilder {
     this.#positions[at] = center.x + cosYaw * x + sinYaw * tipped;
     this.#positions[at + 1] = center.y + cosPitch * y - sinPitch * z;
     this.#positions[at + 2] = center.z + cosYaw * tipped - sinYaw * x;
-    const unit = 127 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+    const unit = length / Math.sqrt(nx * nx + ny * ny + nz * nz);
     const tippedNormal = sinPitch * ny + cosPitch * nz;
     this.#normals[facing] = Math.round(unit * (cosYaw * nx + sinYaw * tippedNormal));
     this.#normals[facing + 1] = Math.round(unit * (cosPitch * ny - sinPitch * nz));
@@ -327,8 +342,10 @@ function flutedRim(radius: number, flutes: number): RimPoint[][] {
     const middle = i * spacing;
     const [cx, cz] = [at * Math.cos(middle), at * Math.sin(middle)];
     const hollow = steps(-swing, swing, FLUTE_FACETS).map((angle) => {
-      const [nx, nz] = [Math.cos(middle + angle), Math.sin(middle + angle)];
-      return { x: cx - cut * nx, z: cz - cut * nz, nx, nz };
+      const x = cx - cut * Math.cos(middle + angle);
+      const z = cz - cut * Math.sin(middle + angle);
+      const fromMiddle = Math.hypot(x, z);
+      return { x, z, nx: x / fromMiddle, nz: z / fromMiddle, isHollow: true };
     });
     const band = [reach, spacing - reach].map((angle) => {
       const [nx, nz] = [Math.cos(middle + angle), Math.sin(middle + angle)];

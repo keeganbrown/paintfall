@@ -163,7 +163,7 @@ const recordPieces = (
       const falling = Array.from({ length: pieces }, (_, i) => {
         const at = { x: 4 * Math.cos(i), y: 0, z: 4 * Math.sin(i) };
         const solids = [{ kind: 'box', center: { ...at, y: 2 }, half, yaw: 0 }] as const;
-        return { shape: 0, at, startedAt: 0, fallTime: isReplaced ? 4 : 2, paintBefore: 0, solids };
+        return { number: 1, shape: 0, at, startedAt: 0, fallTime: isReplaced ? 4 : 2, solids };
       });
       const sky = { falling };
       eachFrame((time) => {

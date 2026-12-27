@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { add, addScaled, cross, normalize, scale, sub, type Vec3, vec3 } from '../src/core/math.ts';
+import {
+  add,
+  addScaled,
+  cross,
+  dot,
+  length,
+  normalize,
+  scale,
+  sub,
+  type Vec3,
+  vec3,
+} from '../src/core/math.ts';
 import { createRng } from '../src/core/rng.ts';
 import { solidBottom, solidTop } from '../src/core/world/heights.ts';
 import { type Solid, STANDING, solidBounds, solidDistance } from '../src/core/world/solids.ts';
@@ -55,7 +66,7 @@ const solids: Record<string, Solid> = {
   },
 };
 
-type Triangle = Readonly<{ corners: [Vec3, Vec3, Vec3]; normal: Vec3 }>;
+type Triangle = Readonly<{ corners: [Vec3, Vec3, Vec3]; normal: Vec3; isHollow: boolean }>;
 
 function trianglesOf(solid: Solid): Triangle[] {
   const builder = new MeshBuilder();
@@ -70,6 +81,7 @@ function trianglesOf(solid: Solid): Triangle[] {
     return {
       corners: [read(positions, a), read(positions, b), read(positions, c)],
       normal: normalize(normal),
+      isHollow: length(read(normals, a, 4)) < 100,
     };
   });
 }
@@ -90,11 +102,12 @@ describe.each(Object.entries(solids))('%s', (_, solid) => {
   });
 
   it('is drawn facing outward', () => {
-    triangles.forEach(({ corners: [a, b, c], normal }, i) => {
+    triangles.forEach(({ corners: [a, b, c], normal, isHollow }, i) => {
       const area = cross(sub(b, a), sub(c, a));
       if (Math.hypot(area.x, area.y, area.z) < 1e-4) return;
       const facing = normalize(area);
-      expect(facing.x * normal.x + facing.y * normal.y + facing.z * normal.z).toBeGreaterThan(0.7);
+      // In the hollow of a flute, normals say which way the column faces instead.
+      expect(dot(facing, normal)).toBeGreaterThan(isHollow ? 0.2 : 0.7);
       const middle = middles[i] as Vec3;
       expect(solidDistance(solid, addScaled(middle, facing, 0.06))).toBeGreaterThan(0);
       expect(solidDistance(solid, addScaled(middle, facing, -0.06))).toBeLessThan(0);

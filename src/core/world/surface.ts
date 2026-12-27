@@ -25,6 +25,21 @@ export function gradient(distance: (p: Vec3) => number, p: Vec3): Vec3 {
   );
 }
 
+/** Which way a solid faces as a whole near a point on it, as if any flutes had been filled in. */
+export function broadNormal(solid: Solid, p: Vec3): Vec3 {
+  const plain = solid.kind === 'cylinder' && solid.flutes ? { ...solid, flutes: 0 } : solid;
+  return gradient((q) => solidDistance(plain, q), p);
+}
+
+export function nearestOf(solids: Iterable<Solid>, p: Vec3): Solid | null {
+  let [nearest, gap]: [Solid | null, number] = [null, Number.POSITIVE_INFINITY];
+  for (const solid of solids) {
+    const distance = solidDistance(solid, p);
+    if (distance < gap) [nearest, gap] = [solid, distance];
+  }
+  return nearest;
+}
+
 /** Bounds are kept because most solids nearby can be ruled out by them alone. */
 type Placed = Readonly<{ solid: Solid; bounds: Bounds }>;
 
@@ -137,6 +152,11 @@ export class Terrain implements Surface {
 
   normal(p: Vec3): Vec3 {
     return gradient((q) => this.distance(q), p);
+  }
+
+  /** Everything within reach of a point on the map, and some that is not. */
+  solidsNear({ x, z }: Vec3): readonly Solid[] {
+    return this.#nearby.at(x, z).map(({ solid }) => solid);
   }
 
   /** The highest surface at (x, z), or null over a chasm. */

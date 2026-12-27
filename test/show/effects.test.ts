@@ -33,12 +33,12 @@ describe('dust from a landing', () => {
   const upperPart: Solid = { kind: 'sphere', center: vec3(10, 9, 0), radius: 1 };
   const pillar: Solid = { kind: 'cylinder', center: vec3(10, 3, 0), radius: 0.5, halfHeight: 1 };
   const landing = (...solids: Solid[]): Drop => ({
+    number: 1,
     shape: 0,
     at: vec3(10, 2, 0),
     solids,
     startedAt: 0,
     fallTime: 1,
-    paintBefore: 0,
   });
   const ring = (...solids: Solid[]): Particle[] => dustRing(landing(...solids), 1, createRng(2));
 

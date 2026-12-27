@@ -11,7 +11,7 @@ const LONG = 200;
 /** Runs the sky over a level until it is nearly full, with someone standing at `target`. */
 function rain(level: Level, target: Vec3): Skyfall {
   const sky = new Skyfall(level);
-  for (let t = DT; t < LONG; t += DT) sky.advance(t, { origin: target, velocity: ZERO }, 0);
+  for (let t = DT; t < LONG; t += DT) sky.advance(t, { origin: target, velocity: ZERO });
   return sky;
 }
 

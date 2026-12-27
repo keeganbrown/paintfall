@@ -120,6 +120,52 @@ describe('the falling sky', () => {
   });
 });
 
+const ofType = <T extends GameEvent['type']>(events: GameEvent[], type: T) =>
+  events.filter((e): e is Extract<GameEvent, { type: T }> => e.type === type);
+
+describe('announcing what happens', () => {
+  it('describes each splat well enough to draw it', () => {
+    const game = new Game(1);
+    const [splat] = ofType(run(game, 1, firing('right')), 'splatted');
+    expect(splat?.normal.y).toBeCloseTo(1);
+    expect(splat?.radius).toBeGreaterThan(0.4);
+    expect(splat?.hue).toBeGreaterThanOrEqual(0);
+  });
+
+  it('reports a jump once, then the landing and how hard it was', () => {
+    const game = new Game(1);
+    expect(play(game, () => IDLE_CONTROLS, 0.5)).toEqual([]);
+    const events = play(game, () => ({ ...IDLE_CONTROLS, jump: true }), 1.5);
+    expect(events.map((e) => e.type)).toEqual(['jumped', 'landed']);
+    expect(ofType(events, 'landed')[0]?.speed).toBeCloseTo(4.2, 0);
+  });
+
+  it('reports each piece as it touches down', () => {
+    const game = new Game(1);
+    const landings = ofType(
+      play(game, () => IDLE_CONTROLS, 25),
+      'pieceLanded',
+    );
+    expect(landings.length).toBeGreaterThan(1);
+    const settled = game.sky.drops.filter((drop) => !game.sky.falling.includes(drop));
+    expect(landings.map((e) => e.drop)).toEqual(settled);
+  });
+
+  it('reports wings opening, being thrown, and reaching the door', () => {
+    const game = new Game(1);
+    const pilot = new FlatPilot();
+    const autopilot = new Autopilot();
+    const events: GameEvent[] = [];
+    while (game.level.number === 1 && game.time < 240) {
+      const input = pilot.pose(autopilot.steer(game, DT), game.player, game.surface, DT);
+      events.push(...game.step(input, DT));
+    }
+    expect(count(events, 'glideStarted')).toBeGreaterThan(0);
+    expect(count(events, 'thrown')).toBeGreaterThan(0);
+    expect(events.slice(-2).map((e) => e.type)).toEqual(['levelCleared', 'levelStarted']);
+  });
+});
+
 describe('falling off the world', () => {
   it('kills the player and starts again from level 1, unpainted', () => {
     const game = new Game(1, 3);

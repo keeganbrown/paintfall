@@ -4,6 +4,7 @@ import {
   clamp,
   distanceBetween,
   FORWARD,
+  length,
   rotate,
   rotateY,
   scale,
@@ -16,14 +17,22 @@ import { type BodyInput, HAND_NAMES, type HandName } from './player/bodyInput.ts
 import { headPosition, type Player, spawnPlayer, stepPlayer, toWorld } from './player/player.ts';
 import { createRng, type Rng } from './rng.ts';
 import { generateLevel, type Level } from './world/level.ts';
-import { Skyfall } from './world/skyfall.ts';
+import { type Drop, Skyfall } from './world/skyfall.ts';
 import type { Terrain } from './world/surface.ts';
 
 /** Things that happened during a step which the shell may want to show, or make felt. */
 export type GameEvent =
-  | Readonly<{ type: 'fired'; hand: HandName }>
-  | Readonly<{ type: 'splatted'; position: Vec3 }>
+  | Readonly<{ type: 'fired'; hand: HandName; hue: number }>
+  | Readonly<{ type: 'splatted'; position: Vec3; normal: Vec3; radius: number; hue: number }>
   | Readonly<{ type: 'gripped'; hand: HandName }>
+  | Readonly<{ type: 'jumped' }>
+  /** Let go of a hold while moving at `speed`. */
+  | Readonly<{ type: 'thrown'; speed: number }>
+  | Readonly<{ type: 'glideStarted' }>
+  /** The player's feet met the ground, coming down at `speed`. */
+  | Readonly<{ type: 'landed'; speed: number }>
+  | Readonly<{ type: 'pieceLanded'; drop: Drop }>
+  | Readonly<{ type: 'levelCleared'; level: number }>
   | Readonly<{ type: 'died'; level: number; cause: CauseOfDeath }>
   | Readonly<{ type: 'levelStarted'; level: Level }>;
 
@@ -121,6 +130,7 @@ export class Game {
     this.#time += dt;
     const events: GameEvent[] = [];
     this.#sky.advance(this.levelTime, this.#player, this.#paint.total);
+    for (const drop of this.#sky.landed) events.push({ type: 'pieceLanded', drop });
     if (this.#sky.hits(this.#bodyPoints(input))) {
       this.#die('crushed', events);
       return events;
@@ -149,6 +159,8 @@ export class Game {
         events.push({ type: 'gripped', hand });
       }
     }
+    const change = changeOfMovement(before, this.#player);
+    if (change) events.push(change);
   }
 
   /** The gun jumps to whichever hand last pulled its trigger, freeing the other to climb. */
@@ -173,7 +185,7 @@ export class Game {
       splatRadius: MIN_SPLAT_RADIUS + SPLAT_RADIUS_SPREAD * this.#rng.next(),
     };
     this.#balls = [...this.#balls, ball];
-    events.push({ type: 'fired', hand });
+    events.push({ type: 'fired', hand, hue: this.#hue });
   }
 
   #flyBalls(dt: number, events: GameEvent[]): void {
@@ -182,13 +194,9 @@ export class Game {
       const flight = flyPaintball(ball, this.#sky.targets, dt);
       if (flight.hit) {
         const { position, normal } = flight;
-        this.#paint.add({
-          position: this.#sky.toRest(position),
-          normal,
-          radius: ball.splatRadius,
-          hue: ball.hue,
-        });
-        events.push({ type: 'splatted', position });
+        const { splatRadius: radius, hue } = ball;
+        this.#paint.add({ position: this.#sky.toRest(position), normal, radius, hue });
+        events.push({ type: 'splatted', position, normal, radius, hue });
       } else if (flight.ball.position.y > this.#level.killY) {
         stillFlying.push(flight.ball);
       }
@@ -210,6 +218,7 @@ export class Game {
       furthest: Math.max(furthest, number + 1),
       death: null,
     };
+    events.push({ type: 'levelCleared', level: number });
     this.#startLevel(number + 1, events);
   }
 
@@ -229,4 +238,16 @@ export class Game {
     this.#balls = [];
     events.push({ type: 'levelStarted', level: this.#level });
   }
+}
+
+/** What the player would feel happen between two steps, if anything. */
+function changeOfMovement(before: Player, after: Player): GameEvent | null {
+  if (before.mode === after.mode) return null;
+  if (after.mode === 'gliding') return { type: 'glideStarted' };
+  if (after.mode === 'grounded') {
+    return { type: 'landed', speed: Math.max(0, -before.velocity.y) };
+  }
+  if (after.mode === 'climbing') return null;
+  if (before.mode === 'climbing') return { type: 'thrown', speed: length(after.velocity) };
+  return before.mode === 'grounded' && after.velocity.y > 0 ? { type: 'jumped' } : null;
 }

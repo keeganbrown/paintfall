@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
-const PORT = 5187;
+/** Checkouts being tested at the same time each need a port, or they will test each other's code. */
+const PORT = Number(process.env.E2E_PORT ?? 5187);
 /** CI machines have no GPU, so they draw the same frames several times more slowly. */
 const onCi = Boolean(process.env.CI);
 

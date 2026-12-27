@@ -70,6 +70,7 @@ npm run pilot -- --vr --seed 3 \
   shot:painted        # writes .pilot/painted.png
 ```
 
+- **To see motion**, `strip:<name>:<seconds>:<frames>` lets time pass and saves the frames side by side.
 - **Time only passes while you run it.** `pilot.run(seconds)` and `pilot.move(command, seconds)`
   advance the game and return its state. Between calls it is frozen, so take as long as you like.
 - `?agent=vr` emulates a Quest 3 with IWER, so the real WebXR code runs. Call `pilot.enterVr()`
@@ -93,6 +94,7 @@ npm run pilot -- --vr --seed 3 \
 
 ## Testing
 
+- When testing several checkouts at once, give each its own `E2E_PORT`, or they test each other's code.
 - Movement or generation changes: `test/game.test.ts` plays 27 generated levels from start to exit.
 - Anything visual: take a screenshot and look at it. Unit tests cannot see the shader.
 - Emulated VR does not cover comfort, frame rate on the headset, or how controllers feel. Say so

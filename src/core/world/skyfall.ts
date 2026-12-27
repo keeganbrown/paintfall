@@ -118,6 +118,10 @@ export class Skyfall {
   get falling(): readonly Drop[] {
     return this.#falling;
   }
+  /** Pieces that touched down during the last step. */
+  get landed(): readonly Drop[] {
+    return this.#moved.filter((drop) => !this.#falling.includes(drop));
+  }
   /** At most how many more will fall. */
   get stillToCome(): number {
     return this.#level.shapes.length - this.#nextShape;
@@ -130,9 +134,7 @@ export class Skyfall {
     if (time >= this.#nextDropAt) this.#release(quarry, paintSoFar);
     this.#moved = this.#falling;
     this.#falling = this.#moved.filter((drop) => time < drop.startedAt + drop.fallTime);
-    for (const drop of this.#moved) {
-      if (!this.#falling.includes(drop)) this.terrain.add(drop.solids);
-    }
+    for (const drop of this.landed) this.terrain.add(drop.solids);
   }
 
   /** Whether a piece passed through any of these points during the last step. */

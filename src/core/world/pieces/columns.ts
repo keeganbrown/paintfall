@@ -1,6 +1,6 @@
 import { vec3, ZERO } from '../../math.ts';
 import type { Rng } from '../../rng.ts';
-import { block, chance, curved, drum, flutesFor, moved, RISER, spread, upTo } from '../masonry.ts';
+import { block, chance, drum, flutesFor, moved, RISER, spread, upTo } from '../masonry.ts';
 import type { Shape } from '../placement.ts';
 import { type Solid, STANDING } from '../solids.ts';
 
@@ -121,12 +121,13 @@ export function tempietto(rng: Rng, size: number): Shape {
     const base = vec3(radius * Math.cos(angle), floor, radius * Math.sin(angle));
     return drum(base, column, height, { flutes: flutesFor(column) });
   });
-  const [inner, outer] = [radius - 1.4 * column, radius + 1.4 * column];
+  const outer = radius + 1.4 * column;
   return [
     drum(ZERO, outer + 0.5, RISER),
     drum(vec3(0, RISER, 0), outer + 0.15, RISER),
     ...columns,
-    curved(ZERO, top, 0.3 * radius, inner, outer, Math.PI),
+    // A flat ceiling, as nobody should be able to climb up into the dome.
+    drum(vec3(0, top, 0), outer, 0.3 * radius),
     {
       ...{
         kind: 'shell',

@@ -4,7 +4,7 @@ import type { PilotApi, PilotState } from '../src/agent/pilotApi.ts';
 /** A seed whose first level is one of the quickest for the autopilot to finish. */
 const SHORT_SEED = 4;
 /** A seed with a sheer wall about 4 m to the left of the start. */
-const WALL_SEED = 68;
+const WALL_SEED = 2931;
 /** For long tests that never look at the picture: without a GPU, pixels are what takes the time. */
 const SMALL_VIEW = { width: 320, height: 180 };
 
@@ -66,7 +66,7 @@ async function countPixels(page: Page, test: PixelTest): Promise<number> {
 
 test.describe('in VR', () => {
   test('painting makes the world visible', async ({ page }) => {
-    await open(page, 'vr', 3);
+    await open(page, 'vr', WALL_SEED);
     // Look away from the player's own gun, whose tank is coloured.
     await drive(page, (pilot) => pilot.move({ head: { yaw: 90 } }));
     expect(await countPaintedPixels(page)).toBe(0);

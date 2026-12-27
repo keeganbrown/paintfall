@@ -191,7 +191,7 @@ test.describe('on a flat screen', () => {
   });
 
   test('pieces fall from the sky in grey, and cannot be seen once they land', async ({ page }) => {
-    await page.goto('/?agent=flat&seed=168');
+    await page.goto('/?agent=flat&seed=173');
     await page.waitForFunction(() => window.pilot !== undefined);
     // Wait for the words at the start of the level to go, then for something to come down nearby.
     const drop = await drive(page, async (pilot) => {

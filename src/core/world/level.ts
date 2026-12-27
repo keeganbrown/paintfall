@@ -57,6 +57,8 @@ const LAUNCH_TOWER_OFFSET = 7;
 /** How far a launch tower stands from the edge of its island. */
 const LAUNCH_SETBACK = 4;
 const SPAWN_SETBACK = 4;
+/** Nothing starts out higher than this above its island, so that the skyline belongs to the landmarks. */
+const MAX_START_PILE = 5;
 /** Room for paint on whatever piles up above the original skyline. */
 const PILE_HEADROOM = 12;
 
@@ -80,7 +82,7 @@ export function generateLevel(seed: number, number = 1): Level {
 
   const landmarks = [...launchTowers, summit].flatMap((landmark) => landmark.structure);
   const grounds = layGround(rng, islands, way, number);
-  const permanent = [...grounds.filter((solid) => keepsExitInView([solid], way)), ...landmarks];
+  const permanent = [...grounds, ...landmarks];
   const solids = [...permanent, ...scatter(rng, islands, permanent, way)];
   const bounds = mergeBounds(solids.map(solidBounds));
   return {
@@ -151,19 +153,24 @@ const RUIN_HALFWAY = 5;
 function layGround(rng: Rng, islands: readonly Island[], way: Way, number: number): Solid[] {
   const kinds = shuffled(rng, KINDS_OF_PLACE);
   const ruin = (number - 1) / (number - 1 + RUIN_HALFWAY);
+  const canStand = (shape: Shape): boolean => keepsExitInView(shape, way);
   return islands.flatMap((island, i) => {
     const goal = way.route[i] as Vec3;
     const isLast = i === islands.length - 1;
     const stand = { x: goal.x, z: goal.z, radius: isLast ? SUMMIT_REACH : LAUNCH_TOWER_REACH };
     if (i === 0) {
       const start = { x: way.spawn.x, z: way.spawn.z, radius: 3.6 };
-      const ways = { level: [start, stand], open: groundAlong(way.spawn, goal, PATH_RADIUS) };
+      const ways = {
+        level: [start, stand],
+        open: groundAlong(way.spawn, goal, PATH_RADIUS),
+        canStand,
+      };
       return buildIsland(rng, island, ways, kinds[i] as number, ruin);
     }
     const from = way.route[i - 1] as Vec3;
     const z = nearEdge(island) - LANDING_SETBACK;
     const landing = lerp(from, goal, (z - from.z) / (goal.z - from.z));
-    const ways = { level: [stand], open: groundAlong(landing, goal, PATH_RADIUS) };
+    const ways = { level: [stand], open: groundAlong(landing, goal, PATH_RADIUS), canStand };
     return buildIsland(rng, island, ways, kinds[i % KINDS_OF_PLACE] as number, ruin);
   });
 }
@@ -194,5 +201,3 @@ function scatter(rng: Rng, islands: readonly Island[], permanent: Shape, way: Wa
   }
   return scattered;
 }
-/** Nothing starts out higher than this above its island, so that the skyline belongs to the landmarks. */
-const MAX_START_PILE = 5;

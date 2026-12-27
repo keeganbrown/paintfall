@@ -37,6 +37,8 @@ export type Ways = Readonly<{
   level: readonly Ground[];
   /** Ground to walk along. It may have steps in it, but nothing standing on it. */
   open: readonly Ground[];
+  /** Whether something may stand where it is, or would hide what should be seen. */
+  canStand: (shape: Shape) => boolean;
 }>;
 
 type Site = Extent &
@@ -106,7 +108,10 @@ export function buildIsland(
           (hollow === null || loopsDistance(x, z, [hollow]) > 0.3),
       );
   const isKept = (shape: Shape): boolean =>
-    isOnLand(shape) && isClearOf(shape, everywhere) && !chance(rng, 0.2 * ruin);
+    isOnLand(shape) &&
+    isClearOf(shape, everywhere) &&
+    ways.canStand(moved(shape, center)) &&
+    !chance(rng, 0.2 * ruin);
   const hasPlatform = platform && isOnLand(platform.steps) && isClearOf(platform.steps, level);
   return moved(
     [

@@ -15,6 +15,7 @@ const PATH_RADIUS = 2.6;
 const ways = {
   level: [{ x: tower.x, z: tower.z, radius: TOWER_RADIUS }],
   open: groundAlong(landing, tower, PATH_RADIUS),
+  canStand: () => true,
 };
 
 const kinds = Array.from({ length: KINDS_OF_PLACE }, (_, kind) => kind);

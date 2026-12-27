@@ -34,8 +34,19 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   and grip and whose arms spread. So there is **one set of movement rules**; never add a
   flat-screen shortcut to `player.ts`.
 - **The world is a distance field** (`core/world/surface.ts`). Walking, climbing, paintballs and
-  hand contact all ask it the same question. A new shape needs a `solidDistance` and `solidBounds`
-  case and a mesh in `render/worldView.ts`, and is then climbable and paintable.
+  hand contact all ask it the same question. It is made of a few kinds of solid (`solids.ts`), each an
+  outline (`outlines.ts`) given thickness, or part of a ball. A new kind needs, in step: a
+  `localDistance` that never overestimates, `localBounds`, a height in `heights.ts` (what lands and
+  stands on it), a patch in `footprint.ts` (its shadow, and who it hits), and a mesh in
+  `render/solidMesh.ts`. `test/solidMesh.test.ts` checks that they agree: add it to the list there.
+- **Levels are architecture** (`core/world/level.ts`). `masonry.ts` has the building blocks, `pieces/`
+  the 23 kinds of fragment that fall or lie about, `islands.ts` the seven kinds of place and
+  `coastline.ts` the rock under them, and `landmarks.ts` the launch towers and the summit. To keep it
+  good to move through: steps are `RISER` high, so that people walk up them; nothing meant to be
+  climbed sticks out more than `LIP` over what is below, or flat-screen climbers get stuck; nothing
+  can shut anyone in; and no two parts leave a gap much narrower than a body. Tests hold most of this.
+  How often each kind of piece falls, and how big, is balanced in `MIX` (`pieces.ts`) to keep levels as
+  hard as they were tuned to be; survey the autopilot's deaths before and after changing it.
 - **Pieces fall from the sky** (`core/world/skyfall.ts`) and stay where they land, on the ground or on
   each other. `Skyfall.terrain` holds only what is standing still, and is what players walk on and
   climb; `Skyfall.targets` adds what is falling, for paint to hit. How often, how fast and how well
@@ -44,8 +55,9 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   level can always be finished.
 - **A shadow marks exactly where a falling piece will hit someone** (`render/shadowUniforms.ts` and
   `shadowed` in the paint shader). The light is straight overhead, so it is the piece's outline on
-  the map; it is left off ground too far below to be in danger, such as inside an arch. It turns red
-  when `Skyfall.threatTo` says the player is under it. Keep the two in agreement.
+  the map, which `core/world/footprint.ts` reduces to a few patches, each with the height of its
+  underside; it is left off ground too far below to be in danger, such as inside an arch. It turns red
+  when `Skyfall.threatTo` says the player is under it. Both use the same footprints, so they agree.
 - **Sound** (`src/audio`) is synthesised, with no files to load. `SkySound` takes any audio context,
   so tests can render it offline and measure it. `GameSound` starts it on a click, as browsers
   insist. Agent mode is silent.

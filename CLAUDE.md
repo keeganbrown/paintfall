@@ -88,7 +88,10 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   and drips run on level time, from the times kept with each splat.
 - **The door** (`render/exitView.ts`) takes a different shape from level to level, set in
   `core/doorway.ts`. The passage inside it is worked out by the shader for each eye; there is no
-  geometry behind it. It is drawn larger than life from far away, which the rules never see.
+  geometry behind it. From far away it is drawn larger than life and turns into a black frame round a
+  white opening, so that it still reads as a door at a few pixels. The rules never see any of this.
+- **New players get one hint at a time** on the level card (`core/lessons.ts`), about whatever last
+  killed them, until they have been through a door.
 - **Ink closes over the view between levels** (`core/veil.ts`, `render/veilView.ts`). It hides the
   swap, but holds nothing up: the next level is already running. A game begins inside it too, so
   **the first second of any level is dark**, and a screenshot taken then shows only ink.

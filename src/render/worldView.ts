@@ -1,8 +1,6 @@
 import {
-  BoxGeometry,
   BufferAttribute,
-  type BufferGeometry,
-  CylinderGeometry,
+  BufferGeometry,
   DataTexture,
   FloatType,
   GLSL3,
@@ -10,11 +8,9 @@ import {
   RGBAFormat,
   RGBAIntegerFormat,
   ShaderMaterial,
-  SphereGeometry,
   UnsignedShortType,
   Vector3,
 } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp } from '../core/math.ts';
 import {
   CELL_SIZE,
@@ -24,10 +20,10 @@ import {
 } from '../core/paint/splatStore.ts';
 import type { Level } from '../core/world/level.ts';
 import { type Drop, heightOf, type Skyfall } from '../core/world/skyfall.ts';
-import type { Solid } from '../core/world/solids.ts';
 import { paintFragmentShader, paintVertexShader } from './paintShader.ts';
 import { createPaletteTexture } from './palette.ts';
 import { ShadowUniforms } from './shadowUniforms.ts';
+import { MeshBuilder, type MeshData } from './solidMesh.ts';
 
 /** Column for what was there from the start. Shapes that fall come after it. */
 const PERMANENT = 0;
@@ -45,6 +41,8 @@ export class WorldView {
   readonly #splats: DataTexture;
   readonly #pieces: DataTexture;
   readonly #shadows = new ShadowUniforms();
+  /** Per column of the pieces' texture: where in the mesh that piece ends. */
+  readonly #drawnUpTo: number[];
 
   constructor({ solids, shapes }: Level, paint: SplatStore) {
     this.#paint = paint;
@@ -68,11 +66,14 @@ export class WorldView {
         ...this.#shadows.uniforms,
       },
     });
-    const parts = [
-      ...solids.map((solid) => toGeometry(solid, PERMANENT)),
-      ...shapes.flatMap((shape, i) => shape.map((solid) => toGeometry(solid, i + 1))),
-    ];
-    this.mesh = new Mesh(mergeGeometries(parts), material);
+    const builder = new MeshBuilder();
+    for (const solid of solids) builder.add(solid, PERMANENT);
+    this.#drawnUpTo = [builder.indexCount];
+    shapes.forEach((shape, i) => {
+      for (const solid of shape) builder.add(solid, i + 1);
+      this.#drawnUpTo.push(builder.indexCount);
+    });
+    this.mesh = new Mesh(toGeometry(builder.finish()), material);
     // Shapes are modelled at the origin and placed by the shader, so three.js cannot judge this.
     this.mesh.frustumCulled = false;
   }
@@ -89,6 +90,9 @@ export class WorldView {
   update({ drops, falling }: Skyfall, time: number, threat: Drop | null): void {
     for (const drop of drops) this.#place(drop, time);
     this.#pieces.needsUpdate = true;
+    // Pieces fall in order, so whatever comes after the last one need not be drawn at all.
+    const lastColumn = (drops.at(-1)?.shape ?? PERMANENT - 1) + 1;
+    this.mesh.geometry.setDrawRange(0, this.#drawnUpTo[lastColumn] ?? 0);
     this.#shadows.update(falling, time, threat);
 
     const { splats, cells } = this.#paint.takeDirty();
@@ -156,23 +160,10 @@ function createPieceTexture(count: number): DataTexture {
   return new DataTexture(data, width, 2, RGBAFormat, FloatType);
 }
 
-/** Tags every vertex with the column that says where it goes. */
-function toGeometry(solid: Solid, piece: number): BufferGeometry {
-  const { x, y, z } = solid.center;
-  const geometry = shapeOf(solid).translate(x, y, z);
-  const tags = new Float32Array(geometry.getAttribute('position').count).fill(piece);
-  return geometry.setAttribute('piece', new BufferAttribute(tags, 1));
-}
-
-function shapeOf(solid: Solid): BufferGeometry {
-  switch (solid.kind) {
-    case 'box': {
-      const { x, y, z } = solid.half;
-      return new BoxGeometry(2 * x, 2 * y, 2 * z).rotateY(solid.yaw);
-    }
-    case 'cylinder':
-      return new CylinderGeometry(solid.radius, solid.radius, 2 * solid.halfHeight, 40);
-    case 'sphere':
-      return new SphereGeometry(solid.radius, 48, 32);
-  }
+function toGeometry({ positions, normals, pieces, indices }: MeshData): BufferGeometry {
+  return new BufferGeometry()
+    .setAttribute('position', new BufferAttribute(positions, 3))
+    .setAttribute('normal', new BufferAttribute(normals, 4, true))
+    .setAttribute('piece', new BufferAttribute(pieces, 1))
+    .setIndex(new BufferAttribute(indices, 1));
 }

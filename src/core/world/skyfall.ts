@@ -1,5 +1,6 @@
 import { addScaled, clamp, type Vec3, vec3 } from '../math.ts';
 import { createRng, type Rng } from '../rng.ts';
+import { footprintDistance, footprintsOf } from './footprint.ts';
 import type { Level } from './level.ts';
 import {
   findRest,
@@ -9,7 +10,7 @@ import {
   type Shape,
   spotOn,
 } from './placement.ts';
-import { moveSolid, type Solid, solidBounds, solidDistance } from './solids.ts';
+import { moveSolid, type Solid, solidDistance } from './solids.ts';
 import { type Storm, stormOf } from './storm.ts';
 import { gradient, type Surface, Terrain } from './surface.ts';
 
@@ -70,10 +71,9 @@ export const endangers = (
   head: Vec3,
   clearance = BODY_CLEARANCE,
 ): boolean =>
-  solids.some(
-    (solid) =>
-      solidBounds(solid).min.y < head.y &&
-      solidDistance(solid, vec3(head.x, solid.center.y, head.z)) < clearance,
+  footprintsOf(solids).some(
+    (footprint) =>
+      footprint.bottom < head.y && footprintDistance(footprint, head.x, head.z) < clearance,
   );
 
 /** A piece that will hit the player unless they move. */
@@ -189,7 +189,7 @@ export class Skyfall {
     this.#attemptsLeft--;
     const { island, x, z } = this.#pickSpot(quarry);
     // Whether it is in the way depends only on where it is on the map, not how high up.
-    if (!keepsWayClear(moveAll(shape, vec3(x, 0, z)), this.#level)) return;
+    if (!keepsWayClear(shape, x, z, this.#level)) return;
     const rest = findRest(shape, x, z, this.#settled, island.center.y + MAX_PILE);
     if (!rest?.isSteady) return;
 

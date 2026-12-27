@@ -1,0 +1,106 @@
+/**
+ * Flat outlines on a plane with x to the right and z toward the viewer, measured by signed distance:
+ * negative inside. Everything built is one of these given thickness, or a ball.
+ */
+export type Point = Readonly<{ x: number; z: number }>;
+/** Corners in order, in either direction. Joined up from last to first. */
+export type Loop = readonly Point[];
+
+export function rectDistance(x: number, z: number, halfX: number, halfZ: number): number {
+  const dx = Math.abs(x) - halfX;
+  const dz = Math.abs(z) - halfZ;
+  return Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dz), 0);
+}
+
+/** Part of a ring, or of a disc if `inner` is 0, reaching `halfAngle` either side of straight ahead (-z). */
+export type Sector = Readonly<{ inner: number; outer: number; halfAngle: number }>;
+
+export function sectorDistance(x: number, z: number, sector: Sector): number {
+  const { inner, outer, halfAngle } = sector;
+  const fromMiddle = Math.hypot(x, z);
+  const around = inner > 0 ? Math.max(fromMiddle - outer, inner - fromMiddle) : fromMiddle - outer;
+  if (halfAngle >= Math.PI) return around;
+  // Turned so that the nearer end runs straight along `along`, and `past` is how far beyond it.
+  const c = Math.cos(halfAngle);
+  const s = Math.sin(halfAngle);
+  const past = Math.abs(x) * c + z * s;
+  const along = Math.abs(x) * s - z * c;
+  const beside = Math.max(inner - along, along - outer, 0);
+  const fromEnd = Math.hypot(past, beside);
+  return Math.max(around, past > 0 ? fromEnd : -fromEnd);
+}
+
+/** The share of a column's rim taken up by the flutes cut into it. */
+const FLUTED_SHARE = 0.8;
+export const fluteRadius = (radius: number, flutes: number): number =>
+  (FLUTED_SHARE * Math.PI * radius) / flutes;
+
+/** A circle with round grooves cut into its rim. Never more than the true distance. */
+export function flutedDistance(x: number, z: number, radius: number, flutes: number): number {
+  const fromMiddle = Math.hypot(x, z);
+  const outside = fromMiddle - radius;
+  const groove = fluteRadius(radius, flutes);
+  if (outside > groove) return outside;
+  const spacing = (2 * Math.PI) / flutes;
+  const angle = Math.atan2(z, x);
+  const fromGroove = angle - Math.round(angle / spacing) * spacing;
+  const toGroove = Math.hypot(
+    fromMiddle * Math.cos(fromGroove) - radius,
+    fromMiddle * Math.sin(fromGroove),
+  );
+  return Math.max(outside, groove - toGroove);
+}
+
+/** Loops inside the first are holes. */
+export function loopsDistance(x: number, z: number, loops: readonly Loop[]): number {
+  let nearest = Number.POSITIVE_INFINITY;
+  let isInside = false;
+  for (const loop of loops) {
+    let from = loop[loop.length - 1] as Point;
+    for (const to of loop) {
+      const ex = from.x - to.x;
+      const ez = from.z - to.z;
+      const wx = x - to.x;
+      const wz = z - to.z;
+      const along = Math.min(1, Math.max(0, (wx * ex + wz * ez) / (ex * ex + ez * ez)));
+      const gx = wx - ex * along;
+      const gz = wz - ez * along;
+      nearest = Math.min(nearest, gx * gx + gz * gz);
+      if (to.z > z !== from.z > z && x < to.x + (ex * wz) / ez) isInside = !isInside;
+      from = to;
+    }
+  }
+  return isInside ? -Math.sqrt(nearest) : Math.sqrt(nearest);
+}
+
+/** Moves every edge of a loop inward by `by`. Only for loops without edges shorter than that. */
+export function inset(loop: Loop, by: number): Loop {
+  const inward = (signedArea(loop) > 0 ? 1 : -1) * by;
+  return loop.map((point, i) => {
+    const before = loop[(i + loop.length - 1) % loop.length] as Point;
+    const after = loop[(i + 1) % loop.length] as Point;
+    const a = edgeNormal(before, point);
+    const b = edgeNormal(point, after);
+    // Sharing the corner between both edges makes it move further, the sharper it is.
+    const stretch = inward / (1 + a.x * b.x + a.z * b.z);
+    return { x: point.x + (a.x + b.x) * stretch, z: point.z + (a.z + b.z) * stretch };
+  });
+}
+
+export function signedArea(loop: Loop): number {
+  let twice = 0;
+  let from = loop[loop.length - 1] as Point;
+  for (const to of loop) {
+    twice += from.x * to.z - to.x * from.z;
+    from = to;
+  }
+  return twice / 2;
+}
+
+/** Points to the inside of a loop with positive area. */
+function edgeNormal(from: Point, to: Point): Point {
+  const x = to.x - from.x;
+  const z = to.z - from.z;
+  const length = Math.hypot(x, z);
+  return { x: -z / length, z: x / length };
+}

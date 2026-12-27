@@ -181,7 +181,7 @@ function scatter(rng: Rng, islands: readonly Island[], permanent: Shape, way: Wa
       const rest = findRest(shape, x, z, terrain);
       if (!rest?.isSteady) continue;
       const solids = shape.map((solid) => moveSolid(solid, vec3(x, rest.height, z)));
-      if (!keepsWayClear(solids, way) || !keepsExitInView(solids, way)) continue;
+      if (!keepsWayClear(shape, x, z, way) || !keepsExitInView(solids, way)) continue;
       terrain.add(solids);
       scattered.push(...solids);
     }

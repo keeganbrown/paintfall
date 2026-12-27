@@ -1,5 +1,6 @@
 import { add, addScaled, distanceBetween, normalize, sub, type Vec3, vec3 } from '../math.ts';
 import type { Rng } from '../rng.ts';
+import { footprintDistance, footprintsOf } from './footprint.ts';
 import { type Solid, solidBottom, solidBounds, solidDistance } from './solids.ts';
 import type { Terrain } from './surface.ts';
 
@@ -51,44 +52,73 @@ export function findRest(
   terrain: Terrain,
   highest = Number.POSITIVE_INFINITY,
 ): Rest | null {
-  const soles: { x: number; z: number; bottom: number; contactAt: number | null }[] = [];
-  for (const { x: dx, z: dz, bottom } of undersideOf(shape)) {
-    const ground = terrain.heightAt(x + dx, z + dz);
-    const contactAt = ground === null ? null : ground - bottom;
+  const { soles, middleX, middleZ, feet } = undersideOf(shape);
+  const contacts: number[] = [];
+  let height = Number.NEGATIVE_INFINITY;
+  for (const sole of soles) {
+    const ground = terrain.heightAt(x + sole.x, z + sole.z);
+    const contactAt = ground === null ? Number.NEGATIVE_INFINITY : ground - sole.bottom;
     // Checking every point takes a while, so stop as soon as the answer is known.
-    if (contactAt !== null && contactAt > highest) return null;
-    soles.push({ x: dx, z: dz, bottom, contactAt });
+    if (contactAt > highest) return null;
+    height = Math.max(height, contactAt);
+    contacts.push(contactAt);
   }
-  const heights = soles.flatMap(({ contactAt }) => (contactAt === null ? [] : [contactAt]));
-  if (heights.length === 0) return null;
-  const height = heights.reduce((a, b) => Math.max(a, b));
+  if (height === Number.NEGATIVE_INFINITY) return null;
 
-  const touching = soles.filter(
-    ({ contactAt }) => contactAt !== null && contactAt > height - CONTACT_TOLERANCE,
-  );
-  const feet = soles.filter(({ bottom }) => bottom < CONTACT_TOLERANCE);
-  const isBalanced = (['x', 'z'] as const).every((axis) => {
-    const middle = soles.reduce((sum, sole) => sum + sole[axis], 0) / soles.length;
-    return (
-      touching.some((sole) => sole[axis] <= middle) && touching.some((sole) => sole[axis] >= middle)
-    );
-  });
-  return { height, isSteady: isBalanced && touching.length >= feet.length * MIN_SUPPORT };
+  const touching = soles.filter((_, i) => (contacts[i] as number) > height - CONTACT_TOLERANCE);
+  const isHeldUp = (side: (sole: Sole) => number): boolean =>
+    touching.some((sole) => side(sole) <= 0) && touching.some((sole) => side(sole) >= 0);
+  const isBalanced = isHeldUp((sole) => sole.x - middleX) && isHeldUp((sole) => sole.z - middleZ);
+  return { height, isSteady: isBalanced && touching.length >= feet * MIN_SUPPORT };
 }
 
-/** Points across the underside of a shape, relative to its base. */
-function undersideOf(shape: Shape): { x: number; z: number; bottom: number }[] {
-  return shape.flatMap((solid) => {
+/** A point on the underside of a shape, relative to its base. */
+type Sole = Readonly<{ x: number; z: number; bottom: number }>;
+type Underside = Readonly<{
+  soles: readonly Sole[];
+  middleX: number;
+  middleZ: number;
+  /** How many soles are low enough to stand on. */
+  feet: number;
+}>;
+
+const undersides = new WeakMap<Shape, Underside>();
+
+/** Remembered, because it is needed again for every spot that is tried. */
+function undersideOf(shape: Shape): Underside {
+  const known = undersides.get(shape);
+  if (known) return known;
+  const soles = solesOf(shape);
+  const mean = (axis: 'x' | 'z'): number =>
+    soles.reduce((sum, sole) => sum + sole[axis], 0) / soles.length;
+  const underside = {
+    soles,
+    middleX: mean('x'),
+    middleZ: mean('z'),
+    feet: soles.filter(({ bottom }) => bottom < CONTACT_TOLERANCE).length,
+  };
+  undersides.set(shape, underside);
+  return underside;
+}
+
+/** At most one point for each square of the map: the lowest of all the parts there. */
+function solesOf(shape: Shape): readonly Sole[] {
+  const lowest = new Map<string, Sole>();
+  for (const solid of shape) {
     const { min, max } = solidBounds(solid);
-    const points = [];
     for (const x of samples(min.x, max.x)) {
       for (const z of samples(min.z, max.z)) {
-        const bottom = solidBottom(solid, x, z);
-        if (bottom !== null) points.push({ x, z, bottom: Math.max(0, bottom) });
+        const square = `${Math.floor(x / FOOTPRINT_STEP)},${Math.floor(z / FOOTPRINT_STEP)}`;
+        const known = lowest.get(square);
+        if (known && known.bottom <= Math.max(0, min.y)) continue;
+        const underside = solidBottom(solid, x, z);
+        if (underside === null) continue;
+        const bottom = Math.max(0, underside);
+        if (!known || bottom < known.bottom) lowest.set(square, { x, z, bottom });
       }
     }
-    return points;
-  });
+  }
+  return [...lowest.values()];
 }
 
 /** Evenly spaced values from the middle of each step between two limits. */
@@ -114,17 +144,15 @@ export const viewOfExit = (spawn: Vec3, exit: Vec3): { eye: Vec3; door: Vec3 } =
   door: add(exit, vec3(0, EXIT_EYE_LINE, 0)),
 });
 
-/** Whether solids leave the start and the route uncovered. */
-export function keepsWayClear(solids: Shape, { spawn, route }: Way): boolean {
-  // Measured level with each solid's middle, so that nothing hangs over these places either.
-  const gapBeside = (solid: Solid, { x, z }: Vec3): number =>
-    solidDistance(solid, vec3(x, solid.center.y, z));
-  return solids.every(
-    (solid) =>
-      gapBeside(solid, spawn) > SPAWN_CLEARANCE &&
-      route.every((point) => gapBeside(solid, point) > ROUTE_CLEARANCE),
+/** Whether a shape put down at (x, z) leaves the start and the route uncovered, however high up it is. */
+export const keepsWayClear = (shape: Shape, x: number, z: number, { spawn, route }: Way): boolean =>
+  footprintsOf(shape).every(
+    (footprint) =>
+      footprintDistance(footprint, spawn.x - x, spawn.z - z) > SPAWN_CLEARANCE &&
+      route.every(
+        (point) => footprintDistance(footprint, point.x - x, point.z - z) > ROUTE_CLEARANCE,
+      ),
   );
-}
 
 /** Whether solids leave the exit in plain view of a player at the start. */
 export function keepsExitInView(solids: Shape, { spawn, exit }: Way): boolean {

@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest';
+import { add, addScaled, cross, normalize, scale, sub, type Vec3, vec3 } from '../src/core/math.ts';
+import { createRng } from '../src/core/rng.ts';
+import {
+  type Solid,
+  STANDING,
+  solidBottom,
+  solidBounds,
+  solidDistance,
+  solidTop,
+} from '../src/core/world/solids.ts';
+import { MeshBuilder } from '../src/render/solidMesh.ts';
+
+const center = vec3(1, 2, -3);
+const arch = { inner: 1.5, outer: 2.2, halfAngle: 1.2, halfHeight: 0.6 };
+const gable = {
+  loops: [
+    [
+      { x: -3, z: 0 },
+      { x: 3, z: 0 },
+      { x: 3, z: -1 },
+      { x: 0, z: -3 },
+      { x: -1, z: -1.5 },
+      { x: -3, z: -1 },
+    ],
+    [
+      { x: 0.5, z: -0.5 },
+      { x: 1.5, z: -0.5 },
+      { x: 1, z: -1.2 },
+    ],
+  ],
+  halfHeight: 0.4,
+};
+
+const solids: Record<string, Solid> = {
+  box: { kind: 'box', center, half: vec3(2, 1, 0.5), yaw: 0.4 },
+  'bevelled box': { kind: 'box', center, half: vec3(2, 1, 0.5), yaw: 0.4, bevel: 0.1 },
+  'leaning box': { kind: 'box', center, half: vec3(1, 2, 0.4), yaw: 2, pitch: 0.5, bevel: 0.05 },
+  'tapered box': { kind: 'box', center, half: vec3(2, 1.5, 0.7), yaw: 1, taper: 0.4, bevel: 0.05 },
+  'box wider at the top': { kind: 'box', center, half: vec3(1, 1, 0.7), taper: 1.6 },
+  pyramid: { kind: 'box', center, half: vec3(1, 1, 1), taper: 0 },
+  cylinder: { kind: 'cylinder', center, radius: 1.2, halfHeight: 2 },
+  'cylinder on its side': { kind: 'cylinder', center, radius: 0.6, halfHeight: 2, pitch: STANDING },
+  cone: { kind: 'cylinder', center, radius: 1.2, halfHeight: 1, taper: 0.3 },
+  'fluted column': { kind: 'cylinder', center, radius: 1, halfHeight: 2, flutes: 12, taper: 0.8 },
+  sphere: { kind: 'sphere', center, radius: 2 },
+  'curved wall': { kind: 'arc', center, yaw: 0.7, ...arch },
+  'pie slice': { kind: 'arc', center, yaw: 0.7, ...arch, inner: 0 },
+  arch: { kind: 'arc', center, yaw: 0.7, pitch: STANDING, ...arch },
+  'most of a ring': { kind: 'arc', center, pitch: STANDING, ...arch, halfAngle: 2.6 },
+  ring: { kind: 'arc', center, pitch: STANDING, ...arch, halfAngle: Math.PI },
+  prism: { kind: 'prism', center, yaw: 0.3, ...gable },
+  'standing prism': { kind: 'prism', center, yaw: 0.3, pitch: STANDING, ...gable },
+  'tapered prism': { kind: 'prism', center, ...gable, taper: 0.5 },
+  bowl: { kind: 'shell', center, pitch: Math.PI, radius: 2, halfThickness: 0.15, halfAngle: 1.1 },
+  'leaning shell': {
+    ...{ kind: 'shell', center, radius: 2, halfThickness: 0.15, halfAngle: 1.8 },
+    ...{ yaw: 1, pitch: 1.2 },
+  },
+};
+
+type Triangle = Readonly<{ corners: [Vec3, Vec3, Vec3]; normal: Vec3 }>;
+
+function trianglesOf(solid: Solid): Triangle[] {
+  const builder = new MeshBuilder();
+  builder.add(solid, 7);
+  const { positions, normals, pieces, indices } = builder.finish();
+  expect(new Set(pieces)).toEqual(new Set([7]));
+  const read = (from: ArrayLike<number>, i: number, stride = 3): Vec3 =>
+    vec3(from[stride * i] ?? 0, from[stride * i + 1] ?? 0, from[stride * i + 2] ?? 0);
+  return Array.from({ length: indices.length / 3 }, (_, t) => {
+    const [a, b, c] = [...indices.subarray(3 * t, 3 * t + 3)] as [number, number, number];
+    const normal = [a, b, c].map((i) => read(normals, i, 4)).reduce(add);
+    return {
+      corners: [read(positions, a), read(positions, b), read(positions, c)],
+      normal: normalize(normal),
+    };
+  });
+}
+
+/** How far curved surfaces may stray from their flat faces, and bevels from round. */
+const FACET_GAP = 0.05;
+
+describe.each(Object.entries(solids))('%s', (_, solid) => {
+  const triangles = trianglesOf(solid);
+  const middles = triangles.map(({ corners: [a, b, c] }) => scale(add(add(a, b), c), 1 / 3));
+
+  it('is drawn where it can be touched', () => {
+    for (const { corners } of triangles) {
+      for (const corner of corners) expect(solidDistance(solid, corner)).toBeCloseTo(0, 1);
+    }
+    for (const middle of middles)
+      expect(Math.abs(solidDistance(solid, middle))).toBeLessThan(FACET_GAP);
+  });
+
+  it('is drawn facing outward', () => {
+    triangles.forEach(({ corners: [a, b, c], normal }, i) => {
+      const area = cross(sub(b, a), sub(c, a));
+      if (Math.hypot(area.x, area.y, area.z) < 1e-4) return;
+      const facing = normalize(area);
+      expect(facing.x * normal.x + facing.y * normal.y + facing.z * normal.z).toBeGreaterThan(0.7);
+      const middle = middles[i] as Vec3;
+      expect(solidDistance(solid, addScaled(middle, facing, 0.06))).toBeGreaterThan(0);
+      expect(solidDistance(solid, addScaled(middle, facing, -0.06))).toBeLessThan(0);
+    });
+  });
+
+  const rng = createRng(5);
+  const { min, max } = solidBounds(solid);
+  const somewhere = (margin: number): Vec3 =>
+    vec3(
+      rng.range(min.x - margin, max.x + margin),
+      rng.range(min.y - margin, max.y + margin),
+      rng.range(min.z - margin, max.z + margin),
+    );
+
+  it('has no hole or lump between its corners', () => {
+    // Walking the distance field from outside must arrive at a drawn triangle.
+    const surface = samplesOf(triangles);
+    for (let i = 0; i < 60; i++) {
+      const from = somewhere(1.5);
+      const nearest = Math.min(
+        ...surface.map((p) => Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z)),
+      );
+      const claimed = Math.abs(solidDistance(solid, from));
+      // Never further than it really is, or paint and people would pass through.
+      expect(claimed).toBeLessThan(nearest + 0.02);
+      // Nor so near that a hand could grip thin air.
+      if (claimed < 0.15 && solidDistance(solid, from) > 0) expect(nearest).toBeLessThan(0.4);
+    }
+  });
+
+  it('is enclosed by its bounds, without much to spare', () => {
+    const corners = triangles.flatMap((triangle) => triangle.corners);
+    for (const axis of ['x', 'y', 'z'] as const) {
+      const values = corners.map((corner) => corner[axis]);
+      expect(min[axis]).toBeLessThan(Math.min(...values) + 0.01);
+      expect(max[axis]).toBeGreaterThan(Math.max(...values) - 0.01);
+      expect(min[axis]).toBeGreaterThan(Math.min(...values) - 1.3);
+      expect(max[axis]).toBeLessThan(Math.max(...values) + 1.3);
+    }
+  });
+
+  it('knows how high its top and underside are', () => {
+    for (let i = 0; i < 60; i++) {
+      const { x, z } = somewhere(0.2);
+      const [top, bottom] = [solidTop(solid, x, z), solidBottom(solid, x, z)];
+      expect(top === null).toBe(bottom === null);
+      if (top === null || bottom === null) {
+        for (let y = min.y; y < max.y; y += 0.1) {
+          expect(solidDistance(solid, vec3(x, y, z))).toBeGreaterThan(-0.05);
+        }
+        continue;
+      }
+      expect(Math.abs(solidDistance(solid, vec3(x, top, z)))).toBeLessThan(FACET_GAP);
+      expect(Math.abs(solidDistance(solid, vec3(x, bottom, z)))).toBeLessThan(FACET_GAP);
+      for (let y = top + 0.03; y < max.y; y += 0.1) {
+        expect(solidDistance(solid, vec3(x, y, z))).toBeGreaterThan(0);
+      }
+      for (let y = bottom - 0.03; y > min.y; y -= 0.1) {
+        expect(solidDistance(solid, vec3(x, y, z))).toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
+/** Points spread over a mesh, about 0.1 m apart. */
+function samplesOf(triangles: readonly Triangle[]): Vec3[] {
+  return triangles.flatMap(({ corners: [a, b, c] }) => {
+    const [u, v] = [sub(b, a), sub(c, a)];
+    const longest = Math.max(Math.hypot(u.x, u.y, u.z), Math.hypot(v.x, v.y, v.z));
+    const steps = Math.max(1, Math.ceil(longest / 0.1));
+    const points: Vec3[] = [];
+    for (let i = 0; i <= steps; i++) {
+      for (let j = 0; j <= steps - i; j++) {
+        points.push(addScaled(addScaled(a, u, i / steps), v, j / steps));
+      }
+    }
+    return points;
+  });
+}

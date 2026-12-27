@@ -1,11 +1,10 @@
 import { Vector4 } from 'three';
-import { distanceBetween, type Vec3, vec3 } from '../core/math.ts';
+import { type Footprint, footprintsOf, reachOf } from '../core/world/footprint.ts';
 import { type Drop, heightOf, shadowStrength } from '../core/world/skyfall.ts';
-import { type Solid, solidBounds } from '../core/world/solids.ts';
 
 /** Pieces that can cast a shadow at once, and the parts they can have between them. */
 export const MAX_CASTERS = 10;
-export const MAX_CASTER_SOLIDS = 48;
+export const MAX_CASTER_SOLIDS = 64;
 
 /** Shadows grow sharper as the piece comes down. Metres from full shade to none. */
 const SHARPEST_EDGE = 0.06;
@@ -16,6 +15,8 @@ const MAX_ALARM = 0.9;
 
 const BOX = 0;
 const ROUND = 1;
+/** Plus half the angle that the part of a ring goes around by. */
+const RING = 2;
 
 const vectors = (count: number): Vector4[] => Array.from({ length: count }, () => new Vector4());
 
@@ -29,7 +30,7 @@ export class ShadowUniforms {
     uCasterLook: { value: vectors(MAX_CASTERS) },
     /** Per solid: middle (x, z), the height its underside comes to rest at, and edge softness. */
     uSolidPlace: { value: vectors(MAX_CASTER_SOLIDS) },
-    /** Per solid: half width and half length (or radius twice), yaw, and whether it is round. */
+    /** Per solid: half width and half length (or outer and inner radius), yaw, and what it is. */
     uSolidShape: { value: vectors(MAX_CASTER_SOLIDS) },
   };
 
@@ -37,14 +38,17 @@ export class ShadowUniforms {
   update(falling: readonly Drop[], time: number, threat: Drop | null): void {
     let casters = 0;
     let solids = 0;
-    for (const drop of falling) {
+    // The piece that matters most goes first, so that it is never the one there is no room for.
+    const inOrder = threat ? [threat, ...falling.filter((drop) => drop !== threat)] : falling;
+    for (const drop of inOrder) {
       const height = heightOf(drop, time);
       const strength = shadowStrength(height);
-      const last = solids + drop.solids.length;
+      const footprints = footprintsOf(drop.solids);
+      const last = solids + footprints.length;
       if (strength === 0 || casters === MAX_CASTERS || last > MAX_CASTER_SOLIDS) continue;
 
       const softness = SHARPEST_EDGE + SOFTENING * height;
-      const radius = Math.max(...drop.solids.map((solid) => reachFrom(drop.at, solid))) + softness;
+      const radius = Math.max(...footprints.map((part) => extentFrom(drop.at, part))) + softness;
       const isThreat = drop === threat;
       const alarm = MIN_ALARM + (MAX_ALARM - MIN_ALARM) * shadowStrength(height, 1);
       this.uniforms.uCasterBounds.value[casters]?.set(drop.at.x, drop.at.z, radius, 0);
@@ -54,29 +58,29 @@ export class ShadowUniforms {
         isThreat ? alarm : strength,
         isThreat ? 1 : 0,
       );
-      for (const solid of drop.solids) this.#describe(solids++, solid, softness);
+      for (const part of footprints) this.#describe(solids++, part, softness);
       casters++;
     }
     this.uniforms.uCasterCount.value = casters;
   }
 
-  #describe(index: number, solid: Solid, softness: number): void {
-    const { x, z } = solid.center;
-    const underside = solidBounds(solid).min.y;
-    this.uniforms.uSolidPlace.value[index]?.set(x, z, underside, softness);
+  #describe(index: number, footprint: Footprint, softness: number): void {
+    const { x, z, bottom, yaw } = footprint;
+    this.uniforms.uSolidPlace.value[index]?.set(x, z, bottom, softness);
     const shape = this.uniforms.uSolidShape.value[index];
-    if (solid.kind === 'box') shape?.set(solid.half.x, solid.half.z, solid.yaw, BOX);
-    else shape?.set(solid.radius, solid.radius, 0, ROUND);
+    switch (footprint.kind) {
+      case 'rect':
+        shape?.set(footprint.halfX, footprint.halfZ, yaw, BOX);
+        break;
+      case 'disc':
+        shape?.set(footprint.radius, footprint.radius, 0, ROUND);
+        break;
+      case 'sector':
+        shape?.set(footprint.outer, footprint.inner, yaw, RING + footprint.halfAngle);
+    }
   }
 }
 
-/** Distance across the map from `p` to the furthest corner of the solid's bounds. */
-function reachFrom(p: Vec3, solid: Solid): number {
-  const { min, max } = solidBounds(solid);
-  const far = (value: number, lo: number, hi: number): number =>
-    hi - value > value - lo ? hi : lo;
-  return distanceBetween(
-    vec3(p.x, 0, p.z),
-    vec3(far(p.x, min.x, max.x), 0, far(p.z, min.z, max.z)),
-  );
-}
+/** Distance across the map within which all of a footprint lies. */
+const extentFrom = ({ x, z }: { x: number; z: number }, footprint: Footprint): number =>
+  Math.hypot(footprint.x - x, footprint.z - z) + reachOf(footprint);

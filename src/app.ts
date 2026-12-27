@@ -1,4 +1,4 @@
-import { Color, Group, HemisphereLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { Color, Group, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { GameSound } from './audio/gameSound.ts';
 import { type Clock, RealTimeClock } from './clock.ts';
 import { Game, type GameEvent } from './core/game.ts';
@@ -53,6 +53,8 @@ export class App {
   beforeStep: (dt: number) => void = () => {};
   /** Whether to draw a flat-screen player's hands and level text; off while the menu is up. */
   isFlatPlayerPresent = true;
+  /** Whether something else fills the page, so that there is no need to draw the game. */
+  isCovered = false;
   onLevelStarted: (level: Level) => void = () => {};
   /** Called every frame with how far the ink between levels has closed, from 0 to 1. */
   onVeil: (closed: number) => void = () => {};
@@ -76,8 +78,8 @@ export class App {
   readonly #haptics = new Haptics();
   #input: BodyInput = RESTING_INPUT;
   #gait: Gait = STANDING;
-  #isRevealed = false;
   #lastFrameAt = 0;
+  #hasDrawn = false;
 
   constructor(canvas: HTMLCanvasElement, seed: number, levelNumber: number) {
     this.game = new Game(seed, levelNumber);
@@ -96,12 +98,14 @@ export class App {
       this.#card.mesh,
       this.#sign.mesh,
       this.#veil.mesh,
-      new HemisphereLight(0xffffff, 0x777788, 3),
     );
     this.#world = new WorldView(this.game.level, this.game.paint);
     this.#exit = new ExitView(this.game.level.exit, this.game.level.number);
     this.#scene.add(this.#world.mesh, this.#exit.group);
     this.#introduce(this.game.level);
+
+    // Shaders take a while to compile, and what first appears mid-game must not hold up a frame.
+    this.renderer.compile(this.#scene, this.#camera);
 
     this.#resize();
     window.addEventListener('resize', () => this.#resize());
@@ -118,7 +122,6 @@ export class App {
 
   /** Debug aid: shades unpainted surfaces so the whole world can be seen. */
   set revealed(on: boolean) {
-    this.#isRevealed = on;
     this.#world.revealed = on;
   }
 
@@ -159,6 +162,9 @@ export class App {
       }
     }
     if (steps.length === 0) this.#input = this.#readInput(frame, 0);
+    // Even when it is covered, drawing it once gets everything ready for when it is not.
+    if (this.isCovered && this.#hasDrawn) return;
+    this.#hasDrawn = true;
     this.#draw(steps.reduce((sum, dt) => sum + dt, 0));
   }
 
@@ -199,7 +205,6 @@ export class App {
     this.#world.dispose();
     this.#exit.dispose();
     this.#world = new WorldView(level, this.game.paint);
-    this.#world.revealed = this.#isRevealed;
     this.#exit = new ExitView(level.exit, level.number);
     this.#scene.add(this.#world.mesh, this.#exit.group);
     this.#introduce(level);

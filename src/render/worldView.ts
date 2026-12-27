@@ -28,7 +28,7 @@ import type { Solid } from '../core/world/solids.ts';
 import { paintFragmentShader, paintVertexShader } from './paintShader.ts';
 import { createPaletteTexture } from './palette.ts';
 import { ShadowUniforms } from './shadowUniforms.ts';
-import { createSplatAtlas } from './splatAtlas.ts';
+import { splatAtlas } from './splatAtlas.ts';
 
 /** Column for what was there from the start. Shapes that fall come after it. */
 const PERMANENT = 0;
@@ -36,8 +36,27 @@ const PERMANENT = 0;
 const APPEAR_TIME = 0.6;
 const SETTLE_TIME = 0.3;
 
-const palette = createPaletteTexture();
-const splatShapes = createSplatAtlas();
+/** All of this is kept from level to level, so that the shader is compiled only once. */
+const shadows = new ShadowUniforms();
+const uniforms = {
+  uCells: { value: null as DataTexture | null },
+  uSplats: { value: null as DataTexture | null },
+  uPieces: { value: null as DataTexture | null },
+  uShapes: { value: splatAtlas },
+  uPalette: { value: createPaletteTexture() },
+  uGridOrigin: { value: new Vector3() },
+  uGridSize: { value: new Vector3() },
+  uCellSize: { value: CELL_SIZE },
+  uTime: { value: 0 },
+  uReveal: { value: 0 },
+  ...shadows.uniforms,
+};
+const material = new ShaderMaterial({
+  glslVersion: GLSL3,
+  vertexShader: paintVertexShader,
+  fragmentShader: paintFragmentShader,
+  uniforms,
+});
 
 /** Draws a level's geometry in a single call, invisible against the white unless it is falling. */
 export class WorldView {
@@ -46,32 +65,18 @@ export class WorldView {
   readonly #cells: DataTexture;
   readonly #splats: DataTexture;
   readonly #pieces: DataTexture;
-  readonly #shadows = new ShadowUniforms();
 
   constructor({ solids, shapes }: Level, paint: SplatStore) {
     this.#paint = paint;
     this.#cells = createCellTexture(paint);
     this.#splats = createSplatTexture(paint);
     this.#pieces = createPieceTexture(shapes.length);
+    uniforms.uCells.value = this.#cells;
+    uniforms.uSplats.value = this.#splats;
+    uniforms.uPieces.value = this.#pieces;
     const { gridOrigin, gridSize } = paint;
-    const material = new ShaderMaterial({
-      glslVersion: GLSL3,
-      vertexShader: paintVertexShader,
-      fragmentShader: paintFragmentShader,
-      uniforms: {
-        uCells: { value: this.#cells },
-        uSplats: { value: this.#splats },
-        uPieces: { value: this.#pieces },
-        uShapes: { value: splatShapes },
-        uPalette: { value: palette },
-        uGridOrigin: { value: new Vector3(gridOrigin.x, gridOrigin.y, gridOrigin.z) },
-        uGridSize: { value: new Vector3(gridSize.x, gridSize.y, gridSize.z) },
-        uCellSize: { value: CELL_SIZE },
-        uTime: { value: 0 },
-        uReveal: { value: 0 },
-        ...this.#shadows.uniforms,
-      },
-    });
+    uniforms.uGridOrigin.value.set(gridOrigin.x, gridOrigin.y, gridOrigin.z);
+    uniforms.uGridSize.value.set(gridSize.x, gridSize.y, gridSize.z);
     const parts = [
       ...solids.map((solid) => toGeometry(solid, PERMANENT)),
       ...shapes.flatMap((shape, i) => shape.map((solid) => toGeometry(solid, i + 1))),
@@ -82,8 +87,7 @@ export class WorldView {
   }
 
   set revealed(on: boolean) {
-    const { uReveal } = this.mesh.material.uniforms;
-    if (uReveal) uReveal.value = on ? 1 : 0;
+    uniforms.uReveal.value = on ? 1 : 0;
   }
 
   /**
@@ -93,9 +97,8 @@ export class WorldView {
   update({ drops, falling }: Skyfall, time: number, threat: Drop | null): void {
     for (const drop of drops) this.#place(drop, time);
     this.#pieces.needsUpdate = true;
-    this.#shadows.update(falling, time, threat);
-    const { uTime } = this.mesh.material.uniforms;
-    if (uTime) uTime.value = time;
+    shadows.update(falling, time, threat);
+    uniforms.uTime.value = time;
 
     const { splats, cells } = this.#paint.takeDirty();
     markDirty(this.#splats, splats);
@@ -114,7 +117,6 @@ export class WorldView {
 
   dispose(): void {
     this.mesh.geometry.dispose();
-    this.mesh.material.dispose();
     this.#cells.dispose();
     this.#splats.dispose();
     this.#pieces.dispose();

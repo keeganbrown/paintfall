@@ -70,8 +70,8 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   it. Each pixel goes down the list for its own cell until it is covered, so short lists are fast
   lists: the store forgets paint that is hidden under newer paint. The store's array layout and the
   shader's indexing must change together.
-- **What a splat looks like** is drawn once, at startup, into a small texture array
-  (`core/paint/splatShape.ts` for the outline, `render/splatAtlas.ts` for its thickness and slope).
+- **What a splat looks like** is worked out once, by a worker as the page opens, for a small texture
+  array (`core/paint/splatShape.ts` for the outline, `splatRelief.ts` for its thickness and slope).
   The shader only looks it up, folds it over edges, adds drips on walls and lights it. Splats spread
   and drips run on level time, from the times kept with each splat.
 - **The door** (`render/exitView.ts`) takes a different shape from level to level, set in

@@ -4,6 +4,7 @@ import { VR_CONTROLS } from './core/vrControls.ts';
 import type { FlatSource } from './input/flatSource.ts';
 import { KeyboardMouse } from './input/keyboardMouse.ts';
 import { TouchScreen } from './input/touchScreen.ts';
+import { splatAtlasReady } from './render/splatAtlas.ts';
 import { crossThreshold } from './title/threshold.ts';
 import { TitlePage } from './title/titlePage.ts';
 
@@ -68,6 +69,8 @@ async function startForAgent(options: Options, canvas: HTMLCanvasElement): Promi
       ? new (await import('./agent/emulatedHeadset.ts')).EmulatedHeadset()
       : null;
   const app = new App(canvas, options.seed, options.level);
+  // Agents can fire the moment they have the controls, and expect to see the same thing every time.
+  await splatAtlasReady;
   trackLevel(app);
   setScreen('playing');
   app.start();
@@ -120,6 +123,7 @@ function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
     if (hasStarted) title.stop();
     else title.start();
     app.isFlatPlayerPresent = player.isActive;
+    app.isCovered = !hasStarted;
     if (player.isActive) app.sound.play();
     else if (!app.isInVr) app.sound.pause();
   };

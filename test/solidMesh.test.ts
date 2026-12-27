@@ -191,3 +191,42 @@ function samplesOf(triangles: readonly Triangle[]): Vec3[] {
     return points;
   });
 }
+
+describe('curved walls laid on one another', () => {
+  const course = (halfAngle: number, yaw: number, level: number): Solid => ({
+    ...{ kind: 'arc', center: vec3(0, level + 0.5, 0), inner: 2, outer: 2.6 },
+    ...{ halfAngle, yaw, halfHeight: 0.5 },
+  });
+
+  /** How far out a wall's outer face is, in some direction on the map, along the edge at `height`. */
+  function reachAt(solid: Solid, height: number, angle: number): number {
+    const [dx, dz] = [Math.sin(angle), -Math.cos(angle)];
+    const crossings = trianglesOf(solid).flatMap(({ corners }) =>
+      corners.flatMap((p, i) => {
+        const q = corners[(i + 1) % 3] as Vec3;
+        if (Math.abs(p.y - height) > 1e-4 || Math.abs(q.y - height) > 1e-4) return [];
+        // Where the ray from the middle crosses this edge of the triangle.
+        const [ex, ez] = [q.x - p.x, q.z - p.z];
+        const across = dx * ez - dz * ex;
+        if (Math.abs(across) < 1e-9) return [];
+        const along = (p.z * dx - p.x * dz) / -across;
+        const out = (p.x * ez - p.z * ex) / across;
+        return along > -1e-6 && along < 1 + 1e-6 && out > 0 ? [out] : [];
+      }),
+    );
+    return Math.max(...crossings);
+  }
+
+  it.each([
+    { upper: 0.7, yaw: 0.4 },
+    { upper: 0.53, yaw: 0.4 },
+    { upper: 0.9, yaw: 0.55 },
+  ])('meet without a ledge between them ($upper, turned $yaw)', ({ upper, yaw }) => {
+    const [below, above] = [course(1.3, 0.4, 0), course(upper, yaw, 1)];
+    for (let share = -0.99; share < 1; share += 0.037) {
+      const angle = share * upper - yaw;
+      const ledge = reachAt(below, 1, angle) - reachAt(above, 1, angle);
+      expect(Math.abs(ledge)).toBeLessThan(1e-4);
+    }
+  });
+});

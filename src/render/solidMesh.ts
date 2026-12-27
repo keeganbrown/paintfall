@@ -26,11 +26,37 @@ const MAX_SIDES = 44;
 const FLUTE_FACETS = 3;
 const RIM_FACETS = 4;
 
-/** How many flat faces to use around part of a circle. */
-function sidesFor(radius: number, turn = 2 * Math.PI): number {
+/** How many flat faces to use around a circle. */
+function sidesFor(radius: number): number {
   const eachTurns = 2 * Math.acos(1 - Math.min(0.5, ROUNDNESS / radius));
-  const wholeCircle = Math.min(MAX_SIDES, Math.max(MIN_SIDES, (2 * Math.PI) / eachTurns));
-  return Math.max(1, Math.ceil((wholeCircle * turn) / (2 * Math.PI)));
+  return Math.ceil(Math.min(MAX_SIDES, Math.max(MIN_SIDES, (2 * Math.PI) / eachTurns)));
+}
+
+/** The same for a part of a circle that need not line up with anything. */
+const sidesForPart = (radius: number, turn: number): number =>
+  Math.max(1, Math.ceil((sidesFor(radius) * turn) / (2 * Math.PI)));
+
+/** A direction from the middle of a curve, and how far out its flat faces are there, as a share. */
+type Spoke = Readonly<{ angle: number; share: number }>;
+
+/**
+ * Where the flat faces of a curved wall meet, with a cut face at either end. They are the faces of one
+ * whole circle, which stays put however the wall is turned. So walls that lie on one another match,
+ * wherever each of them ends, and there is no sliver of a ledge between them for paint to show up.
+ */
+function spokesOf({ outer, halfAngle, yaw = 0, pitch = 0 }: Arc): Spoke[] {
+  const turn = (2 * Math.PI) / sidesFor(outer);
+  const turned = pitch === 0 ? yaw : 0;
+  const cut = (angle: number): Spoke => {
+    const fromFaceMiddle = angle - turned - (Math.floor((angle - turned) / turn) + 0.5) * turn;
+    return { angle, share: Math.cos(turn / 2) / Math.cos(fromFaceMiddle) };
+  };
+  const first = Math.floor((-halfAngle - turned) / turn) + 1;
+  const last = Math.ceil((halfAngle - turned) / turn) - 1;
+  const between = Array.from({ length: Math.max(0, last - first + 1) }, (_, i): Spoke => {
+    return { angle: (first + i) * turn + turned, share: 1 };
+  });
+  return [cut(-halfAngle), ...between, cut(halfAngle)];
 }
 
 /** Evenly spaced values, including both ends. */
@@ -148,29 +174,34 @@ export class MeshBuilder {
       { r: radius, y: -halfHeight, nr: 0, ny: -1 },
       { r: 0, y: -halfHeight, nr: 0, ny: -1 },
     ];
-    this.#revolve(profile, sidesFor(Math.max(radius, top)));
+    this.#revolve(profile, sidesFor(radius));
   }
 
-  #addArc({ inner, outer, halfAngle, halfHeight }: Arc): void {
-    const angles = steps(-halfAngle, halfAngle, sidesFor(outer, 2 * halfAngle));
+  #addArc(arc: Arc): void {
+    const { inner, outer, halfAngle, halfHeight } = arc;
+    const spokes = spokesOf(arc);
     const around = (radius: number, facing: 1 | -1): RimPoint[] =>
-      angles.map((angle) => {
+      spokes.map(({ angle, share }) => {
         const [x, z] = [Math.sin(angle), -Math.cos(angle)];
-        return { x: radius * x, z: radius * z, nx: facing * x, nz: facing * z };
+        const reach = radius * share;
+        return { x: reach * x, z: reach * z, nx: facing * x, nz: facing * z };
       });
     const [outside, inside] = [around(outer, 1), around(inner, -1)];
     this.#wall(outside, halfHeight, 1);
     if (inner > 0) this.#wall(inside, halfHeight, 1);
     if (halfAngle < Math.PI) {
       for (const side of [-1, 1]) {
-        const [x, z] = [side * Math.sin(halfAngle), -Math.cos(halfAngle)];
-        const facing = { nx: -side * z, nz: side * x };
-        const end = [inner, outer].map((radius) => ({ x: x * radius, z: z * radius, ...facing }));
-        this.#wall(end, halfHeight, 1);
+        const facing = { nx: side * Math.cos(halfAngle), nz: Math.sin(halfAngle) };
+        const end = [inside, outside].map((rim) => rim.at(side === 1 ? -1 : 0) as RimPoint);
+        this.#wall(
+          end.map((corner) => ({ ...corner, ...facing })),
+          halfHeight,
+          1,
+        );
       }
     }
-    const count = angles.length;
-    const strip = angles.slice(1).flatMap((_, i): Corners[] => [
+    const count = spokes.length;
+    const strip = spokes.slice(1).flatMap((_, i): Corners[] => [
       [i, i + 1, count + i],
       [i + 1, count + i + 1, count + i],
     ]);
@@ -366,7 +397,7 @@ function ballProfile(radius: number): ProfilePoint[] {
 
 /** Over the outside from the top, around the rim, and back up the inside. */
 function shellProfile({ radius, halfThickness, halfAngle }: Shell): ProfilePoint[] {
-  const angles = steps(0, halfAngle, sidesFor(radius, halfAngle));
+  const angles = steps(0, halfAngle, sidesForPart(radius, halfAngle));
   const over = (facing: 1 | -1): ProfilePoint[] =>
     angles.map((angle) => {
       const [out, up] = [Math.sin(angle), Math.cos(angle)];

@@ -51,6 +51,11 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   insist. Agent mode is silent.
 - **The view bobs** with each step (`core/player/gait.ts`), half as much in VR. It is applied only
   when drawing; the game rules never see it.
+- **The player's own body is only for show** (`core/show`, drawn by `render/bodyView.ts`). In VR hands
+  are drawn where they are held. On a flat screen they are arranged to be seen, with sway, and need
+  not be where the rules have them; paint is drawn leaving the muzzle and easing onto its true path.
+  Springs, poses and particle pools are plain functions of game time, with tests. Fingertips dip
+  themselves in paint when `GRAB_REACH` says there is something to hold; red is kept for danger.
 - **Paint** (`core/paint/splatStore.ts`, `render/paintShader.ts`): splats are listed per 2 m cell in
   a texture, at the position they have once their piece has landed, so paint falls with it; each pixel checks the splats in its own cell. The store's array layout and the shader's
   indexing must change together.

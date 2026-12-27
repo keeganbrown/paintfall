@@ -4,7 +4,10 @@ import { ease, smoothstep } from './spring.ts';
 export const FINGERS = ['thumb', 'index', 'middle', 'ring', 'little'] as const;
 export type Finger = (typeof FINGERS)[number];
 
-/** How far each finger is curled, from 0 (straight) to 1 (a fist), and how far apart they are. */
+/**
+ * How far each finger is curled, from 0 (straight) to 1 (a fist), and how far apart they are. Below 0
+ * is bent back.
+ */
 export type Fingers = Readonly<Record<Finger | 'spread', number>>;
 
 const fingers = (
@@ -19,8 +22,8 @@ const fingers = (
 export const RELAXED = fingers(0.3, 0.27, 0.36, 0.42, 0.46, 0.25);
 const REACHING = fingers(0.05, 0.1, 0.13, 0.16, 0.17, 0.95);
 const GRIPPING = fingers(0.45, 0.46, 0.5, 0.52, 0.52, 0.5);
-const HOLDING_GUN = fingers(0.42, 0.17, 0.86, 0.88, 0.9, 0);
-const PULLING_TRIGGER = 0.38;
+const HOLDING_GUN = fingers(0.42, -0.1, 0.86, 0.88, 0.9, 0);
+const PULLING_TRIGGER = 0.24;
 const GLIDING = fingers(0.02, 0.03, 0.02, 0.04, 0.06, 0.12);
 const FALLING = fingers(0.1, 0.12, 0.2, 0.24, 0.24, 0.8);
 /** Wrapped loosely around a controller, as the player's real hand is. */

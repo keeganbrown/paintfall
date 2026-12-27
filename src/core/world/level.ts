@@ -179,7 +179,7 @@ function scatter(rng: Rng, islands: readonly Island[], permanent: Shape, way: Wa
   const terrain = new Terrain(permanent);
   const scattered: Solid[] = [];
   for (const island of islands) {
-    const count = rng.int(6, 9);
+    const count = rng.int(5, 8);
     for (let i = 0; i < count; i++) {
       const shape = buildPiece(rng);
       const { x, z } = spotOn(rng, island);

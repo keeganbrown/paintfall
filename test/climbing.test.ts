@@ -30,11 +30,11 @@ const approach = (angle: number, distance: number): Vec3 =>
   vec3(distance * Math.sin(angle), 0, distance * Math.cos(angle));
 
 const landmarks: Record<string, Landmark> = {
-  'launch tower 1': buildLaunchTower(createRng(1), ZERO, 10, 0),
-  'launch tower 2': buildLaunchTower(createRng(2), ZERO, 13, 0),
-  'launch tower 3': buildLaunchTower(createRng(3), ZERO, 9, 0),
-  'summit 1': buildSummit(createRng(1), ZERO, 18),
-  'summit 2': buildSummit(createRng(2), ZERO, 21),
+  'a square launch tower': buildLaunchTower(createRng(1), ZERO, 10, 0),
+  'a taller one': buildLaunchTower(createRng(2), ZERO, 13, 0),
+  'a round launch tower': buildLaunchTower(createRng(7), ZERO, 9, 0),
+  'a square summit': buildSummit(createRng(1), ZERO, 18),
+  'a round summit': buildSummit(createRng(7), ZERO, 21),
 };
 
 describe.each(Object.entries(landmarks))('%s', (_, { structure, top }) => {

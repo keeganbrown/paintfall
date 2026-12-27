@@ -26,28 +26,28 @@ export const KINDS = Object.keys(FAMILIES) as Kind[];
  */
 const MIX: Readonly<Record<Kind, Readonly<{ share: number; scale: number }>>> = {
   column: { share: 1, scale: 1.6 },
-  fallenColumn: { share: 2, scale: 1 },
+  fallenColumn: { share: 3, scale: 1 },
   colonnade: { share: 1, scale: 0.8 },
-  tempietto: { share: 1, scale: 0.85 },
+  tempietto: { share: 2, scale: 0.85 },
   obelisk: { share: 2, scale: 1.7 },
-  pedestal: { share: 1, scale: 1.7 },
+  pedestal: { share: 2, scale: 1.7 },
   arcade: { share: 3, scale: 1 },
   windowWall: { share: 2, scale: 1.4 },
   trilithon: { share: 2, scale: 1.1 },
   moonGate: { share: 2, scale: 1.3 },
   exedra: { share: 2, scale: 1.1 },
-  pediment: { share: 2, scale: 1 },
-  cornice: { share: 2, scale: 1.05 },
-  stairs: { share: 3, scale: 1.1 },
-  spiralStair: { share: 3, scale: 1.2 },
-  ziggurat: { share: 2, scale: 0.85 },
-  turret: { share: 3, scale: 1.25 },
+  pediment: { share: 3, scale: 1 },
+  cornice: { share: 3, scale: 1.05 },
+  stairs: { share: 4, scale: 1.1 },
+  spiralStair: { share: 4, scale: 1.3 },
+  ziggurat: { share: 3, scale: 0.85 },
+  turret: { share: 4, scale: 1.35 },
   vault: { share: 2, scale: 1 },
-  ribbedDome: { share: 3, scale: 1.05 },
-  bowl: { share: 2, scale: 1.15 },
+  ribbedDome: { share: 4, scale: 1.05 },
+  bowl: { share: 3, scale: 1.25 },
   leaningSlabs: { share: 2, scale: 1.1 },
   lattice: { share: 1, scale: 1.3 },
-  cofferedSlab: { share: 3, scale: 1.25 },
+  cofferedSlab: { share: 4, scale: 1.25 },
 };
 const DECK = KINDS.flatMap((kind) => Array.from({ length: MIX[kind].share }, () => kind)) as [
   Kind,
@@ -56,7 +56,7 @@ const DECK = KINDS.flatMap((kind) => Array.from({ length: MIX[kind].share }, () 
 
 const SIZES = { smallest: 0.72, largest: 1.4 };
 /** Now and then, something enormous. */
-const HUGE = { share: 0.06, smallest: 1.7, largest: 2.1 };
+const HUGE = { share: 0.08, smallest: 1.6, largest: 2.1 };
 
 /** Every doubling in size is as likely as any other. */
 function pickSize(rng: Rng): number {

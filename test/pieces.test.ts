@@ -18,7 +18,7 @@ const HEAD_HEIGHT = 1.6;
 
 /** Small, large and enormous, each turned some way. */
 const examplesOf = (kind: Kind): Shape[] =>
-  [0.72, 1, 1.4, 2.2].map((size, i) => buildKind(createRng(31 * i + 7), kind, size));
+  [0.72, 1, 1.4, 2.1].map((size, i) => buildKind(createRng(31 * i + 7), kind, size));
 
 describe.each(KINDS)('%s', (kind) => {
   const examples = examplesOf(kind);

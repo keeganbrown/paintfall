@@ -29,7 +29,7 @@ export interface Level {
   /** Points that lead from spawn to exit: each launch tower top, then the exit. */
   readonly route: readonly Vec3[];
   readonly bounds: Bounds;
-  /** Falling below this height means the player is lost to the chasm. */
+  /** Falling below this height kills the player. */
   readonly killY: number;
 }
 
@@ -46,7 +46,8 @@ export const SPAWN_EYE_HEIGHT = 1.6;
 const EXIT_EYE_LINE = 1.2;
 
 const ISLAND_THICKNESS = 14;
-const KILL_DEPTH = 30;
+/** A short enough drop that dying is quick, but long enough to see it coming. */
+const KILL_DEPTH = 15;
 const MAX_ISLANDS = 6;
 const MAX_CHASM = 26;
 /** Fraction of the ideal glide a player needs to make it across. */

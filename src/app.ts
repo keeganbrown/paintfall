@@ -9,6 +9,8 @@ import {
 } from 'three';
 import { type Clock, RealTimeClock } from './clock.ts';
 import { Game, type GameEvent } from './core/game.ts';
+import { levelCard } from './core/levelCard.ts';
+import { distanceBetween, yawOf } from './core/math.ts';
 import { type FlatControls, FlatPilot, IDLE_CONTROLS } from './core/pilot/flatPilot.ts';
 import { type BodyInput, RESTING_INPUT } from './core/player/bodyInput.ts';
 import { headPosition } from './core/player/player.ts';
@@ -16,8 +18,10 @@ import type { Level } from './core/world/level.ts';
 import { pulseHand, VrInput } from './input/vrInput.ts';
 import { BallsView } from './render/ballsView.ts';
 import { BodyView } from './render/bodyView.ts';
+import { CardView } from './render/cardView.ts';
 import { createExitView } from './render/exitView.ts';
 import { createSignView } from './render/signView.ts';
+import { VeilView } from './render/veilView.ts';
 import { WindView } from './render/windView.ts';
 import { WorldView } from './render/worldView.ts';
 
@@ -39,8 +43,8 @@ export class App {
   clock: Clock = new RealTimeClock(() => false);
   /** Called before each simulation step. */
   beforeStep: (dt: number) => void = () => {};
-  /** Whether a flat-screen player's hands are drawn; off while the menu covers the view. */
-  areFlatHandsVisible = true;
+  /** Whether to draw a flat-screen player's hands and level text; off while the menu is up. */
+  isFlatPlayerPresent = true;
   onLevelStarted: (level: Level) => void = () => {};
 
   readonly #scene = new Scene();
@@ -50,6 +54,8 @@ export class App {
   readonly #body = new BodyView();
   readonly #balls = new BallsView();
   readonly #wind = new WindView();
+  readonly #card = new CardView();
+  readonly #veil = new VeilView();
   readonly #flatPilot = new FlatPilot();
   readonly #vrInput = new VrInput();
   #world: WorldView;
@@ -73,15 +79,14 @@ export class App {
       this.#rig,
       this.#balls.mesh,
       this.#wind.lines,
+      this.#card.mesh,
+      this.#veil.mesh,
       new HemisphereLight(0xffffff, 0x777788, 3),
     );
     this.#world = new WorldView(this.game.level.solids, this.game.paint);
     this.#exit = createExitView(this.game.level.exit);
     this.#scene.add(this.#world.mesh, this.#exit);
-    if (levelNumber === 1) {
-      this.#sign = createSignView(this.game.level.spawn);
-      this.#scene.add(this.#sign);
-    }
+    this.#introduce(this.game.level);
 
     this.#resize();
     window.addEventListener('resize', () => this.#resize());
@@ -158,6 +163,14 @@ export class App {
     this.#world.revealed = this.#isRevealed;
     this.#exit = createExitView(level.exit);
     this.#scene.add(this.#world.mesh, this.#exit);
+    this.#introduce(level);
+  }
+
+  #introduce({ number, spawn, exit }: Level): void {
+    this.#card.write(levelCard(number, distanceBetween(spawn, exit), this.game.journey));
+    if (number !== 1) return;
+    this.#sign = createSignView(spawn);
+    this.#scene.add(this.#sign);
   }
 
   #draw(): void {
@@ -170,11 +183,14 @@ export class App {
       this.#camera.quaternion.set(q.x, q.y, q.z, q.w);
     }
     if (this.#sign) this.#sign.visible = this.isInVr;
-    this.#body.group.visible = this.isInVr || this.areFlatHandsVisible;
+    this.#body.group.visible = this.isInVr || this.isFlatPlayerPresent;
     this.#body.update(this.#input, player, gunHand, hue);
     this.#balls.update(balls);
     const head = headPosition(player, this.#input);
     this.#wind.update(head, player.velocity, player.mode === 'climbing');
+    this.#card.update(this.game.levelTime, head, player.yaw + yawOf(this.#input.head.orientation));
+    this.#card.mesh.visible &&= this.isInVr || this.isFlatPlayerPresent;
+    this.#veil.update(this.game.doom, head);
     this.#world.update();
     this.renderer.render(this.#scene, this.#camera);
   }

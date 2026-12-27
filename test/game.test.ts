@@ -63,14 +63,43 @@ function play(game: Game, controls: (t: number) => FlatControls, seconds: number
   return events;
 }
 
-it('returns the player to their last footing after falling into a chasm', () => {
-  const game = new Game(1);
-  // Face away from the exit and walk off the back of the first island.
-  const events = play(game, () => ({ ...IDLE_CONTROLS, yaw: Math.PI, moveY: 1 }), 2.5);
-  const more = play(game, () => IDLE_CONTROLS, 4);
-  expect(count([...events, ...more], 'fellIntoChasm')).toBe(1);
-  expect(game.player.mode).toBe('grounded');
-  expect(game.player.origin.y).toBeCloseTo(0);
+/** Faces away from the exit, walks off the back of the first island, and drops. */
+function jumpToTheirDoom(game: Game): GameEvent[] {
+  const walk = play(game, () => ({ ...IDLE_CONTROLS, yaw: Math.PI, moveY: 1 }), 2.5);
+  return [...walk, ...play(game, () => IDLE_CONTROLS, 3)];
+}
+
+describe('falling off the world', () => {
+  it('kills the player and starts again from level 1, unpainted', () => {
+    const game = new Game(1, 3);
+    play(game, () => ({ ...IDLE_CONTROLS, pitch: -1, fire: true }), 0.5);
+    expect(game.paint.total).toBeGreaterThan(0);
+    const events = jumpToTheirDoom(game);
+    expect(count(events, 'died')).toBe(1);
+    expect(count(events, 'levelStarted')).toBe(1);
+    expect(game.level.number).toBe(1);
+    expect(game.paint.total).toBe(0);
+    expect(game.player.mode).toBe('grounded');
+    expect(game.journey).toEqual({ cleared: 0, metres: 0, furthest: 3, fellOn: 3 });
+  });
+
+  it('grows darker the further the player falls, then clears', () => {
+    const game = new Game(1);
+    expect(game.doom).toBe(0);
+    let darkest = 0;
+    const pilot = new FlatPilot();
+    while (game.journey.fellOn === null && game.time < 10) {
+      const controls = { ...IDLE_CONTROLS, yaw: Math.PI, moveY: 1 };
+      game.step(pilot.pose(controls, game.player, game.surface, DT), DT);
+      if (game.journey.fellOn === null) {
+        expect(game.doom).toBeGreaterThanOrEqual(darkest);
+        darkest = game.doom;
+      }
+    }
+    expect(darkest).toBeGreaterThan(0.9);
+    play(game, () => IDLE_CONTROLS, 2);
+    expect(game.doom).toBe(0);
+  });
 });
 
 describe('finishing levels', () => {
@@ -91,6 +120,8 @@ describe('finishing levels', () => {
       modes.add(game.player.mode);
     }
     expect(game.level.number, `stuck at ${JSON.stringify(game.player.origin)}`).toBe(number + 1);
+    expect(game.journey).toMatchObject({ cleared: 1, furthest: number + 1, fellOn: null });
+    expect(game.journey.metres).toBeGreaterThan(50);
     expect(modes).toContain('climbing');
     expect(modes).toContain('gliding');
   });

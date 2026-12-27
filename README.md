@@ -4,7 +4,8 @@ You are standing somewhere completely white. You can see one thing: a black door
 up. You have a gun that shoots paint.
 
 Paint what is in front of you to find out what it is. Climb anything. Hold your arms out and glide.
-Every world is generated from a seed, and each door leads to a longer one.
+Every world is generated from a seed, and each door leads to a longer one. Fall off the world and you
+are back at level 1.
 
 ## Play
 

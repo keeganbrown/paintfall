@@ -1,4 +1,15 @@
-import { add, distanceBetween, FORWARD, rotate, rotateY, scale, type Vec3, vec3 } from './math.ts';
+import type { Journey } from './levelCard.ts';
+import {
+  add,
+  clamp,
+  distanceBetween,
+  FORWARD,
+  rotate,
+  rotateY,
+  scale,
+  type Vec3,
+  vec3,
+} from './math.ts';
 import { flyPaintball, MUZZLE_SPEED, type Paintball } from './paint/paintball.ts';
 import { SplatStore } from './paint/splatStore.ts';
 import { type BodyInput, HAND_NAMES, type HandName } from './player/bodyInput.ts';
@@ -12,9 +23,10 @@ export type GameEvent =
   | Readonly<{ type: 'fired'; hand: HandName }>
   | Readonly<{ type: 'splatted'; position: Vec3 }>
   | Readonly<{ type: 'gripped'; hand: HandName }>
-  | Readonly<{ type: 'fellIntoChasm' }>
+  | Readonly<{ type: 'died'; level: number }>
   | Readonly<{ type: 'levelStarted'; level: Level }>;
 
+const FIRST_LEVEL = 1;
 const FIRE_INTERVAL = 0.14;
 /** Each shot nudges the colour along, so a trail of paint shows the order it was laid in. */
 const HUE_STEP = 0.013;
@@ -22,8 +34,13 @@ const MIN_SPLAT_RADIUS = 0.5;
 const SPLAT_RADIUS_SPREAD = 0.3;
 const EXIT_CENTER_HEIGHT = 1.2;
 const EXIT_RADIUS = 1.4;
+/** Seconds for the darkness to lift after dying. */
+const RECOVERY_TIME = 1;
 
-/** One playthrough: a run of levels, each entered with all paint gone. */
+/**
+ * One playthrough: a run of levels, each entered with all paint gone. Falling off the world is
+ * death, and starts the run again from level 1.
+ */
 export class Game {
   readonly #seed: number;
   readonly #rng: Rng;
@@ -32,14 +49,15 @@ export class Game {
   #paint: SplatStore;
   #player: Player;
   #balls: readonly Paintball[] = [];
-  #lastFooting: Vec3;
+  #journey: Journey;
+  #levelStartedAt = 0;
   #gunHand: HandName = 'right';
   #triggerHeld: Record<HandName, boolean> = { left: false, right: false };
   #reloadTime = 0;
   #hue: number;
   #time = 0;
 
-  constructor(seed: number, levelNumber = 1) {
+  constructor(seed: number, levelNumber = FIRST_LEVEL) {
     this.#seed = seed;
     this.#rng = createRng(seed);
     this.#hue = this.#rng.next();
@@ -47,7 +65,7 @@ export class Game {
     this.#surface = createSurface(this.#level.solids);
     this.#paint = new SplatStore(this.#level.bounds);
     this.#player = spawnPlayer(this.#level.spawn);
-    this.#lastFooting = this.#level.spawn;
+    this.#journey = { cleared: 0, metres: 0, furthest: levelNumber, fellOn: null };
   }
 
   get level(): Level {
@@ -72,6 +90,20 @@ export class Game {
   get hue(): number {
     return this.#hue;
   }
+  get journey(): Journey {
+    return this.#journey;
+  }
+  /** Seconds since this level began. */
+  get levelTime(): number {
+    return this.#time - this.#levelStartedAt;
+  }
+  /** How dark it has grown, from 0 to 1, as the player falls to their death; then it lifts. */
+  get doom(): number {
+    const { bounds, killY } = this.#level;
+    const fallen = (bounds.min.y - this.#player.origin.y) / (bounds.min.y - killY);
+    const recovering = this.#journey.fellOn === null ? 0 : 1 - this.levelTime / RECOVERY_TIME;
+    return clamp(Math.max(fallen, recovering), 0, 1);
+  }
   /** Seconds of simulated play. */
   get time(): number {
     return this.#time;
@@ -83,7 +115,8 @@ export class Game {
     this.#movePlayer(input, dt, events);
     this.#fireGun(input, dt, events);
     this.#flyBalls(dt, events);
-    if (this.#hasReachedExit(input)) this.#startLevel(this.#level.number + 1, events);
+    if (this.#hasReachedExit(input)) this.#clearLevel(events);
+    else if (this.#player.origin.y < this.#level.killY) this.#die(events);
     return events;
   }
 
@@ -94,12 +127,6 @@ export class Game {
       if (this.#player.gripping[hand] && !before.gripping[hand]) {
         events.push({ type: 'gripped', hand });
       }
-    }
-    if (this.#player.mode === 'grounded') {
-      this.#lastFooting = this.#player.origin;
-    } else if (this.#player.origin.y < this.#level.killY) {
-      this.#player = spawnPlayer(this.#lastFooting, this.#player.yaw);
-      events.push({ type: 'fellIntoChasm' });
     }
   }
 
@@ -148,12 +175,31 @@ export class Game {
     return distanceBetween(headPosition(this.#player, input), door) < EXIT_RADIUS;
   }
 
+  #clearLevel(events: GameEvent[]): void {
+    const { number, spawn, exit } = this.#level;
+    const { cleared, metres, furthest } = this.#journey;
+    this.#journey = {
+      cleared: cleared + 1,
+      metres: metres + distanceBetween(spawn, exit),
+      furthest: Math.max(furthest, number + 1),
+      fellOn: null,
+    };
+    this.#startLevel(number + 1, events);
+  }
+
+  #die(events: GameEvent[]): void {
+    const { number } = this.#level;
+    this.#journey = { ...this.#journey, cleared: 0, metres: 0, fellOn: number };
+    events.push({ type: 'died', level: number });
+    this.#startLevel(FIRST_LEVEL, events);
+  }
+
   #startLevel(number: number, events: GameEvent[]): void {
     this.#level = generateLevel(this.#seed, number);
     this.#surface = createSurface(this.#level.solids);
     this.#paint = new SplatStore(this.#level.bounds);
     this.#player = spawnPlayer(this.#level.spawn);
-    this.#lastFooting = this.#level.spawn;
+    this.#levelStartedAt = this.#time;
     this.#balls = [];
     events.push({ type: 'levelStarted', level: this.#level });
   }

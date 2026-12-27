@@ -204,6 +204,9 @@ export class PilotApi {
       inVr: isInVr,
       seed: level.seed,
       level: level.number,
+      journey: game.journey,
+      /** Rises to 1 as the player falls to their death. */
+      darkness: round(game.doom),
       time: round(game.time),
       mode: player.mode,
       feet: roundVec(player.origin),

@@ -77,7 +77,7 @@ function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
 
   const showState = (): void => {
     document.body.dataset.state = player.isActive ? 'playing' : 'menu';
-    app.areFlatHandsVisible = player.isActive;
+    app.isFlatPlayerPresent = player.isActive;
   };
   const showProblem = (problem: unknown): void => {
     element('problem').textContent = problem instanceof Error ? problem.message : String(problem);

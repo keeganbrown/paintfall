@@ -61,6 +61,8 @@ npm run pilot -- --vr --seed 3 \
 - **Flat:** `pilot.hold({ moveY: 1, yaw: 30, climb: true, fire: true, glide: true })`, then `run`.
 - **You cannot see white on white either.** `pilot.reveal()` shades unpainted surfaces,
   `pilot.probe(yaw, pitch)` measures distances, and `state().surroundings` has the basics.
+- Falling off the world is death: the game goes back to level 1. `state().journey` says how far the
+  run has got and where the last one ended (`fellOn`).
 - `pilot.autopilot()` plays toward the exit by itself in either mode. It is good for reaching a
   later point quickly. It finishes over 99% of levels but can get lost under overhangs, so its
   failing does not prove that a level is impossible.

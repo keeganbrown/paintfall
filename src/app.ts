@@ -105,6 +105,8 @@ export class App {
 
     this.#resize();
     window.addEventListener('resize', () => this.#resize());
+    // The window may have changed while the headset had the picture.
+    this.renderer.xr.addEventListener('sessionend', () => this.#resize());
   }
 
   /** The most recent input, from whichever source is driving. */

@@ -106,6 +106,7 @@ export class TitlePage {
   }
 
   #onResize(): void {
+    if (!this.#isRunning) return;
     const { clientWidth, clientHeight } = this.#canvas;
     const ratio = pixelRatio();
     const isSame =
@@ -164,6 +165,7 @@ export class TitlePage {
   }
 
   #follow({ clientX, clientY, target }: PointerEvent): void {
+    if (!this.#isRunning) return;
     if (target instanceof Element && target.closest('button')) return;
     const heading = this.#heading.getBoundingClientRect();
     const at = { x: clientX - heading.left, y: clientY - heading.top };

@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   type DoorShape,
+  depthWithin,
+  detailWithin,
   doorFor,
   doorScale,
   heightOfOpening,
   numeralVisibility,
   outlineOf,
-  visibilityBeyond,
   whiteBeyond,
 } from '../src/core/doorway.ts';
 
@@ -25,15 +26,25 @@ describe('how the door looks from a distance', () => {
     expect(apparent).toEqual([...apparent].sort((a, b) => b - a));
   });
 
-  it('shows more of the white beyond the closer the player comes, but never a whole doorway', () => {
-    const shares = distances.map(whiteBeyond);
-    expect(shares).toEqual([...shares].sort((a, b) => b - a));
-    expect(whiteBeyond(1)).toBeLessThan(0.5);
+  it('is mostly white opening from the start of a level, and mostly ink up close', () => {
+    expect(whiteBeyond(100)).toBeGreaterThan(0.55);
+    expect(whiteBeyond(260)).toBeGreaterThan(0.55);
+    expect(whiteBeyond(4)).toBeLessThan(0.35);
   });
 
-  it('is solid ink from far away, where a gap in it would only make it harder to see', () => {
-    expect(visibilityBeyond(5)).toBe(1);
-    expect(visibilityBeyond(200)).toBe(0);
+  it('always shows a larger opening the nearer the player is', () => {
+    const apparent = distances.map((d) => (whiteBeyond(d) * doorScale(d)) / d);
+    expect(apparent).toEqual([...apparent].sort((a, b) => b - a));
+  });
+
+  it('keeps the opening in the middle of the door from afar, and gives it depth up close', () => {
+    expect(depthWithin(5)).toBe(1);
+    expect(depthWithin(60)).toBe(0);
+  });
+
+  it('leaves out what is too fine to see from far away', () => {
+    expect(detailWithin(8)).toBe(1);
+    expect(detailWithin(30)).toBe(0);
     expect(numeralVisibility(5)).toBe(1);
     expect(numeralVisibility(60)).toBe(0);
   });

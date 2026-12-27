@@ -32,13 +32,18 @@ uniform vec3 uArc;
 uniform float uTime;
 /** How tall the far doorway looks from here, next to this one. */
 uniform float uShare;
-uniform float uVisibility;
+/** From 0 to 1: whether the far end keeps its place in the world, or its place in the door. */
+uniform float uDepth;
+/** From 0 to 1: how much of what is fine enough to shimmer is drawn. */
+uniform float uDetail;
 /** From 0 to 1 as the player comes close. */
 uniform float uNearness;
 uniform sampler2D uNoise;
 
 const float NOISE_PERIOD = ${NOISE_PERIOD.toFixed(1)};
 const float REFLECTION = 0.5;
+/** What the white closes in on from afar: low in the door, so that it stands near the threshold. */
+const vec2 STANDS = vec2(0.0, 0.75);
 const vec3 SHEEN = vec3(0.03, 0.028, 0.045);
 /** Metres into the passage by which its sides are lost in the dark. */
 const float DARK_BY = 0.8;
@@ -71,10 +76,10 @@ void main() {
   vec3 ray = vPlace - vEye;
   ray.z = -abs(ray.z);
   vec2 slope = ray.xy / -ray.z;
-  float depth = abs(vEye.z) * (1.0 - uShare) / uShare;
 
   // Where the line of sight would meet the far end, if the passage had no sides.
-  vec2 end = vPlace.xy + slope * depth;
+  vec2 focus = mix(STANDS, vEye.xy, uDepth);
+  vec2 end = (vPlace.xy - focus * (1.0 - uShare)) / uShare;
   float white = doorway(end);
 
   // Slow ripples cross the floor, and stir as the player comes near.
@@ -82,17 +87,17 @@ void main() {
   float ripple = sin(floorDepth * 5.0 + uTime * 1.3) + sin(floorDepth * 8.3 - uTime * 0.9);
   vec2 mirrored = vec2(end.x + ripple * uOpening.x * mix(0.05, 0.12, uNearness), -end.y);
   float grazing = 1.0 - clamp(mirrored.y / uOpening.z, 0.0, 1.0);
-  white += doorway(mirrored) * REFLECTION * grazing * grazing;
+  white += doorway(mirrored) * REFLECTION * grazing * grazing * uDetail;
 
   // Two sheets of smoke at different depths, so that they slide across each other.
-  float far = smoke(vPlace.xy + slope * 2.6, 3.0);
-  float near = smoke(vPlace.xy + slope * 0.7, 11.0);
+  float far = uDetail * smoke(vPlace.xy + slope * 2.6, 3.0);
+  float near = uDetail * smoke(vPlace.xy + slope * 0.7, 11.0);
   white *= (1.0 - 0.6 * far) * (1.0 - 0.75 * near);
 
   float sideDepth = max(-outside(vPlace.xy), 0.0) / max(abs(slope.x), 1e-3);
   float wallDepth = min(floorDepth, sideDepth);
-  vec3 color = uInk + SHEEN * (0.5 * exp(-wallDepth / DARK_BY) + 0.55 * near + 0.35 * far);
-  color = mix(color, vec3(1.0), white * uVisibility);
+  vec3 color = uInk + SHEEN * (0.5 * uDetail * exp(-wallDepth / DARK_BY) + 0.55 * near + 0.35 * far);
+  color = mix(color, vec3(1.0), white);
   fragColor = linearToOutputTexel(vec4(color, 1.0));
 }
 `;

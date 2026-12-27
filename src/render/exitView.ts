@@ -11,19 +11,20 @@ import {
 } from 'three';
 import {
   type DoorShape,
+  depthWithin,
+  detailWithin,
   doorFor,
   doorScale,
   heightOfOpening,
   nearness,
   numeralVisibility,
   outlineOf,
-  visibilityBeyond,
   whiteBeyond,
 } from '../core/doorway.ts';
 import { distanceBetween, type Vec3 } from '../core/math.ts';
 import { createDoorFrame, type Plaque, THRESHOLD } from './doorFrame.ts';
 import { prefersReducedMotion } from './motionPreference.ts';
-import { createNoiseTexture } from './noiseTexture.ts';
+import { sharedNoise } from './noiseTexture.ts';
 import { INK } from './palette.ts';
 import { portalFragmentShader, portalVertexShader } from './portalShader.ts';
 import { SmokeView } from './smokeView.ts';
@@ -32,7 +33,7 @@ import { font, TextPanel } from './textPanel.ts';
 /** Kept from level to level, so that its shader is compiled only once. */
 const inkWithin = createPortalMaterial();
 
-/** The one thing visible in the white: a doorway full of ink, under a thread of its smoke. */
+/** The one thing visible in the white: a doorway full of ink, with its smoke rising from it. */
 export class ExitView {
   readonly group = new Group();
   readonly #floor: Vec3;
@@ -72,10 +73,11 @@ export class ExitView {
     this.#numeral.mesh.material.opacity = numeralOpacity;
     this.#numeral.mesh.material.visible = numeralOpacity > 0;
 
-    const { uTime, uShare, uVisibility, uNearness } = inkWithin.uniforms;
+    const { uTime, uShare, uDepth, uDetail, uNearness } = inkWithin.uniforms;
     if (uTime) uTime.value = stirring;
     if (uShare) uShare.value = whiteBeyond(distance);
-    if (uVisibility) uVisibility.value = visibilityBeyond(distance);
+    if (uDepth) uDepth.value = depthWithin(distance);
+    if (uDetail) uDetail.value = detailWithin(distance);
     if (uNearness) uNearness.value = nearness(distance);
   }
 
@@ -108,9 +110,10 @@ function createPortalMaterial(): ShaderMaterial {
       uArc: { value: new Vector3() },
       uTime: { value: 0 },
       uShare: { value: 0 },
-      uVisibility: { value: 0 },
+      uDepth: { value: 0 },
+      uDetail: { value: 0 },
       uNearness: { value: 0 },
-      uNoise: { value: createNoiseTexture() },
+      uNoise: { value: sharedNoise },
     },
   });
 }

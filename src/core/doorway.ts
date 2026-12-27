@@ -84,18 +84,39 @@ const TRUE_SIZE_WITHIN = 60;
 export const doorScale = (distance: number): number =>
   Math.sqrt(Math.max(1, distance / TRUE_SIZE_WITHIN));
 
-/** The next white stands at the far end of the ink, and comes up to meet the player. */
-const BEYOND = { far: 0.15, near: 0.34, farAt: 14, nearAt: 1.4 };
+/** The ink stirs as the player comes this close. */
+const STIRS = { from: 14, to: 1.4 };
 
-/** The height of the doorway at the far end, as a share of the height of the one the player sees. */
-export const whiteBeyond = (distance: number): number =>
-  BEYOND.far + (BEYOND.near - BEYOND.far) * nearness(distance);
-
-/** From 0 to 1 over the last steps to the door. The ink stirs as the player comes close. */
+/** From 0 to 1 over the last steps to the door. */
 export const nearness = (distance: number): number =>
-  1 - smoothstep(BEYOND.nearAt, BEYOND.farAt, distance);
+  1 - smoothstep(STIRS.to, STIRS.from, distance);
 
-export const visibilityBeyond = (distance: number): number => fadeWithDistance(distance, 40, 80);
+/**
+ * How tall the white at the far end of the ink looks, as a share of the opening. From afar it nearly
+ * fills it: a black frame round a white opening is what makes a door of so small a mark. Nearer, the
+ * ink has room to be a passage, and over the last steps the white comes up to meet the player.
+ */
+const WHITE = { afar: 0.64, within: 0.27, atThreshold: 0.34 };
+const PASSAGE_OPENS = { from: 36, to: 6 };
+
+export function whiteBeyond(distance: number): number {
+  const isAfar = smoothstep(PASSAGE_OPENS.to, PASSAGE_OPENS.from, distance);
+  const approach = 1 - smoothstep(STIRS.to, PASSAGE_OPENS.to, distance);
+  return (
+    WHITE.within +
+    (WHITE.afar - WHITE.within) * isAfar +
+    (WHITE.atThreshold - WHITE.within) * approach
+  );
+}
+
+/**
+ * From 1, a passage with real depth, to 0, a white opening that stays in the middle of the door. A
+ * passage seen from the start of a level would nearly always show only its sides.
+ */
+export const depthWithin = (distance: number): number => fadeWithDistance(distance, 6, 14);
+
+/** Smoke and sheen are only specks beyond this, and would shimmer. */
+export const detailWithin = (distance: number): number => fadeWithDistance(distance, 9, 24);
 
 export const numeralVisibility = (distance: number): number => fadeWithDistance(distance, 14, 34);
 

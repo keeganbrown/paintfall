@@ -167,7 +167,9 @@ function createLacquer(): ShaderMaterial {
         vec3 toEye = normalize(vToEye);
         float edgeOn = 1.0 - min(abs(dot(normal, toEye)), 1.0);
         float sheen = 0.02 * max(normal.y, 0.0) + 0.012 * abs(normal.x) + 0.13 * pow(edgeOn, 5.0);
-        fragColor = linearToOutputTexel(vec4(uInk + sheen * SKIN, 1.0));
+        // Mouldings are only broken lines from further off, where plain ink reads better.
+        float detail = 1.0 - smoothstep(18.0, 45.0, length(vToEye));
+        fragColor = linearToOutputTexel(vec4(uInk + sheen * detail * SKIN, 1.0));
       }
     `,
   });

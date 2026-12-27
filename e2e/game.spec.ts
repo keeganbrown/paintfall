@@ -328,6 +328,53 @@ test.describe('on a flat screen', () => {
     await expect(page.getByRole('heading', { name: 'Whiteout' })).toBeHidden();
   });
 
+  test('the way in is ink from the title to the game, and never the pause page', async ({
+    browser,
+    baseURL,
+  }) => {
+    const { defaultBrowserType: _, ...phone } = devices['iPhone 15'];
+    const context = await browser.newContext({ ...phone, baseURL });
+    const page = await context.newPage();
+    await page.goto('/?seed=3');
+    await expect(page.getByRole('heading', { name: 'Whiteout' })).toBeVisible();
+    // Looks at every frame from the tap until the ink has lifted, as a flash can be over in a few.
+    const frames = page.evaluate(
+      () =>
+        new Promise<{ state: string; paused: boolean; buttons: number }[]>((resolve) => {
+          const seen: { state: string; paused: boolean; buttons: number }[] = [];
+          const [heading, touch] = [document.querySelector('h2'), document.querySelector('#touch')];
+          const menu = document.querySelector('#menu');
+          if (!heading || !touch || !menu) throw new Error('The page has changed');
+          const look = (): void => {
+            const isShown = heading.checkVisibility({ visibilityProperty: true });
+            seen.push({
+              state: document.body.dataset.state ?? '',
+              paused: isShown && Number(getComputedStyle(menu).opacity) > 0,
+              buttons: Number(getComputedStyle(touch).opacity),
+            });
+            const isOver = seen.at(-1)?.state === 'playing' && !('veiled' in document.body.dataset);
+            if (isOver) resolve(seen);
+            else requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        }),
+    );
+    await page.getByRole('button', { name: 'Play here' }).tap();
+    const seen = await frames;
+    expect(seen.map(({ state }) => state)).toContain('entering');
+    expect(seen.filter(({ paused }) => paused)).toEqual([]);
+    // The buttons come with the light, not over the ink.
+    expect(seen.find(({ state }) => state === 'playing')?.buttons).toBe(0);
+    await expect(page.locator('#touch')).toHaveCSS('opacity', '1');
+
+    // Pausing and going back in still works, and still shows the page it should.
+    await page.getByRole('button', { name: 'Pause' }).tap();
+    await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
+    await page.getByRole('button', { name: 'Resume' }).tap();
+    await expect(page.locator('#menu')).toBeHidden();
+    await context.close();
+  });
+
   test('stays quiet if the browser will not let the player back in', async ({ page }) => {
     const warnings: string[] = [];
     page.on('console', (message) => {

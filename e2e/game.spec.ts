@@ -5,7 +5,8 @@ import type { PilotApi, PilotState } from '../src/agent/pilotApi.ts';
 const SHORT_SEED = 4;
 /** A seed with a sheer wall about 4 m to the left of the start. */
 const WALL_SEED = 2931;
-
+/** For tests that never look at the picture: without a GPU, pixels are what takes the time. */
+const SMALL_VIEW = { width: 320, height: 180 };
 /** A phone's own pixels are too many to draw where there is no GPU. */
 const drawnCheaply = process.env.CI ? { deviceScaleFactor: 0.5 } : {};
 
@@ -87,6 +88,7 @@ test.describe('in VR', () => {
   });
 
   test('climbs a wall hand over hand', async ({ page }) => {
+    await page.setViewportSize(SMALL_VIEW);
     await open(page, 'vr', WALL_SEED);
     const [atWall, hanging, higher] = await drive(page, async (pilot) => {
       await pilot.move({ head: { yaw: 90 } });
@@ -110,6 +112,7 @@ test.describe('in VR', () => {
   });
 
   test('a hand feels a wall come within reach, once, and then the grip', async ({ page }) => {
+    await page.setViewportSize(SMALL_VIEW);
     await page.goto(`/?agent=vr&seed=${WALL_SEED}`);
     await page.waitForFunction(() => window.pilot !== undefined);
     const felt = await drive(page, async (pilot) => {
@@ -145,6 +148,7 @@ test.describe('in VR', () => {
   });
 
   test('runs when the stick is clicked, until it is let go', async ({ page }) => {
+    await page.setViewportSize(SMALL_VIEW);
     await open(page, 'vr', 3);
     const speeds = await drive(page, async (pilot) => {
       const speed = async (command: Parameters<PilotApi['move']>[0]) => {
@@ -163,6 +167,7 @@ test.describe('in VR', () => {
   });
 
   test('glides with arms out, and falls with arms down', async ({ page }) => {
+    await page.setViewportSize(SMALL_VIEW);
     await open(page, 'vr', 3);
     const [gliding, falling] = await drive(page, async (pilot) => {
       // Back off the edge of the first island.
@@ -198,6 +203,7 @@ test.describe('in VR', () => {
   });
 
   test('falling off the world goes dark, then back to the level asked for', async ({ page }) => {
+    await page.setViewportSize(SMALL_VIEW);
     await page.goto('/?agent=vr&seed=3&level=2');
     await page.waitForFunction(() => window.pilot !== undefined);
     const [falling, restarted] = await drive(page, async (pilot) => {

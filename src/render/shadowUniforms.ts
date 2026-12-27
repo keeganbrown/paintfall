@@ -18,10 +18,12 @@ const FAR_SOFTENING = 0.5;
 const MIN_ALARM = 0.45;
 const MAX_ALARM = 0.97;
 
-const BOX = 0;
-const ROUND = 1;
-/** Plus half the angle that the part of a ring goes around by. */
-const RING = 2;
+/**
+ * What a patch is. Any less than these, and it is part of a ring, and the number is the cosine of half the
+ * angle that it goes around by. Angles are sent as sines and cosines, as pixels are slow to work them out.
+ */
+export const BOX = 2;
+export const ROUND = 3;
 
 const vectors = (count: number): Vector4[] => Array.from({ length: count }, () => new Vector4());
 
@@ -29,13 +31,13 @@ const vectors = (count: number): Vector4[] => Array.from({ length: count }, () =
 export class ShadowUniforms {
   readonly uniforms = {
     uCasterCount: { value: 0 },
-    /** Per piece: middle (x, z), and the radius around it that its shadow stays within. */
+    /** Per piece: middle (x, z), the radius around it that its shadow stays within, and edge softness. */
     uCasterBounds: { value: vectors(MAX_CASTERS) },
     /** Per piece: first solid, one past the last, strength, and 1 if it is over the player. */
     uCasterLook: { value: vectors(MAX_CASTERS) },
-    /** Per solid: middle (x, z), the height its underside comes to rest at, and edge softness. */
+    /** Per solid: middle (x, z), the height its underside comes to rest at, and what it is. */
     uSolidPlace: { value: vectors(MAX_CASTER_SOLIDS) },
-    /** Per solid: half width and half length (or outer and inner radius), yaw, and what it is. */
+    /** Per solid: half width and half length (or outer and inner radius), and cosine and sine of yaw. */
     uSolidShape: { value: vectors(MAX_CASTER_SOLIDS) },
   };
 
@@ -57,32 +59,36 @@ export class ShadowUniforms {
       const radius = furthest + softness + FAR_SOFTENING;
       const isThreat = drop === threat;
       const alarm = MIN_ALARM + (MAX_ALARM - MIN_ALARM) * shadowStrength(height, 1);
-      this.uniforms.uCasterBounds.value[casters]?.set(drop.at.x, drop.at.z, radius, 0);
+      this.uniforms.uCasterBounds.value[casters]?.set(drop.at.x, drop.at.z, radius, softness);
       this.uniforms.uCasterLook.value[casters]?.set(
         solids,
         last,
         isThreat ? alarm : strength,
         isThreat ? 1 : 0,
       );
-      for (const part of footprints) this.#describe(solids++, part, softness);
+      for (const part of footprints) this.#describe(solids++, part);
       casters++;
     }
     this.uniforms.uCasterCount.value = casters;
   }
 
-  #describe(index: number, footprint: Footprint, softness: number): void {
+  #describe(index: number, footprint: Footprint): void {
     const { x, z, bottom, yaw } = footprint;
-    this.uniforms.uSolidPlace.value[index]?.set(x, z, bottom, softness);
+    const place = this.uniforms.uSolidPlace.value[index];
     const shape = this.uniforms.uSolidShape.value[index];
+    const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
     switch (footprint.kind) {
       case 'rect':
-        shape?.set(footprint.halfX, footprint.halfZ, yaw, BOX);
+        place?.set(x, z, bottom, BOX);
+        shape?.set(footprint.halfX, footprint.halfZ, cos, sin);
         break;
       case 'disc':
-        shape?.set(footprint.radius, footprint.radius, 0, ROUND);
+        place?.set(x, z, bottom, ROUND);
+        shape?.set(footprint.radius, footprint.radius, cos, sin);
         break;
       case 'sector':
-        shape?.set(footprint.outer, footprint.inner, yaw, RING + footprint.halfAngle);
+        place?.set(x, z, bottom, Math.cos(footprint.halfAngle));
+        shape?.set(footprint.outer, footprint.inner, cos, sin);
     }
   }
 }

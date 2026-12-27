@@ -174,7 +174,8 @@ export class App {
   #readInput(frame: XRFrame | undefined, dt: number): BodyInput {
     const space = this.renderer.xr.getReferenceSpace();
     if (this.isInVr) return frame && space ? this.#vrInput.read(frame, space) : this.#input;
-    return this.#flatPilot.pose(this.controls(), this.game.player, this.game.surface, dt);
+    const { player, surface, sky } = this.game;
+    return this.#flatPilot.pose(this.controls(), player, surface, dt, sky.targets);
   }
 
   #show(event: GameEvent): void {

@@ -18,6 +18,12 @@ way by shooting paint at it, climbing it, and gliding over it. Also playable on 
 | Production build                      | `npm run build`                                  |
 | Play from the command line            | `npm run pilot -- --help`                        |
 
+## Publishing
+
+Merging to `main` publishes to <https://keeganbrown.github.io/whiteout/>. `.github/workflows/ci.yml`
+runs lint, types, all tests and the build on every pull request and on `main`, and publishes only if
+they pass on `main`. The site is a static folder; there is no backend.
+
 ## Architecture
 
 `src/core` is the whole game as plain data and maths: no DOM, Three.js or WebXR. Everything else is

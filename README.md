@@ -13,6 +13,11 @@ landed on, and you are back at level 1.
 
 ## Play
 
+**[Play it in your browser](https://keeganbrown.github.io/whiteout/)**, on a computer, a phone or a VR
+headset. In a headset, choose **Enter VR**.
+
+To run it yourself:
+
 ```sh
 npm install
 npm run dev
@@ -31,12 +36,12 @@ Open the address it prints. To play the same world again, add `?seed=` and a num
 | Climb       | Hold right mouse or E, and use W A S D   | Grip near any surface, and pull                       |
 | Glide       | Hold Space while falling, steer with A D | Hold your arms out while falling, dip a hand to steer |
 
-### On a phone
+### Running it yourself for a phone
 
 With the phone on the same Wi-Fi as your computer, run `npm run dev:phone` and open the "Network"
 address it prints. Hold the phone sideways. The controls are on the menu.
 
-### On a headset
+### Running it yourself for a headset
 
 Headsets only allow VR on secure pages. With the headset on the same Wi-Fi as your computer:
 

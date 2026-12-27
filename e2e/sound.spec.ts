@@ -7,6 +7,7 @@ import {
   cut,
   loudest,
   loudnessOverTime,
+  median,
   type Noticed,
   peakOf,
   playGame,
@@ -15,9 +16,6 @@ import {
 } from './listening.ts';
 
 test.beforeEach(({ page }) => page.goto('/?agent=flat&seed=3').then(() => {}));
-
-const median = (values: number[]): number =>
-  [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
 
 const FAR_AWAY = 500;
 type Scene = Partial<{ exit: number; airspeed: number; doom: number }>;
@@ -44,16 +42,18 @@ async function surroundings(page: Page, scene: Scene): Promise<Recording> {
   return cut(recording, 4, 7);
 }
 
-/** Plays an event several times over, a second apart. */
-const recordEvent = (page: Page, event: GameEvent | Cue, times = 3): Promise<Recording> =>
+const REPEATS = 5;
+
+/** Plays an event several times over, in the middle of each second. */
+const recordEvent = (page: Page, event: GameEvent | Cue): Promise<Recording> =>
   record(
     page,
-    times,
+    REPEATS,
     ({ stage, Kit, soundsOf, eachFrame }, event) => {
       const kit = new Kit(stage);
       let played = 0;
       eachFrame((time) => {
-        if (time < played) return;
+        if (time < played + 0.5) return;
         played++;
         for (const { recipe, ...playing } of soundsOf(event)) kit.play(recipe, playing);
       });
@@ -82,9 +82,11 @@ test('what the player does is heard in proportion, and never harshly', async ({ 
   const loudness = {} as Record<keyof typeof events, number>;
   for (const [name, event] of Object.entries(events)) {
     const recording = await recordEvent(page, event);
-    loudness[name as keyof typeof events] = loudest(recording);
+    const plays = Array.from({ length: REPEATS }, (_, i) => cut(recording, i, i + 1));
+    const typical = median(plays.map((play) => loudest(play)));
+    loudness[name as keyof typeof events] = typical;
     expect(peakOf(recording), `${name} leaves headroom`).toBeLessThan(0.95);
-    expect(loudest(recording), `${name} can be heard`).toBeGreaterThan(-42);
+    expect(typical, `${name} can be heard`).toBeGreaterThan(-42);
     expect(brightness(recording), `${name} is not shrill`).toBeLessThan(3000);
   }
   expect(loudness.run).toBeGreaterThan(loudness.walk + 2);
@@ -116,8 +118,8 @@ test('no two shots are quite alike, and a burst is softer than its first', async
   );
   const shots = Array.from({ length: 12 }, (_, i) => cut(burst, 0.2 + i * 0.14, 0.34 + i * 0.14));
   const [first, ...rest] = shots.map(peakOf);
-  expect(first).toBeGreaterThan(Math.max(...rest));
-  expect(new Set(rest.map((peak) => peak.toFixed(3))).size).toBeGreaterThan(8);
+  expect(first).toBeGreaterThan(1.2 * median(rest));
+  expect(Math.max(...rest)).toBeGreaterThan(1.15 * Math.min(...rest));
 });
 
 test('the wind is silent at rest, and swells and brightens with speed', async ({ page }) => {

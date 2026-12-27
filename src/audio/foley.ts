@@ -81,7 +81,7 @@ const footstep = (foot: HandName, vigour: number): Sound => ({
 
 const landing = (force: number): Sound => ({
   recipe: LANDING,
-  volume: 0.15 + 0.85 * force,
+  volume: 0.12 + 0.88 * force ** 1.3,
   pitch: 1.25 - 0.4 * force,
 });
 

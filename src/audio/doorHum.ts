@@ -2,7 +2,7 @@ import { add, type Vec3, vec3 } from '../core/math.ts';
 import { FIFTH, OCTAVE } from './scale.ts';
 import { FADE_SECONDS, type Reach, type Stage } from './stage.ts';
 
-const VOLUME = 0.1;
+const VOLUME = 0.085;
 /** It carries further than most things, so that it can be a guide. */
 const REACH: Reach = { near: 4, fade: 1 };
 /** It comes from the middle of the doorway. */

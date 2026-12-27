@@ -21,6 +21,7 @@ export const SHOT: Recipe = {
 /** A wet slap, then a drip coming away. */
 export const SPLAT: Recipe = {
   varies: { pitch: 0.08, volume: 0.2 },
+  repeats: { within: 0.5, volume: 0.75 },
   gap: 0.02,
   echo: 0.12,
   layers: [
@@ -95,7 +96,7 @@ export const THROW: Recipe = {
   varies: { pitch: 0.08, volume: 0.1 },
   layers: [
     {
-      ...{ volume: 0.7, seconds: 0.42, attack: 0.08 },
+      ...{ volume: 0.55, seconds: 0.42, attack: 0.08 },
       filter: { type: 'bandpass', from: 380, to: 1100, q: 1.1 },
     },
     { volume: 0.1, seconds: 0.12, note: { wave: 'sine', from: 150, to: 220 } },
@@ -108,10 +109,10 @@ export const WINGS_OPEN: Recipe = {
   gap: 0.4,
   echo: 0.1,
   layers: [
-    { volume: 0.75, seconds: 0.13, filter: { type: 'bandpass', from: 1400, to: 420, q: 0.7 } },
+    { volume: 0.55, seconds: 0.13, filter: { type: 'bandpass', from: 1300, to: 420, q: 0.7 } },
     { volume: 0.25, seconds: 0.12, note: { wave: 'sine', from: 170, to: 85 } },
     ...[0.075, 0.135, 0.19, 0.24].map((after, i) => ({
-      ...{ volume: 0.36 * 0.7 ** i, seconds: 0.1, after },
+      ...{ volume: 0.27 * 0.7 ** i, seconds: 0.1, after },
       filter: { type: 'bandpass', from: 1050 - 80 * i, to: 480 } as const,
     })),
   ],
@@ -148,9 +149,9 @@ export const CRUSHED: Recipe = {
   echo: 0.6,
   isUrgent: true,
   layers: [
-    { volume: 0.55, seconds: 1.2, note: { wave: 'sine', from: 120, to: 30 } },
-    { volume: 0.25, seconds: 0.5, note: { wave: 'triangle', from: 190, to: 45 } },
-    { volume: 1.1, seconds: 0.9, filter: { type: 'lowpass', from: 1700, to: 70 } },
+    { volume: 0.45, seconds: 1.2, note: { wave: 'sine', from: 120, to: 30 } },
+    { volume: 0.2, seconds: 0.5, note: { wave: 'triangle', from: 190, to: 45 } },
+    { volume: 0.8, seconds: 0.9, filter: { type: 'lowpass', from: 1700, to: 70 } },
   ],
 };
 

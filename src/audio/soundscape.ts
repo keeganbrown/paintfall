@@ -12,7 +12,7 @@ import { SkySound } from './skySound.ts';
 import type { Stage } from './stage.ts';
 
 /** Leaves room for whatever ended the last level to be heard first. */
-const BREATH_AFTER = 0.6;
+const BREATH_AFTER = 0.9;
 
 /** The world stays hushed until this long after the last warning, so as not to flutter between them. */
 const HUSH_SECONDS = 0.5;

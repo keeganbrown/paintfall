@@ -101,6 +101,41 @@ test.describe('in VR', () => {
     expect(higher?.feet.y).toBeCloseTo(1.6, 1);
   });
 
+  test('a hand feels a wall come within reach, once, and then the grip', async ({ page }) => {
+    await page.goto(`/?agent=vr&seed=${WALL_SEED}`);
+    await page.waitForFunction(() => window.pilot !== undefined);
+    const felt = await drive(page, async (pilot) => {
+      const { xr } = navigator;
+      if (!xr) throw new Error('No emulated headset');
+      const requestSession = xr.requestSession.bind(xr);
+      let session: XRSession | undefined;
+      xr.requestSession = async (mode, options) => {
+        session = await requestSession(mode, options);
+        return session;
+      };
+      await pilot.enterVr();
+      const pulses: number[] = [];
+      for (const { handedness, gamepad } of session?.inputSources ?? []) {
+        const motor = gamepad?.hapticActuators?.[0];
+        if (!motor || handedness !== 'right') continue;
+        motor.pulse = async (strength) => pulses.push(strength) > 0;
+      }
+      await pilot.move({ head: { yaw: 90 } });
+      await pilot.move({ walk: { y: 1 } }, 1.2);
+      await pilot.move({ walk: { y: 0 } }, 0.1);
+      pulses.length = 0;
+      const x = -(pilot.probe() ?? 0);
+      await pilot.move({ right: { x, y: 1.8, z: -0.15 } }, 0.2);
+      await pilot.run(0.5);
+      const reaching = [...pulses];
+      await pilot.move({ right: { grip: true } }, 0.1);
+      return { reaching, gripping: pulses.slice(reaching.length) };
+    });
+    expect(felt.reaching).toHaveLength(1);
+    expect(felt.gripping).toHaveLength(1);
+    expect(felt.gripping[0]).toBeGreaterThan(2 * (felt.reaching[0] ?? 1));
+  });
+
   test('runs when the stick is clicked, until it is let go', async ({ page }) => {
     await open(page, 'vr', 3);
     const speeds = await drive(page, async (pilot) => {

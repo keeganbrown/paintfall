@@ -46,9 +46,18 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   `shadowed` in the paint shader). The light is straight overhead, so it is the piece's outline on
   the map; it is left off ground too far below to be in danger, such as inside an arch. It turns red
   when `Skyfall.threatTo` says the player is under it. Keep the two in agreement.
-- **Sound** (`src/audio`) is synthesised, with no files to load. `SkySound` takes any audio context,
-  so tests can render it offline and measure it. `GameSound` starts it on a click, as browsers
-  insist. Agent mode is silent.
+- **Sound** (`src/audio`) is synthesised, with no files to load. Short sounds are plain data in
+  `recipes.ts`, played by `Kit`; `foley.ts` says which event makes which. `Soundscape` adds what goes
+  on all the time: wind, the exit's hum, falling pieces. `Stage` is the way out to the speakers: the
+  echo, a limiter, and `over`, which skips the limiter so that warnings are never drowned out. All of
+  it takes any audio context, so tests can record it offline and measure it (`e2e/listening.ts`).
+  `GameSound` starts it on a click, as browsers insist. Agent mode is silent.
+- **Sound must stay cheap** on a headset. Moving a `PannerNode` with automation is very slow; set its
+  position directly and fade with a `GainNode`. Give filters that sweep stepped updates (`inSteps`).
+  Only falling pieces, landings and the exit get the precise (HRTF) panner.
+- **`Senses`** (`core/player/senses.ts`) notices what the rules do not announce: footfalls, a hand
+  coming within reach of a hold, gusts, and the beats of the warning. Sound (`foley.ts`) and haptics
+  (`input/haptics.ts`) each turn those and the `GameEvent`s into something to hear or feel.
 - **The view bobs** with each step (`core/player/gait.ts`), half as much in VR. It is applied only
   when drawing; the game rules never see it.
 - **Paint** (`core/paint/splatStore.ts`, `render/paintShader.ts`): splats are listed per 2 m cell in
@@ -97,5 +106,7 @@ npm run pilot -- --vr --seed 3 \
 - When testing several checkouts at once, give each its own `E2E_PORT`, or they test each other's code.
 - Movement or generation changes: `test/game.test.ts` plays 27 generated levels from start to exit.
 - Anything visual: take a screenshot and look at it. Unit tests cannot see the shader.
+- Nobody hears the sound tests. They measure loudness, brightness, peaks and masking, which cannot
+  say whether a sound is pleasant. Say so when reporting changes to sound.
 - Emulated VR does not cover comfort, frame rate on the headset, or how controllers feel. Say so
   when reporting VR work as tested.

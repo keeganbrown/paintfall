@@ -55,6 +55,9 @@ export async function record<T>(
     play: (studio: unknown, argument: unknown) => unknown,
     argument: unknown,
   ) => {
+    const { createRng } = await import('/src/core/rng.ts' as string);
+    // Sounds vary at random. Tests need the same variations every time.
+    Math.random = createRng(1).next;
     const studio: Record<string, unknown> = {};
     for (const [path, name] of sources) studio[name] = (await import(path))[name];
     const context = new OfflineAudioContext(2, seconds * rate, rate);
@@ -166,6 +169,9 @@ export function loudnessOverTime(recording: Recording, lowest = 20, highest = 20
   }
   return levels;
 }
+
+export const median = (values: readonly number[]): number =>
+  [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
 
 /** How loud the loudest moment is. */
 export const loudest = (recording: Recording, lowest?: number, highest?: number): number =>

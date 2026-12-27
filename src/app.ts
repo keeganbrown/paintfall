@@ -69,7 +69,7 @@ export class App {
   readonly #wind = new WindView();
   readonly #card = new CardView();
   readonly #sign = new SignView();
-  readonly #veil = new VeilView();
+  readonly #veil: VeilView;
   readonly #flatPilot = new FlatPilot();
   readonly #vrInput = new VrInput();
   #world: WorldView;
@@ -89,6 +89,7 @@ export class App {
     this.renderer.xr.setReferenceSpaceType('local-floor');
     this.renderer.xr.setFoveation(FOVEATION);
 
+    this.#veil = new VeilView(this.renderer);
     this.#scene.background = new Color(0xffffff);
     this.#rig.add(this.#camera, this.#body.group);
     this.#scene.add(

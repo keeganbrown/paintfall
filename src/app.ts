@@ -102,7 +102,7 @@ export class App {
       new HemisphereLight(0xffffff, 0x777788, 3),
     );
     this.#world = new WorldView(this.game.level, this.game.paint);
-    this.#exit = new ExitView(this.game.level.exit);
+    this.#exit = new ExitView(this.game.level.exit, this.game.level.number);
     this.#scene.add(this.#world.mesh, this.#exit.group);
     this.#introduce(this.game.level);
 
@@ -197,7 +197,7 @@ export class App {
     this.#sign = null;
     this.#world = new WorldView(level, this.game.paint);
     this.#world.revealed = this.#isRevealed;
-    this.#exit = new ExitView(level.exit);
+    this.#exit = new ExitView(level.exit, level.number);
     this.#scene.add(this.#world.mesh, this.#exit.group);
     this.#introduce(level);
   }

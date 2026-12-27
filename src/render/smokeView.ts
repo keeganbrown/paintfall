@@ -8,22 +8,27 @@ import {
 } from 'three';
 import { INK } from './palette.ts';
 
-const STRANDS = 3;
-const SEGMENTS = 110;
+const STRANDS = 4;
+const SEGMENTS = 140;
 const HEIGHT = 74;
 
 /** Ink rising like smoke off a snuffed candle: a few thin, twisting ribbons in a single draw call. */
 export class SmokeView {
   readonly mesh = new Mesh(createRibbons(), createSmokeMaterial());
 
-  constructor() {
+  /** `width` is that of whatever the smoke is rising from. */
+  constructor(width: number) {
+    const { uWidth } = this.mesh.material.uniforms;
+    if (uWidth) uWidth.value = width;
     // The shader moves the ribbons, so three.js cannot judge whether they are in view.
     this.mesh.frustumCulled = false;
   }
 
-  update(time: number): void {
-    const { uTime } = this.mesh.material.uniforms;
+  /** `scale` is how much larger than life its source is being drawn. */
+  update(time: number, scale: number): void {
+    const { uTime, uScale } = this.mesh.material.uniforms;
     if (uTime) uTime.value = time;
+    if (uScale) uScale.value = scale;
   }
 
   dispose(): void {
@@ -39,7 +44,7 @@ function createRibbons(): BufferGeometry {
   for (let strand = 0; strand < STRANDS; strand++) {
     for (let segment = 0; segment <= SEGMENTS; segment++) {
       // Closer together near the door, where the player can see each bend.
-      const height = (segment / SEGMENTS) ** 1.6;
+      const height = (segment / SEGMENTS) ** 2.2;
       const first = addresses.length / 3;
       addresses.push(-1, height, strand, 1, height, strand);
       if (segment < SEGMENTS) {
@@ -58,12 +63,19 @@ function createSmokeMaterial(): ShaderMaterial {
     transparent: true,
     depthWrite: false,
     side: DoubleSide,
-    uniforms: { uInk: { value: INK }, uTime: { value: 0 } },
+    uniforms: {
+      uInk: { value: INK },
+      uTime: { value: 0 },
+      uWidth: { value: 1 },
+      uScale: { value: 1 },
+    },
     vertexShader: /* glsl */ `
       out float vAcross;
       out float vDensity;
 
       uniform float uTime;
+      uniform float uWidth;
+      uniform float uScale;
 
       const float HEIGHT = ${HEIGHT.toFixed(1)};
       /** Metres per second. */
@@ -77,6 +89,12 @@ function createSmokeMaterial(): ShaderMaterial {
         vec2 curl = vec2(sin(rising * 0.62 + strand * 2.1), cos(rising * 0.47 + strand * 1.7));
         vec2 sway = vec2(sin(rising * 0.13 + strand * 0.5), cos(rising * 0.11 + strand * 0.4));
         vec2 offset = curl * loose * (0.1 + 0.012 * height) + sway * loose * 0.045 * height;
+        // Wisps leave from here and there along the top of the door, and find each other as they rise.
+        float place = fract(strand * 0.618 + 0.45) - 0.5;
+        float gathered = (0.5 + 1.3 * fract(strand * 0.381)) * uScale;
+        float lag = exp(-height / gathered);
+        offset += lag * (1.0 - lag) * 0.35 * vec2(sin(rising * 3.1 + strand * 4.0), cos(rising * 2.3 + strand));
+        offset.x += place * uWidth * uScale * lag;
         return vec3(offset.x, height, offset.y);
       }
 
@@ -98,8 +116,10 @@ function createSmokeMaterial(): ShaderMaterial {
         vec3 across = normalize(cross(above - middle, toEye) + vec3(1e-5, 0.0, 0.0));
         middle += across * position.x * halfWidth;
         vAcross = position.x;
-        float fade = pow(1.0 - up, 1.4) * smoothstep(0.0, 0.004, up);
-        vDensity = mix(0.95, 0.4, turn) * fade;
+        float fade = pow(1.0 - up, 1.4) * smoothstep(0.0, 0.006, up);
+        // One wisp carries most of the ink, and the others keep it company.
+        float weight = strand < 0.5 ? 1.0 : 0.5;
+        vDensity = mix(0.95, 0.4, turn) * weight * fade;
         gl_Position = projectionMatrix * viewMatrix * vec4(middle, 1.0);
       }
     `,

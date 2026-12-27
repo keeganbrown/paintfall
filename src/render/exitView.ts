@@ -1,44 +1,55 @@
 import {
-  BoxGeometry,
-  type BufferGeometry,
-  Color,
   DoubleSide,
-  Float32BufferAttribute,
   GLSL3,
   Group,
   Mesh,
-  MeshBasicMaterial,
-  PlaneGeometry,
   ShaderMaterial,
+  Shape,
+  ShapeGeometry,
+  Vector2,
+  Vector3,
 } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { doorScale, visibilityBeyond, whiteBeyond } from '../core/doorway.ts';
+import {
+  type DoorShape,
+  doorFor,
+  doorScale,
+  heightOfOpening,
+  nearness,
+  numeralVisibility,
+  outlineOf,
+  visibilityBeyond,
+  whiteBeyond,
+} from '../core/doorway.ts';
 import { distanceBetween, type Vec3 } from '../core/math.ts';
+import { createDoorFrame, type Plaque, THRESHOLD } from './doorFrame.ts';
 import { INK } from './palette.ts';
 import { portalFragmentShader, portalVertexShader } from './portalShader.ts';
 import { SmokeView } from './smokeView.ts';
-
-/** The way through, in metres. */
-const OPENING = { width: 1.3, height: 2.95 };
-/** Deep enough to have a side, so that it stands in the room rather than being drawn on it. */
-const FRAME = { thickness: 0.13, depth: 0.42 };
-/** Ink on a face turned away from the player: just enough lighter to give the frame a shape. */
-const INK_IN_PROFILE = new Color(0x2f2d39);
-
-const FULL_HEIGHT = OPENING.height + FRAME.thickness;
+import { font, TextPanel } from './textPanel.ts';
 
 /** The one thing visible in the white: a doorway full of ink, under a thread of its smoke. */
 export class ExitView {
   readonly group = new Group();
   readonly #floor: Vec3;
   readonly #door = new Group();
-  readonly #frame = createFrame();
-  readonly #portal = createPortal();
-  readonly #smoke = new SmokeView();
+  readonly #frame: Mesh;
+  readonly #portal: Mesh<ShapeGeometry, ShaderMaterial>;
+  readonly #numeral: TextPanel;
+  readonly #smoke: SmokeView;
+  readonly #top: number;
 
-  constructor(floor: Vec3) {
+  constructor(floor: Vec3, level: number) {
+    const shape = doorFor(level);
+    const { mesh, plaque, top, topWidth } = createDoorFrame(shape);
     this.#floor = floor;
-    this.#door.add(this.#frame, this.#portal);
+    this.#top = top;
+    this.#frame = mesh;
+    this.#portal = createPortal(shape);
+    this.#portal.position.y = THRESHOLD;
+    // Each door bears the number of the level it leads to.
+    this.#numeral = createNumeral(level + 1, plaque);
+    this.#door.add(mesh, this.#portal, ...onBothFaces(this.#numeral, plaque));
+    this.#smoke = new SmokeView(topWidth);
     this.group.add(this.#door, this.#smoke.mesh);
     this.group.position.set(floor.x, floor.y, floor.z);
   }
@@ -48,47 +59,33 @@ export class ExitView {
     const distance = distanceBetween(head, this.#floor);
     const scale = doorScale(distance);
     this.#door.scale.setScalar(scale);
-    this.#smoke.mesh.position.y = FULL_HEIGHT * scale;
-    this.#smoke.update(time);
+    this.#smoke.mesh.position.y = this.#top * scale;
+    this.#smoke.update(time, scale);
 
-    const { uTime, uShare, uVisibility } = this.#portal.material.uniforms;
+    const numeralOpacity = numeralVisibility(distance);
+    this.#numeral.mesh.material.opacity = numeralOpacity;
+    this.#numeral.mesh.material.visible = numeralOpacity > 0;
+
+    const { uTime, uShare, uVisibility, uNearness } = this.#portal.material.uniforms;
     if (uTime) uTime.value = time;
     if (uShare) uShare.value = whiteBeyond(distance);
     if (uVisibility) uVisibility.value = visibilityBeyond(distance);
+    if (uNearness) uNearness.value = nearness(distance);
   }
 
   dispose(): void {
     for (const { geometry, material } of [this.#frame, this.#portal]) {
       geometry.dispose();
-      material.dispose();
+      (material as ShaderMaterial).dispose();
     }
+    this.#numeral.dispose();
     this.#smoke.dispose();
   }
 }
 
-function createFrame(): Mesh<BufferGeometry, MeshBasicMaterial> {
-  const { width, height } = OPENING;
-  const { thickness, depth } = FRAME;
-  const post = (side: -1 | 1): BufferGeometry =>
-    new BoxGeometry(thickness, FULL_HEIGHT, depth).translate(
-      (side * (width + thickness)) / 2,
-      FULL_HEIGHT / 2,
-      0,
-    );
-  const lintel = new BoxGeometry(width, thickness, depth).translate(0, height + thickness / 2, 0);
-  const geometry = mergeGeometries([post(-1), post(1), lintel]);
-
-  const normals = geometry.getAttribute('normal');
-  const colors: number[] = [];
-  for (let i = 0; i < normals.count; i++) {
-    const { r, g, b } = Math.abs(normals.getZ(i)) > 0.5 ? INK : INK_IN_PROFILE;
-    colors.push(r, g, b);
-  }
-  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
-  return new Mesh(geometry, new MeshBasicMaterial({ vertexColors: true }));
-}
-
-function createPortal(): Mesh<PlaneGeometry, ShaderMaterial> {
+function createPortal(door: DoorShape): Mesh<ShapeGeometry, ShaderMaterial> {
+  const { halfWidth, spring, arc } = door;
+  const opening = new Shape(outlineOf(door).map(({ x, y }) => new Vector2(x, y)));
   const material = new ShaderMaterial({
     glslVersion: GLSL3,
     vertexShader: portalVertexShader,
@@ -96,14 +93,37 @@ function createPortal(): Mesh<PlaneGeometry, ShaderMaterial> {
     side: DoubleSide,
     uniforms: {
       uInk: { value: INK },
-      uSheen: { value: INK_IN_PROFILE },
-      uHalfWidth: { value: OPENING.width / 2 },
-      uHeight: { value: OPENING.height },
+      uOpening: { value: new Vector3(halfWidth, spring, heightOfOpening(door)) },
+      uArc: { value: new Vector3(arc.offset, arc.y, arc.radius) },
       uTime: { value: 0 },
       uShare: { value: 0 },
       uVisibility: { value: 0 },
+      uNearness: { value: 0 },
     },
   });
-  const { width, height } = OPENING;
-  return new Mesh(new PlaneGeometry(width, height).translate(0, height / 2, 0), material);
+  return new Mesh(new ShapeGeometry(opening), material);
+}
+
+function createNumeral(level: number, { height }: Plaque): TextPanel {
+  const panel = new TextPanel(height * 1.2, height);
+  panel.draw((context) => {
+    context.fillStyle = '#fff';
+    context.textAlign = 'center';
+    context.textBaseline = 'alphabetic';
+    const size = height * (level < 100 ? 0.62 : 0.45);
+    context.font = font(500, size);
+    context.fillText(`${level}`, panel.width / 2, height / 2 + size * 0.36);
+  });
+  return panel;
+}
+
+/** Just proud of the surface, so that the two do not fight. */
+const PROUD = 0.004;
+
+function onBothFaces({ mesh: front }: TextPanel, { y, z }: Plaque): [Mesh, Mesh] {
+  const back = front.clone();
+  front.position.set(0, y, z + PROUD);
+  back.position.set(0, y, -z - PROUD);
+  back.rotation.y = Math.PI;
+  return [front, back];
 }

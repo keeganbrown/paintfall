@@ -10,9 +10,10 @@ void main() {
 `;
 
 /**
- * What is through the door: a passage of still ink, with the white of the next level at the far end
- * and its reflection on the floor. There is no passage, only this sum of where one would be, done
- * for each eye, so in a headset it has real depth. It looks the same from both sides.
+ * What is through the door: a passage of still ink, with the white of the next level at the far end,
+ * its reflection on the floor, and smoke hanging in between. None of it is there. It is only the sum
+ * of what each line of sight would meet, done for each eye, so in a headset it has real depth. It
+ * looks the same from both sides.
  */
 export const portalFragmentShader = /* glsl */ `
 precision highp float;
@@ -22,46 +23,86 @@ in vec3 vEye;
 out vec4 fragColor;
 
 uniform vec3 uInk;
-uniform vec3 uSheen;
-uniform float uHalfWidth;
-uniform float uHeight;
+/** See DoorShape: half the width, the spring, and the height of the crown. */
+uniform vec3 uOpening;
+/** How far left the right-hand arc's centre is, its height, and its radius. */
+uniform vec3 uArc;
 uniform float uTime;
 /** How tall the far doorway looks from here, next to this one. */
 uniform float uShare;
 uniform float uVisibility;
+/** From 0 to 1 as the player comes close. */
+uniform float uNearness;
 
 const float REFLECTION = 0.5;
+const vec3 SHEEN = vec3(0.03, 0.028, 0.045);
 /** Metres into the passage by which its sides are lost in the dark. */
-const float DARK_BY = 1.6;
+const float DARK_BY = 0.8;
 
-/** 1 inside the far doorway, 0 outside, and softened over one pixel of its edge. */
+/** How far outside the opening a point is; negative inside it. */
+float outside(vec2 p) {
+  p.x = abs(p.x);
+  float side = p.x - uOpening.x;
+  float head = length(p - vec2(-uArc.x, uArc.y)) - uArc.z;
+  return max(-p.y, p.y < uOpening.y ? side : max(head, p.y - uOpening.z));
+}
+
 float doorway(vec2 p) {
-  float outside = max(abs(p.x) - uHalfWidth, max(-p.y, p.y - uHeight));
-  float pixel = fwidth(outside);
-  return 1.0 - smoothstep(-pixel, pixel, outside);
+  vec2 pixel = fwidth(p);
+  return 1.0 - smoothstep(-0.5, 0.5, outside(p) / max(pixel.x, pixel.y));
+}
+
+float hash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  vec2 e = vec2(0.0, 1.0);
+  return mix(
+    mix(hash(i + e.xx), hash(i + e.yx), f.x),
+    mix(hash(i + e.xy), hash(i + e.yy), f.x),
+    f.y
+  );
+}
+
+/** A sheet of smoke hanging across the passage: thin folds, rising slowly. */
+float smoke(vec2 p, float seed) {
+  p.y -= uTime * 0.16;
+  p.x += 0.35 * sin(p.y * 1.7 + seed + uTime * 0.21);
+  float fold = noise(vec2(p.x * 3.4 + seed, p.y * 1.1));
+  return smoothstep(0.15, 0.0, abs(fold - 0.5)) * smoothstep(0.35, 0.75, noise(p * 0.9 + seed));
 }
 
 void main() {
   vec3 ray = vPlace - vEye;
   ray.z = -abs(ray.z);
-  float distanceAway = abs(vEye.z);
-  float depth = distanceAway * (1.0 - uShare) / uShare;
+  vec2 slope = ray.xy / -ray.z;
+  float depth = abs(vEye.z) * (1.0 - uShare) / uShare;
 
   // Where the line of sight would meet the far end, if the passage had no sides.
-  vec2 end = vPlace.xy + ray.xy * depth / -ray.z;
+  vec2 end = vPlace.xy + slope * depth;
   float white = doorway(end);
 
-  float floorDepth = ray.y < 0.0 ? vPlace.y * ray.z / ray.y : 1e3;
-  float sideDepth = (uHalfWidth - abs(vPlace.x) * sign(ray.x * vPlace.x)) * -ray.z / max(abs(ray.x), 1e-4);
-  float wallDepth = min(abs(floorDepth), sideDepth);
-
-  // Slow ripples cross the floor, and the reflection is lost as it nears the player.
+  // Slow ripples cross the floor, and stir as the player comes near.
+  float floorDepth = slope.y < 0.0 ? vPlace.y / -slope.y : 1e3;
   float ripple = sin(floorDepth * 5.0 + uTime * 1.3) + sin(floorDepth * 8.3 - uTime * 0.9);
-  vec2 mirrored = vec2(end.x + ripple * 0.09 * uHalfWidth, -end.y);
-  float grazing = 1.0 - clamp(mirrored.y / uHeight, 0.0, 1.0);
+  vec2 mirrored = vec2(end.x + ripple * uOpening.x * mix(0.05, 0.12, uNearness), -end.y);
+  float grazing = 1.0 - clamp(mirrored.y / uOpening.z, 0.0, 1.0);
   white += doorway(mirrored) * REFLECTION * grazing * grazing;
 
-  vec3 color = mix(uInk, uSheen, 0.55 * exp(-wallDepth * 3.0 / DARK_BY));
+  // Two sheets of smoke at different depths, so that they slide across each other.
+  float far = smoke(vPlace.xy + slope * 2.6, 3.0);
+  float near = smoke(vPlace.xy + slope * 0.7, 11.0);
+  white *= (1.0 - 0.6 * far) * (1.0 - 0.75 * near);
+
+  float sideDepth = max(-outside(vPlace.xy), 0.0) / max(abs(slope.x), 1e-3);
+  float wallDepth = min(floorDepth, sideDepth);
+  vec3 color = uInk + SHEEN * (0.5 * exp(-wallDepth / DARK_BY) + 0.55 * near + 0.35 * far);
   color = mix(color, vec3(1.0), white * uVisibility);
   fragColor = linearToOutputTexel(vec4(color, 1.0));
 }

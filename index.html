@@ -3,37 +3,59 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="description" content="A white world you can only see by painting it." />
-    <link rel="icon" href="data:," />
     <title>Whiteout</title>
+    <meta name="description" content="Everything is white. The way out is a black door. You have paint." />
+    <meta name="theme-color" content="#ffffff" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Whiteout" />
+    <meta property="og:description" content="Everything is white. The way out is a black door. You have paint." />
+    <meta property="og:url" content="https://keeganbrown.github.io/whiteout/" />
+    <meta name="twitter:card" content="summary" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23fff'/%3E%3Cpath fill='%2315141a' d='M7 3h18v3h-2v20h2v3H7v-3h2V6H7z'/%3E%3Cpath fill='%23fff' d='M14 13h4v8h-4z'/%3E%3C/svg%3E"
+    />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
-  <body data-state="menu">
-    <canvas id="view"></canvas>
+  <body data-state="title">
+    <canvas id="view" role="img" aria-label="The game"></canvas>
 
     <main id="menu">
-      <h1>Whiteout</h1>
-      <p>The way out is the black door. Everything in between is white. You have paint.</p>
-      <div class="actions">
-        <button id="enter-vr" type="button" hidden>Enter VR</button>
-        <button id="play" type="button">Play here</button>
+      <canvas id="title-paint" aria-hidden="true"></canvas>
+      <h1 id="title" class="on-title">Whiteout</h1>
+      <hgroup class="on-pause">
+        <h2>Paused</h2>
+        <p>Level <span data-level></span></p>
+      </hgroup>
+
+      <div class="start">
+        <p class="on-title">Everything is white. The way out is a black door. You have paint.</p>
+        <div class="actions">
+          <button id="enter-vr" type="button" hidden>Enter VR</button>
+          <button id="play" type="button">
+            <span class="on-title">Play here</span><span class="on-pause">Resume</span>
+          </button>
+        </div>
+        <p id="problem" role="alert"></p>
       </div>
-      <p id="problem" role="alert"></p>
+
       <dl class="for-keyboard">
-        <div><dt>Mouse</dt><dd>look</dd></div>
-        <div><dt>Click</dt><dd>shoot paint</dd></div>
-        <div><dt>W A S D</dt><dd>move, with Shift to run</dd></div>
-        <div><dt>Space</dt><dd>jump, then hold to glide</dd></div>
-        <div><dt>Right mouse or E</dt><dd>hold to climb, with W A S D</dd></div>
-        <div><dt>Esc</dt><dd>pause</dd></div>
+        <div><dt>Look</dt><dd>Mouse</dd></div>
+        <div><dt>Paint</dt><dd>Click</dd></div>
+        <div><dt>Move</dt><dd>W A S D, with Shift to run</dd></div>
+        <div><dt>Climb</dt><dd>Hold right mouse or E, and move</dd></div>
+        <div><dt>Jump</dt><dd>Space</dd></div>
+        <div><dt>Glide</dt><dd>Hold Space as you fall</dd></div>
       </dl>
       <dl class="for-touch">
-        <div><dt>Left thumb</dt><dd>move, push further to run</dd></div>
-        <div><dt>Right thumb</dt><dd>look</dd></div>
-        <div><dt>Paint</dt><dd>hold, and drag to aim</dd></div>
-        <div><dt>Climb</dt><dd>hold near a wall, then move up</dd></div>
-        <div><dt>Jump</dt><dd>tap, or hold while falling to glide</dd></div>
+        <div><dt>Move</dt><dd>Left thumb, further to run</dd></div>
+        <div><dt>Look</dt><dd>Right thumb</dd></div>
+        <div><dt>Paint</dt><dd>Hold, and drag to aim</dd></div>
+        <div><dt>Climb</dt><dd>Hold by a wall, and move up</dd></div>
+        <div><dt>Jump</dt><dd>Tap, or hold in the air to glide</dd></div>
       </dl>
+      <dl class="for-headset"></dl>
+      <noscript>Whiteout needs JavaScript.</noscript>
     </main>
 
     <div id="touch">
@@ -47,7 +69,8 @@
     </div>
 
     <div id="crosshair" aria-hidden="true"></div>
-    <div id="hud">Level <span id="level"></span></div>
+    <div id="hud">Level <span id="level" data-level></span></div>
+    <div id="threshold" aria-hidden="true"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

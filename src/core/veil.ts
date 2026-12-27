@@ -2,7 +2,7 @@ import type { CauseOfDeath, Journey } from './levelCard.ts';
 import { add, clamp, length, normalize, smoothstep, sub, UP, type Vec3, vec3 } from './math.ts';
 
 /**
- * Ink that closes over the player's view between levels. It hides the moment one world is swapped for
+ * Ink that closes over the player's view between levels, and is there when the game begins. It hides the moment one world is swapped for
  * the next, and never holds the game up: the next level is already running behind it.
  */
 export type Veil = Readonly<{
@@ -33,7 +33,7 @@ const REACH = { from: 3, to: 1.3 };
 const CLOSED_AT_THRESHOLD = 0.9;
 
 /** Seconds of darkness, and then for it to lift. */
-const HOLD: Record<CauseOfDeath | 'cleared', number> = { cleared: 0.05, fell: 0.1, crushed: 0.45 };
+const HOLD: Record<CauseOfDeath | 'door', number> = { door: 0.05, fell: 0.1, crushed: 0.45 };
 const LIFT = 1.4;
 /** Most of the ink is out of view behind the player, so it hurries once it has cleared the new door. */
 const LIFT_CURVE = 1.7;
@@ -53,9 +53,8 @@ export function veilOver({ journey, levelTime, falling, exit, head }: Moment): V
 }
 
 /** How closed the veil still is, this long after the player was put at the start of a level. */
-function afterArrival({ cleared, death }: Journey, levelTime: number): number {
-  if (cleared === 0 && !death) return 0;
-  const lifted = (levelTime - HOLD[death?.cause ?? 'cleared']) / LIFT;
+function afterArrival({ death }: Journey, levelTime: number): number {
+  const lifted = (levelTime - HOLD[death?.cause ?? 'door']) / LIFT;
   return 1 - clamp(lifted, 0, 1) ** LIFT_CURVE;
 }
 

@@ -1,21 +1,11 @@
 import type { Mesh } from 'three';
 import type { Vec3 } from '../core/math.ts';
+import { VR_CONTROLS } from '../core/vrControls.ts';
 import { font, INK_ON_PAGE, QUIET_ON_PAGE, TextPanel, writeLine } from './textPanel.ts';
-
-/** What to do, and how, in the order a new player needs it. */
-const CONTROLS: readonly (readonly [string, string])[] = [
-  ['Paint', 'Trigger'],
-  ['Walk', 'Left stick, clicked in to run'],
-  ['Turn', 'Right stick'],
-  ['Climb', 'Grip anything, and pull'],
-  ['Jump', 'A or X'],
-  ['Glide', 'Arms out as you fall'],
-  ['Steer', 'Dip a hand'],
-];
 
 /** In millimetres. */
 const SIZE = { width: 1120, height: 910 };
-const ROW = SIZE.height / CONTROLS.length;
+const ROW = SIZE.height / VR_CONTROLS.length;
 const TYPE = { action: 76, control: 58 };
 const COLUMN = 290;
 const RULE = 2.5;
@@ -41,7 +31,7 @@ export class SignView {
 }
 
 function drawControls(context: CanvasRenderingContext2D): void {
-  CONTROLS.forEach(([action, control], row) => {
+  VR_CONTROLS.forEach(([action, control], row) => {
     const baseline = (row + 0.5) * ROW + TYPE.action * 0.36;
     context.font = font(600, TYPE.action);
     writeLine(context, action, MARGIN, baseline, INK_ON_PAGE);

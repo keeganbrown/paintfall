@@ -54,6 +54,14 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
 - **Paint** (`core/paint/splatStore.ts`, `render/paintShader.ts`): splats are listed per 2 m cell in
   a texture, at the position they have once their piece has landed, so paint falls with it; each pixel checks the splats in its own cell. The store's array layout and the shader's
   indexing must change together.
+- **The door** (`render/exitView.ts`) takes a different shape from level to level, set in
+  `core/doorway.ts`. The passage inside it is worked out by the shader for each eye; there is no
+  geometry behind it. It is drawn larger than life from far away, which the rules never see.
+- **Ink closes over the view between levels** (`core/veil.ts`, `render/veilView.ts`). It hides the
+  swap, but holds nothing up: the next level is already running. A game begins inside it too, so
+  **the first second of any level is dark**, and a screenshot taken then shows only ink.
+- **The title page** (`src/title`) is a canvas of its own. The word is painted by splats that only the
+  letters show. `body[data-state]` says which screen is up, and `style.css` arranges the rest.
 - **Movement feel** lives in `core/player/tuning.ts`, including how far letting go of a wall mid-pull
   throws the player. Launch towers are sized in
   `core/world/level.ts` for a much shorter glide than those numbers allow.

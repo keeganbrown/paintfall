@@ -55,6 +55,8 @@ export class App {
   /** Whether to draw a flat-screen player's hands and level text; off while the menu is up. */
   isFlatPlayerPresent = true;
   onLevelStarted: (level: Level) => void = () => {};
+  /** Called every frame with how far the ink between levels has closed, from 0 to 1. */
+  onVeil: (closed: number) => void = () => {};
 
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, NEAR, FAR);
@@ -219,7 +221,9 @@ export class App {
     this.#wind.update(head, player.velocity, player.mode === 'climbing');
     this.#card.update(levelTime, head, player.yaw + yawOf(this.#input.head.orientation));
     this.#card.mesh.visible &&= this.isInVr || this.isFlatPlayerPresent;
-    this.#veil.update(this.#veilNow(head), head);
+    const veil = this.#veilNow(head);
+    this.#veil.update(veil, head);
+    this.onVeil(veil.closed);
     this.#exit.update(this.game.time, head);
     this.#world.update(sky, levelTime, threat?.drop ?? null);
     const facing = multiply(fromYawPitch(player.yaw, 0), this.#input.head.orientation);

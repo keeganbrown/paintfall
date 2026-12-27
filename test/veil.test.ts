@@ -21,7 +21,7 @@ const closedOverTime = (journey: Journey): number[] =>
 
 describe('the veil of ink', () => {
   it('leaves an ordinary moment alone', () => {
-    expect(at(started, 0)).toEqual(CLEAR);
+    expect(at(started, 30)).toEqual(CLEAR);
     expect(at(cleared, 30)).toEqual(CLEAR);
   });
 
@@ -34,6 +34,7 @@ describe('the veil of ink', () => {
   });
 
   it.each([
+    ['the title page', started],
     ['a door', cleared],
     ['a fall', fallen],
     ['being crushed', crushed],

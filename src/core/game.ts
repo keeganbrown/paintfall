@@ -59,7 +59,7 @@ const RECOVERY_TIME = 1;
  * level 1.
  */
 export class Game {
-  readonly #seed: number;
+  readonly #levelAt: (number: number) => Level;
   readonly #rng: Rng;
   #level: Level;
   #sky: Skyfall;
@@ -74,11 +74,16 @@ export class Game {
   #hue: number;
   #time = 0;
 
-  constructor(seed: number, levelNumber = FIRST_LEVEL) {
-    this.#seed = seed;
+  /** `levelAt` may be given to have levels built ahead of time. They must be the usual ones. */
+  constructor(
+    seed: number,
+    levelNumber = FIRST_LEVEL,
+    levelAt = (number: number): Level => generateLevel(seed, number),
+  ) {
+    this.#levelAt = levelAt;
     this.#rng = createRng(seed);
     this.#hue = this.#rng.next();
-    this.#level = generateLevel(seed, levelNumber);
+    this.#level = levelAt(levelNumber);
     this.#sky = new Skyfall(this.#level);
     this.#paint = new SplatStore(this.#level.bounds);
     this.#player = spawnPlayer(this.#level.spawn);
@@ -237,7 +242,7 @@ export class Game {
   }
 
   #startLevel(number: number, input: BodyInput, events: GameEvent[]): void {
-    this.#level = generateLevel(this.#seed, number);
+    this.#level = this.#levelAt(number);
     this.#sky = new Skyfall(this.#level);
     this.#paint = new SplatStore(this.#level.bounds);
     this.#player = spawnFacingExit(this.#level, input);

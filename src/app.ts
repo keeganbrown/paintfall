@@ -1,4 +1,4 @@
-import { Color, Group, HemisphereLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { Color, Group, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { GameSound } from './audio/gameSound.ts';
 import { type Clock, RealTimeClock } from './clock.ts';
 import { Game, type GameEvent } from './core/game.ts';
@@ -26,6 +26,8 @@ import type { Level } from './core/world/level.ts';
 import { shadowStrength } from './core/world/skyfall.ts';
 import { Haptics } from './input/haptics.ts';
 import { VrInput } from './input/vrInput.ts';
+import { createLevelBuilder } from './levelBuilder.ts';
+import { LevelsAhead } from './levelsAhead.ts';
 import { BodyView } from './render/bodyView.ts';
 import { CardView } from './render/cardView.ts';
 import { EffectsView } from './render/effectsView.ts';
@@ -56,6 +58,8 @@ export class App {
   beforeStep: (dt: number) => void = () => {};
   /** Whether to draw a flat-screen player's hands and level text; off while the menu is up. */
   isFlatPlayerPresent = true;
+  /** Whether something else fills the page, so that there is no need to draw the game. */
+  isCovered = false;
   onLevelStarted: (level: Level) => void = () => {};
   /** Called every frame with how far the ink between levels has closed, from 0 to 1. */
   onVeil: (closed: number) => void = () => {};
@@ -70,9 +74,10 @@ export class App {
   readonly #wind = new WindView();
   readonly #card = new CardView();
   readonly #sign = new SignView();
-  readonly #veil = new VeilView();
+  readonly #veil: VeilView;
   readonly #flatPilot = new FlatPilot();
   readonly #vrInput = new VrInput();
+  readonly #levels: LevelsAhead;
   #world: WorldView;
   #exit: ExitView;
   readonly #senses = new Senses();
@@ -80,17 +85,22 @@ export class App {
   #input: BodyInput = RESTING_INPUT;
   #gait: Gait = STANDING;
   #footing: Footing = LEVEL;
-  #isRevealed = false;
   #lastFrameAt = 0;
+  /** Drawing once behind the cover, when everything is ready to, saves a pause when it lifts. */
+  #isDueRehearsal = false;
 
   constructor(canvas: HTMLCanvasElement, seed: number, levelNumber: number) {
-    this.game = new Game(seed, levelNumber);
+    this.#levels = new LevelsAhead(seed, createLevelBuilder());
+    this.game = new Game(seed, levelNumber, (number) => this.#levels.take(number));
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
+    // Asking whether a shader compiled means waiting for the answer, the first time each is used.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
     this.renderer.xr.enabled = true;
     this.renderer.xr.setReferenceSpaceType('local-floor');
     this.renderer.xr.setFoveation(FOVEATION);
 
+    this.#veil = new VeilView(this.renderer);
     this.#scene.background = new Color(0xffffff);
     this.#rig.add(this.#camera, this.#body.group);
     this.#scene.add(
@@ -100,9 +110,8 @@ export class App {
       this.#card.mesh,
       this.#sign.mesh,
       this.#veil.mesh,
-      new HemisphereLight(0xffffff, 0x777788, 3),
     );
-    this.#world = new WorldView(this.game.level, this.game.paint);
+    this.#world = this.#viewOf(this.game.level);
     this.#exit = new ExitView(this.game.level.exit, this.game.level.number);
     this.#scene.add(this.#world.mesh, this.#exit.group);
     this.#introduce(this.game.level);
@@ -111,6 +120,11 @@ export class App {
     window.addEventListener('resize', () => this.#resize());
     // The window may have changed while the headset had the picture.
     this.renderer.xr.addEventListener('sessionend', () => this.#resize());
+
+    // Shaders take a while to compile, and what first appears mid-game must not hold up a frame.
+    void this.renderer.compileAsync(this.#scene, this.#camera).then(() => {
+      this.#isDueRehearsal = true;
+    });
   }
 
   /** The most recent input, from whichever source is driving. */
@@ -133,7 +147,6 @@ export class App {
 
   /** Debug aid: shades unpainted surfaces so the whole world can be seen. */
   set revealed(on: boolean) {
-    this.#isRevealed = on;
     this.#world.revealed = on;
   }
 
@@ -177,6 +190,8 @@ export class App {
       }
     }
     if (steps.length === 0) this.#input = this.#readInput(frame, 0);
+    if (this.isCovered && !this.#isDueRehearsal) return;
+    this.#isDueRehearsal = false;
     this.#draw(steps.reduce((sum, dt) => sum + dt, 0));
   }
 
@@ -216,11 +231,14 @@ export class App {
     this.#scene.remove(this.#world.mesh, this.#exit.group);
     this.#world.dispose();
     this.#exit.dispose();
-    this.#world = new WorldView(level, this.game.paint);
-    this.#world.revealed = this.#isRevealed;
+    this.#world = this.#viewOf(level);
     this.#exit = new ExitView(level.exit, level.number);
     this.#scene.add(this.#world.mesh, this.#exit.group);
     this.#introduce(level);
+  }
+
+  #viewOf(level: Level): WorldView {
+    return new WorldView(this.#levels.meshOf(level), this.game.paint);
   }
 
   #introduce({ number, spawn, exit }: Level): void {

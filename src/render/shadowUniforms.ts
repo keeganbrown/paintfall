@@ -12,6 +12,8 @@ export const MAX_CASTER_SOLIDS = 64;
  */
 const SHARPEST_EDGE = 0.01;
 const SOFTENING = 0.014;
+/** Far off, where a pixel covers a lot of ground, the shader softens edges by up to this much more. */
+const FAR_SOFTENING = 0.5;
 /** The shadow over the player is never fainter than this, and ends up nearly solid. */
 const MIN_ALARM = 0.45;
 const MAX_ALARM = 0.97;
@@ -51,7 +53,8 @@ export class ShadowUniforms {
       if (strength === 0 || casters === MAX_CASTERS || last > MAX_CASTER_SOLIDS) continue;
 
       const softness = SHARPEST_EDGE + SOFTENING * height;
-      const radius = Math.max(...footprints.map((part) => extentFrom(drop.at, part))) + softness;
+      const furthest = Math.max(...footprints.map((part) => extentFrom(drop.at, part)));
+      const radius = furthest + softness + FAR_SOFTENING;
       const isThreat = drop === threat;
       const alarm = MIN_ALARM + (MAX_ALARM - MIN_ALARM) * shadowStrength(height, 1);
       this.uniforms.uCasterBounds.value[casters]?.set(drop.at.x, drop.at.z, radius, 0);

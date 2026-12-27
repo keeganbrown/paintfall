@@ -1,3 +1,5 @@
+import { NOISE_PERIOD } from './noiseTexture.ts';
+
 export const portalVertexShader = /* glsl */ `
 out vec3 vPlace;
 out vec3 vEye;
@@ -33,7 +35,9 @@ uniform float uShare;
 uniform float uVisibility;
 /** From 0 to 1 as the player comes close. */
 uniform float uNearness;
+uniform sampler2D uNoise;
 
+const float NOISE_PERIOD = ${NOISE_PERIOD.toFixed(1)};
 const float REFLECTION = 0.5;
 const vec3 SHEEN = vec3(0.03, 0.028, 0.045);
 /** Metres into the passage by which its sides are lost in the dark. */
@@ -53,23 +57,7 @@ float doorway(vec2 p) {
   return 1.0 - smoothstep(-0.5, 0.5, outside(p) / max(pixel.x, pixel.y));
 }
 
-float hash(vec2 p) {
-  vec3 q = fract(vec3(p.xyx) * 0.1031);
-  q += dot(q, q.yzx + 33.33);
-  return fract((q.x + q.y) * q.z);
-}
-
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  vec2 e = vec2(0.0, 1.0);
-  return mix(
-    mix(hash(i + e.xx), hash(i + e.yx), f.x),
-    mix(hash(i + e.xy), hash(i + e.yy), f.x),
-    f.y
-  );
-}
+float noise(vec2 p) { return textureLod(uNoise, p / NOISE_PERIOD, 0.0).r; }
 
 /** A sheet of smoke hanging across the passage: thin folds, rising slowly. */
 float smoke(vec2 p, float seed) {

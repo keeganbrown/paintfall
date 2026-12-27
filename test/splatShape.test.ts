@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dot, length, normalize, UP, vec3 } from '../src/core/math.ts';
+import { ATLAS_SIZE, bakeSplatShapes, SHAPE_COUNT } from '../src/core/paint/splatRelief.ts';
 import {
   BODY_RADIUS,
   createSplatShape,
@@ -37,6 +38,33 @@ describe('the shape of a splat', () => {
       expect(share).toBeLessThan(0.7);
     }
     expect(new Set(edges.map(String)).size).toBe(SEEDS.length);
+  });
+});
+
+describe('the pictures of splats that shaders look up', () => {
+  const pictures = bakeSplatShapes();
+  const FLAT = 128;
+  const texelAt = (picture: number, x: number, y: number) => {
+    const texel = (v: number) => Math.floor(((v / SHAPE_REACH + 1) / 2) * ATLAS_SIZE);
+    const start = 4 * ((picture * ATLAS_SIZE + texel(y)) * ATLAS_SIZE + texel(x));
+    const [depth, slopeX, slopeY, thickness] = pictures.subarray(start, start + 4);
+    return { depth, slopeX, slopeY, thickness };
+  };
+
+  it('are of thick paint in the middle, and of nothing at all around it', () => {
+    for (let i = 0; i < SHAPE_COUNT; i++) {
+      const middle = texelAt(i, 0, 0);
+      expect(middle.depth).toBe(255);
+      expect(middle.thickness).toBeGreaterThan(150);
+      const corner = texelAt(i, -0.99 * SHAPE_REACH, -0.99 * SHAPE_REACH);
+      expect(corner).toEqual({ depth: 1, slopeX: FLAT, slopeY: FLAT, thickness: 0 });
+    }
+  });
+
+  it('rise inward from the edge', () => {
+    const shape = createSplatShape(1);
+    const edge = ANGLES.map((_, i) => 0.7 + i * 0.003).find((x) => depthInside(shape, x, 0) < 0.01);
+    expect(texelAt(0, (edge as number) - 0.03, 0).slopeX).toBeLessThan(FLAT);
   });
 });
 

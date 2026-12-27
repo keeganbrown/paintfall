@@ -5,7 +5,7 @@ import {
   distanceBetween,
   dot,
   normalize,
-  UP,
+  scale,
   type Vec3,
   vec3,
 } from '../math.ts';
@@ -78,6 +78,7 @@ type Sample = Readonly<{ along: number; across: number; down: number }>;
 const SAMPLE_SPACING = 0.4;
 const SAMPLE_REACH = 1.2;
 const DRIP_SAMPLE_DEPTH = 1.4;
+/** No more than 32, as which of them are hidden is kept in the bits of one number. */
 const SAMPLES = createSamples();
 
 /**
@@ -95,6 +96,10 @@ export class SplatStore {
   readonly gridOrigin: Vec3;
   readonly gridSize: Vec3;
   #total = 0;
+  /** Per splat: a bit for each of its samples that is under newer paint. */
+  readonly #hidden = new Uint32Array(MAX_SPLATS);
+  /** Ids of paint that is still spreading, and so hides nothing yet. Oldest first. */
+  #spreading: number[] = [];
   #dirtySplats: DirtyRange[] = [];
   #dirtyCells: DirtyRange[] = [];
 
@@ -115,6 +120,7 @@ export class SplatStore {
   }
 
   add(splat: Splat): void {
+    this.#settle(splat.at);
     const pool = this.#findPool(splat);
     if (pool !== null) {
       this.#growPool(pool, splat);
@@ -146,12 +152,13 @@ export class SplatStore {
     return dirty;
   }
 
-  #findPool(splat: Splat): number | null {
-    for (const id of this.#idsNear(splat.position)) {
-      const existing = this.#read(id - 1);
-      const isClose =
-        distanceBetween(existing.position, splat.position) < existing.radius * POOLING_DISTANCE;
-      if (isClose && dot(existing.normal, splat.normal) > SAME_FACING) return id - 1;
+  /** Paint pools into what it lands on, but not into anything buried, where nobody would see it. */
+  #findPool({ position, normal }: Splat): number | null {
+    for (const id of this.#idsNear(position)) {
+      const { position: middle, normal: facing, axis, radius } = this.#read(id - 1);
+      if (dot(facing, normal) <= SAME_FACING) continue;
+      if (distanceBetween(middle, position) < radius * POOLING_DISTANCE) return id - 1;
+      if (isUnderBody(position, middle, axis, radius)) return null;
     }
     return null;
   }
@@ -175,7 +182,10 @@ export class SplatStore {
     this.splatData.set([a.x, a.y, a.z, hue], start + 8);
     this.splatData.set([mark.oldRadius, mark.oldHue, mark.hitAt, mark.bornAt], start + 12);
     this.#dirtySplats.push({ start, count: FLOATS_PER_SPLAT });
-    this.#listInCells(index + 1, p, reach);
+    // A pool that grows has its samples in new places, so what was known of them no longer holds.
+    this.#hidden[index] = 0;
+    this.#spreading.push(index + 1);
+    for (const cell of this.#cellsWithin(p, reach)) this.#listInCell(index + 1, cell);
   }
 
   #read(index: number): Mark {
@@ -195,18 +205,19 @@ export class SplatStore {
     };
   }
 
-  #listInCells(id: number, center: Vec3, reach: number): void {
+  #cellsWithin(center: Vec3, reach: number): Vec3[] {
     const lo = this.#cellOf(vec3(center.x - reach, center.y - reach, center.z - reach));
     const hi = this.#cellOf(vec3(center.x + reach, center.y + reach, center.z + reach));
+    const cells: Vec3[] = [];
     for (let y = lo.y; y <= hi.y; y++) {
       for (let z = lo.z; z <= hi.z; z++) {
         for (let x = lo.x; x <= hi.x; x++) {
           const cell = vec3(x, y, z);
-          if (distanceBetween(this.#nearestIn(cell, center), center) < reach)
-            this.#listInCell(id, cell);
+          if (distanceBetween(this.#nearestIn(cell, center), center) < reach) cells.push(cell);
         }
       }
     }
+    return cells;
   }
 
   /** The nearest point to `p` that is looked up in a cell. Cells at the rim take in what is beyond. */
@@ -225,45 +236,99 @@ export class SplatStore {
   }
 
   #listInCell(id: number, cell: Vec3): void {
+    const listed = this.#idsIn(cell);
+    if (listed.includes(id)) return;
+    if (listed.length === SLOTS_PER_CELL) listed.splice(this.#leastShowing(listed, cell), 1);
+    this.#relist(cell, [id, ...listed]);
+  }
+
+  #relist(cell: Vec3, ids: readonly number[]): void {
     const start = this.#slotStart(cell);
-    const slots = this.cellData.subarray(start, start + SLOTS_PER_CELL);
-    if (slots.includes(id)) return;
-    const now = this.#read(id - 1).hitAt;
-    const listed = [...slots].filter((slot) => slot !== 0);
-    const marks = listed.map((slot) => this.#read(slot - 1));
-    const isFull = listed.length === SLOTS_PER_CELL;
-    const showing = marks.map((mark, i) => {
-      // New paint hides nothing until it has spread.
-      const newer = marks.slice(0, i).filter((over) => now - over.hitAt > SPREAD_TIME);
-      return this.#samplesShowing(mark, newer, cell, isFull ? SAMPLES.length : 1);
-    });
-    // Pixels search this list, so the fewer that are on it for no reason the better.
-    const kept = listed.filter((_, i) => (showing[i] as number) > 0);
-    if (kept.length === SLOTS_PER_CELL) kept.splice(showing.lastIndexOf(Math.min(...showing)), 1);
-    slots.fill(0);
-    slots.set([id, ...kept]);
+    this.cellData.fill(0, start, start + SLOTS_PER_CELL);
+    this.cellData.set(ids, start);
     this.#dirtyCells.push({ start, count: SLOTS_PER_CELL });
   }
 
+  /**
+   * Finds out what is hidden by paint that has finished spreading since last time. Doing it only once
+   * for each mark, and only for what is right underneath, keeps shots cheap however much paint there is.
+   */
+  #settle(now: number): void {
+    const isSpread = (id: number): boolean => now - this.#read(id - 1).hitAt > SPREAD_TIME;
+    while (this.#spreading[0] !== undefined && isSpread(this.#spreading[0])) {
+      this.#hideUnder(this.#spreading.shift() as number);
+    }
+  }
+
+  /** Pixels search the lists of their cells, so the fewer that are on them for no reason the better. */
+  #hideUnder(id: number): void {
+    const over = this.#read(id - 1);
+    const cells = this.#cellsWithin(over.position, over.reach);
+    const newlyHidden = new Set<number>();
+    for (const other of new Set(cells.flatMap((cell) => olderThan(id, this.#idsIn(cell))))) {
+      const mark = this.#read(other - 1);
+      const isTouching = distanceBetween(mark.position, over.position) < mark.reach + over.radius;
+      if (!isTouching || dot(mark.normal, over.normal) <= SAME_FACING) continue;
+      const before = this.#hidden[other - 1] as number;
+      this.#hidden[other - 1] = samplesUnder(over, mark, before);
+      if (this.#hidden[other - 1] !== before) newlyHidden.add(other);
+    }
+    for (const cell of cells) {
+      const listed = this.#idsIn(cell);
+      const kept = listed.filter(
+        (other) => !newlyHidden.has(other) || this.#isShowing(other, cell),
+      );
+      if (kept.length < listed.length) this.#relist(cell, kept);
+    }
+  }
+
+  /**
+   * Which place on a full list to give up. Of those that show equally little it is the newest, since
+   * what that uncovers is more likely to be older paint than a bare gap.
+   */
+  #leastShowing(ids: readonly number[], cell: Vec3): number {
+    let [least, place] = [Number.POSITIVE_INFINITY, 0];
+    ids.forEach((id, i) => {
+      const showing = this.#samplesShowing(id, cell, least);
+      if (showing < least) [least, place] = [showing, i];
+    });
+    return place;
+  }
+
+  #isShowing(id: number, cell: Vec3): boolean {
+    return this.#samplesShowing(id, cell, 1) > 0;
+  }
+
   /** How many samples of a mark, within a cell, are not under newer ones. Stops at `enough`. */
-  #samplesShowing(mark: Mark, newer: readonly Mark[], cell: Vec3, enough: number): number {
-    const over = newer.filter((other) => dot(other.normal, mark.normal) > SAME_FACING);
-    if (over.length === 0) return enough;
+  #samplesShowing(id: number, cell: Vec3, enough: number): number {
+    const hidden = this.#hidden[id - 1] as number;
+    const mark = this.#read(id - 1);
+    const frame = frameOf(mark);
     let showing = 0;
     for (let i = 0; i < SAMPLES.length && showing < enough; i++) {
-      const sample = sampleOf(mark, SAMPLES[i] as Sample);
+      if (hidden & (1 << i)) continue;
+      const p = sampleAt(frame, i);
       // Samples just outside the cell stand for the paint along its border.
-      const p = this.#nearestIn(cell, sample);
-      if (distanceBetween(p, sample) > SAMPLE_SPACING * mark.radius) continue;
-      if (!over.some((other) => isUnderBody(p, other.position, other.axis, other.radius)))
-        showing++;
+      const isInCell = distanceBetween(this.#nearestIn(cell, p), p) <= SAMPLE_SPACING * mark.radius;
+      if (isInCell) showing++;
     }
     return showing;
   }
 
   #idsNear(p: Vec3): number[] {
-    const start = this.#slotStart(this.#cellOf(p));
-    return [...this.cellData.subarray(start, start + SLOTS_PER_CELL)].filter((id) => id !== 0);
+    return this.#idsIn(this.#cellOf(p));
+  }
+
+  /** The marks listed in a cell, newest first. */
+  #idsIn(cell: Vec3): number[] {
+    const start = this.#slotStart(cell);
+    const ids: number[] = [];
+    for (let slot = start; slot < start + SLOTS_PER_CELL; slot++) {
+      const id = this.cellData[slot] as number;
+      if (id === 0) break;
+      ids.push(id);
+    }
+    return ids;
   }
 
   #cellOf(p: Vec3): Vec3 {
@@ -294,11 +359,38 @@ function createSamples(): readonly Sample[] {
   return [...grid, { along: 0, across: 0, down: DRIP_SAMPLE_DEPTH }];
 }
 
-/** Lifted into the cell that it is looked up in. */
-function sampleOf({ position, normal, axis, radius }: Mark, sample: Sample): Vec3 {
-  const along = normalize(axis);
+/** Whatever comes after a mark on a list, if it is on it. */
+function olderThan(id: number, ids: readonly number[]): readonly number[] {
+  const place = ids.indexOf(id);
+  return place === -1 ? [] : ids.slice(place + 1);
+}
+
+/** Bits for the samples of `mark` that are hidden: those that already were, and those under `over`. */
+function samplesUnder(over: Mark, mark: Mark, already: number): number {
+  const frame = frameOf(mark);
+  let hidden = already;
+  for (let i = 0; i < SAMPLES.length; i++) {
+    if (hidden & (1 << i)) continue;
+    if (isUnderBody(sampleAt(frame, i), over.position, over.axis, over.radius)) hidden |= 1 << i;
+  }
+  return hidden;
+}
+
+/** What a mark's samples are measured from, and along, in metres. */
+type Frame = Readonly<{ middle: Vec3; forward: Vec3; sideways: Vec3; fall: number }>;
+
+function frameOf({ position, normal, axis, radius }: Mark): Frame {
+  // Lifted into the cell that it is looked up in.
   const middle = addScaled(position, normal, LOOKUP_LIFT);
-  const forward = addScaled(middle, along, sample.along * radius);
-  const point = addScaled(forward, cross(normal, along), sample.across * radius);
-  return isSteep(normal) ? addScaled(point, UP, -sample.down * radius) : point;
+  const forward = scale(normalize(axis), radius);
+  return { middle, forward, sideways: cross(normal, forward), fall: isSteep(normal) ? radius : 0 };
+}
+
+function sampleAt({ middle, forward, sideways, fall }: Frame, index: number): Vec3 {
+  const { along, across, down } = SAMPLES[index] as Sample;
+  return vec3(
+    middle.x + along * forward.x + across * sideways.x,
+    middle.y + along * forward.y + across * sideways.y - down * fall,
+    middle.z + along * forward.z + across * sideways.z,
+  );
 }

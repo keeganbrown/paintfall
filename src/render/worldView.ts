@@ -9,6 +9,7 @@ import {
   RGBAFormat,
   RGBAIntegerFormat,
   ShaderMaterial,
+  Sphere,
   UnsignedShortType,
   Vector3,
 } from 'three';
@@ -18,22 +19,39 @@ import {
   type SplatStore,
   TEXTURE_WIDTH,
 } from '../core/paint/splatStore.ts';
-import type { Level } from '../core/world/level.ts';
 import { type Drop, heightOf, type Skyfall } from '../core/world/skyfall.ts';
+import { type LevelMesh, PERMANENT } from './levelMesh.ts';
 import { paintFragmentShader, paintVertexShader } from './paintShader.ts';
 import { createPaletteTexture } from './palette.ts';
 import { ShadowUniforms } from './shadowUniforms.ts';
-import { MeshBuilder, type MeshData } from './solidMesh.ts';
-import { createSplatAtlas } from './splatAtlas.ts';
+import type { MeshData } from './solidMesh.ts';
+import { splatAtlas } from './splatAtlas.ts';
 
-/** Column for what was there from the start. Shapes that fall come after it. */
-const PERMANENT = 0;
 /** Seconds for a piece to fade in high above, and to fade out once it has landed. */
 const APPEAR_TIME = 0.6;
 const SETTLE_TIME = 0.3;
 
-const palette = createPaletteTexture();
-const splatShapes = createSplatAtlas();
+/** All of this is kept from level to level, so that the shader is compiled only once. */
+const shadows = new ShadowUniforms();
+const uniforms = {
+  uCells: { value: null as DataTexture | null },
+  uSplats: { value: null as DataTexture | null },
+  uPieces: { value: null as DataTexture | null },
+  uShapes: { value: splatAtlas },
+  uPalette: { value: createPaletteTexture() },
+  uGridOrigin: { value: new Vector3() },
+  uGridSize: { value: new Vector3() },
+  uCellSize: { value: CELL_SIZE },
+  uTime: { value: 0 },
+  uReveal: { value: 0 },
+  ...shadows.uniforms,
+};
+const material = new ShaderMaterial({
+  glslVersion: GLSL3,
+  vertexShader: paintVertexShader,
+  fragmentShader: paintFragmentShader,
+  uniforms,
+});
 
 /** Draws a level's geometry in a single call, invisible against the white unless it is falling. */
 export class WorldView {
@@ -42,49 +60,33 @@ export class WorldView {
   readonly #cells: DataTexture;
   readonly #splats: DataTexture;
   readonly #pieces: DataTexture;
-  readonly #shadows = new ShadowUniforms();
-  /** Per column of the pieces' texture: where in the mesh that piece ends. */
-  readonly #drawnUpTo: number[];
+  /** How many of the earliest pieces are as they will stay. Placing each of hundreds takes a while. */
+  #settled = 0;
+  readonly #drawnUpTo: readonly number[];
 
-  constructor({ solids, shapes }: Level, paint: SplatStore) {
+  constructor(mesh: LevelMesh, paint: SplatStore) {
     this.#paint = paint;
     this.#cells = createCellTexture(paint);
     this.#splats = createSplatTexture(paint);
-    this.#pieces = createPieceTexture(shapes.length);
+    this.#pieces = createPieceTexture(mesh.drawnUpTo.length);
+    uniforms.uCells.value = this.#cells;
+    uniforms.uSplats.value = this.#splats;
+    uniforms.uPieces.value = this.#pieces;
     const { gridOrigin, gridSize } = paint;
-    const material = new ShaderMaterial({
-      glslVersion: GLSL3,
-      vertexShader: paintVertexShader,
-      fragmentShader: paintFragmentShader,
-      uniforms: {
-        uCells: { value: this.#cells },
-        uSplats: { value: this.#splats },
-        uPieces: { value: this.#pieces },
-        uShapes: { value: splatShapes },
-        uPalette: { value: palette },
-        uGridOrigin: { value: new Vector3(gridOrigin.x, gridOrigin.y, gridOrigin.z) },
-        uGridSize: { value: new Vector3(gridSize.x, gridSize.y, gridSize.z) },
-        uCellSize: { value: CELL_SIZE },
-        uTime: { value: 0 },
-        uReveal: { value: 0 },
-        ...this.#shadows.uniforms,
-      },
-    });
-    const builder = new MeshBuilder();
-    for (const solid of solids) builder.add(solid, PERMANENT);
-    this.#drawnUpTo = [builder.indexCount];
-    shapes.forEach((shape, i) => {
-      for (const solid of shape) builder.add(solid, i + 1);
-      this.#drawnUpTo.push(builder.indexCount);
-    });
-    this.mesh = new Mesh(toGeometry(builder.finish()), material);
+    uniforms.uGridOrigin.value.set(gridOrigin.x, gridOrigin.y, gridOrigin.z);
+    uniforms.uGridSize.value.set(gridSize.x, gridSize.y, gridSize.z);
+    this.#drawnUpTo = mesh.drawnUpTo;
+    this.mesh = new Mesh(toGeometry(mesh.data), material);
+    // Hands, gun and door go first, so that nothing is spent on what is behind them.
+    this.mesh.renderOrder = 1;
+    // Three.js works this out from every corner, only to sort by it.
+    this.mesh.geometry.boundingSphere = new Sphere();
     // Shapes are modelled at the origin and placed by the shader, so three.js cannot judge this.
     this.mesh.frustumCulled = false;
   }
 
   set revealed(on: boolean) {
-    const { uReveal } = this.mesh.material.uniforms;
-    if (uReveal) uReveal.value = on ? 1 : 0;
+    uniforms.uReveal.value = on ? 1 : 0;
   }
 
   /**
@@ -92,14 +94,18 @@ export class WorldView {
    * the piece that will land on the player unless they move.
    */
   update({ drops, falling }: Skyfall, time: number, threat: Drop | null): void {
-    for (const drop of drops) this.#place(drop, time);
-    this.#pieces.needsUpdate = true;
+    for (let i = this.#settled; i < drops.length; i++) {
+      const drop = drops[i] as Drop;
+      this.#place(drop, time);
+      const isSettled = time > drop.startedAt + drop.fallTime + SETTLE_TIME;
+      if (isSettled && i === this.#settled) this.#settled++;
+      this.#pieces.needsUpdate = true;
+    }
     // Pieces fall in order, so whatever comes after the last one need not be drawn at all.
     const lastColumn = (drops.at(-1)?.shape ?? PERMANENT - 1) + 1;
     this.mesh.geometry.setDrawRange(0, this.#drawnUpTo[lastColumn] ?? 0);
-    this.#shadows.update(falling, time, threat);
-    const { uTime } = this.mesh.material.uniforms;
-    if (uTime) uTime.value = time;
+    shadows.update(falling, time, threat);
+    uniforms.uTime.value = time;
 
     const { splats, cells } = this.#paint.takeDirty();
     markDirty(this.#splats, splats);
@@ -118,7 +124,6 @@ export class WorldView {
 
   dispose(): void {
     this.mesh.geometry.dispose();
-    this.mesh.material.dispose();
     this.#cells.dispose();
     this.#splats.dispose();
     this.#pieces.dispose();
@@ -129,6 +134,16 @@ function markDirty(texture: DataTexture, ranges: readonly DirtyRange[]): void {
   if (ranges.length === 0) return;
   for (const { start, count } of ranges) texture.addUpdateRange(start, count);
   texture.needsUpdate = true;
+}
+
+/**
+ * Memory on the GPU starts out all zero, as a new store does. Naming a part of the texture keeps the
+ * rest, megabytes of it, from being sent there for nothing.
+ */
+function leaveBlank(texture: DataTexture): DataTexture {
+  texture.addUpdateRange(0, 4);
+  texture.needsUpdate = true;
+  return texture;
 }
 
 const rowsOf = (data: { length: number }): number => data.length / (TEXTURE_WIDTH * 4);
@@ -142,28 +157,22 @@ function createCellTexture({ cellData }: SplatStore): DataTexture {
     UnsignedShortType,
   );
   texture.internalFormat = 'RGBA16UI';
-  texture.needsUpdate = true;
-  return texture;
+  return leaveBlank(texture);
 }
 
 function createSplatTexture({ splatData }: SplatStore): DataTexture {
-  const texture = new DataTexture(
-    splatData,
-    TEXTURE_WIDTH,
-    rowsOf(splatData),
-    RGBAFormat,
-    FloatType,
+  return leaveBlank(
+    new DataTexture(splatData, TEXTURE_WIDTH, rowsOf(splatData), RGBAFormat, FloatType),
   );
-  texture.needsUpdate = true;
-  return texture;
 }
 
 /** See `uPieces` in the shader for the layout. */
-function createPieceTexture(count: number): DataTexture {
-  const width = count + 1;
+function createPieceTexture(width: number): DataTexture {
   const data = new Float32Array(width * 2 * 4);
   data.set([0, 0, 1, 0], (width + PERMANENT) * 4);
-  return new DataTexture(data, width, 2, RGBAFormat, FloatType);
+  const texture = new DataTexture(data, width, 2, RGBAFormat, FloatType);
+  texture.needsUpdate = true;
+  return texture;
 }
 
 function toGeometry({ positions, normals, pieces, indices }: MeshData): BufferGeometry {

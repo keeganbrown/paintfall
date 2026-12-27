@@ -411,6 +411,8 @@ test.describe('on a flat screen', () => {
     await page.goto(`${insecureOrigin}/?seed=3`);
     await expect(page.getByRole('alert')).toContainText('https://');
     await expect(page.getByRole('button', { name: 'Enter VR' })).toBeHidden();
+    // The next levels may still be loading in the background.
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     await context.close();
   });
 

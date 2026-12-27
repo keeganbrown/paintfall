@@ -18,7 +18,7 @@ const SEED = 5;
  * Smooth random hills between 0 and 1, about a unit across, for shaders to look up instead of working
  * out. Kept at high precision, as a shader that sharpens them would sharpen any steps too.
  */
-export function createNoiseTexture(): DataTexture {
+function createNoiseTexture(): DataTexture {
   const rng = createRng(SEED);
   const heights = Array.from({ length: NOISE_PERIOD ** 2 }, () => rng.next());
   const heightAt = (x: number, y: number): number =>
@@ -44,3 +44,5 @@ export function createNoiseTexture(): DataTexture {
 }
 
 const mix = (a: number, b: number, share: number): number => a + (b - a) * share;
+
+export const sharedNoise = createNoiseTexture();

@@ -106,7 +106,10 @@ function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
   const app = new App(canvas, options.seed, options.level);
   const player = createFlatSource(canvas);
   app.controls = player.read;
-  app.clock = new RealTimeClock(() => (app.isInVr ? app.isInterrupted : !player.isActive));
+  // The first level waits until the player is through the title's door.
+  const isWaiting = (): boolean =>
+    !player.isActive || document.body.dataset.state === ('entering' satisfies ScreenName);
+  app.clock = new RealTimeClock(() => (app.isInVr ? app.isInterrupted : isWaiting()));
 
   const title = new TitlePage(element('title-paint'), element('title'), element('menu'));
   let hasStarted = false;
@@ -115,7 +118,8 @@ function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
     hasStarted ||= player.isActive || app.isInVr;
     if (isEntering) setScreen('entering');
     else setScreen(player.isActive ? 'playing' : hasStarted ? 'paused' : 'title');
-    if (isEntering) void crossThreshold(element('threshold'), title.door, showState);
+    if (isEntering)
+      void crossThreshold(element<HTMLCanvasElement>('threshold'), title.door, showState);
     if (player.isActive) element('problem').textContent = '';
     // The keyboard can go straight back in.
     else if (hasStarted) element('play').focus();

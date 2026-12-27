@@ -4,6 +4,7 @@ export const VR_CONTROLS: readonly (readonly [action: string, control: string])[
   ['Walk', 'Left stick, clicked in to run'],
   ['Turn', 'Right stick'],
   ['Climb', 'Grip anything, and pull'],
+  ['Leap', 'Let go mid-pull'],
   ['Jump', 'A or X'],
   ['Glide', 'Arms out as you fall'],
   ['Steer', 'Dip a hand'],

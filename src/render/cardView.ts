@@ -1,5 +1,5 @@
 import type { Mesh } from 'three';
-import { cardOpacity, type LevelCard } from '../core/levelCard.ts';
+import { cardOpacity, type LevelCard, type Reading } from '../core/levelCard.ts';
 import { add, rotateY, type Vec3, vec3 } from '../core/math.ts';
 import { font, INK_ON_PAGE, QUIET_ON_PAGE, TextPanel, writeLine } from './textPanel.ts';
 
@@ -44,8 +44,8 @@ export class CardView {
   }
 
   /** `heading` is the compass direction the player faces. */
-  update(levelTime: number, head: Vec3, heading: number): void {
-    const opacity = cardOpacity(levelTime);
+  update(reading: Reading, head: Vec3, heading: number): void {
+    const opacity = cardOpacity(reading);
     this.mesh.visible = opacity > 0;
     this.#panel.mesh.material.opacity = opacity;
     // Appears where the player is looking, but does not swing around with their head after that.

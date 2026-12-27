@@ -4,11 +4,10 @@ import { VR_CONTROLS } from '../core/vrControls.ts';
 import { font, INK_ON_PAGE, QUIET_ON_PAGE, TextPanel, writeLine } from './textPanel.ts';
 
 /** In millimetres. */
-const SIZE = { width: 1120, height: 910 };
+const SIZE = { width: 1120, height: 960 };
 const ROW = SIZE.height / VR_CONTROLS.length;
 const TYPE = { action: 76, control: 58 };
 const COLUMN = 290;
-const RULE = 2.5;
 const MARGIN = 10;
 
 /** In metres from the player's feet: left of the way out, and turned to face them. */
@@ -37,9 +36,5 @@ function drawControls(context: CanvasRenderingContext2D): void {
     writeLine(context, action, MARGIN, baseline, INK_ON_PAGE);
     context.font = font(450, TYPE.control);
     writeLine(context, control, COLUMN, baseline, QUIET_ON_PAGE);
-    if (row > 0) {
-      context.fillStyle = '#d9d8de';
-      context.fillRect(MARGIN, row * ROW - RULE / 2, SIZE.width - 2 * MARGIN, RULE);
-    }
   });
 }

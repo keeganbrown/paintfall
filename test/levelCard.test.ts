@@ -34,8 +34,32 @@ it('says how the last run ended, and what it was worth', () => {
   });
 });
 
+it('gives a new player a hint, in place of what they have no use for yet', () => {
+  const hint = 'Paint the ground before you trust it.';
+  expect(levelCard(1, 96, start, hint).lines).toEqual(['The door is 96 m away.', hint]);
+  const fallen = { ...start, death: { level: 1, cause: 'fell' } } as const;
+  expect(levelCard(1, 96, fallen, hint)).toEqual({
+    title: 'You fell',
+    lines: [hint, 'Back to level 1.'],
+  });
+});
+
+const reading = { levelTime: 3, dismissedAt: null, veiled: 0 };
+
 it('waits for the ink to lift, then shows for a few seconds and gets out of the way', () => {
-  expect(cardOpacity(0.5)).toBe(0);
-  expect(cardOpacity(2)).toBe(1);
-  expect(cardOpacity(20)).toBe(0);
+  expect(cardOpacity({ ...reading, levelTime: 0.5 })).toBe(0);
+  expect(cardOpacity(reading)).toBe(1);
+  expect(cardOpacity({ ...reading, levelTime: 20 })).toBe(0);
+});
+
+it('is never printed over ink', () => {
+  expect(cardOpacity({ ...reading, veiled: 0.1 })).toBeLessThan(1);
+  expect(cardOpacity({ ...reading, veiled: 0.4 })).toBe(0);
+});
+
+it('leaves soon after the player sets to work, but not before it can be read, nor all at once', () => {
+  expect(cardOpacity({ ...reading, dismissedAt: 2.9 })).toBeGreaterThan(0.8);
+  expect(cardOpacity({ ...reading, levelTime: 4, dismissedAt: 3 })).toBe(0);
+  expect(cardOpacity({ ...reading, levelTime: 2, dismissedAt: 0.1 })).toBe(1);
+  expect(cardOpacity({ ...reading, levelTime: 3.5, dismissedAt: 0.1 })).toBe(0);
 });

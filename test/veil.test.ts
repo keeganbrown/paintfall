@@ -50,6 +50,20 @@ describe('the veil of ink', () => {
     expect(at(journey, 0.5).light.z).toBeLessThan(-0.9);
   });
 
+  /** Seconds during which nothing but ink can be seen, if the first light shows at this much. */
+  const FIRST_LIGHT = 0.9;
+  const darkFor = (journey: Journey): number =>
+    Array.from({ length: 200 }, (_, i) => at(journey, i * FRAME)).filter(
+      ({ closed, slit }) => closed > FIRST_LIGHT && slit < 0.02,
+    ).length * FRAME;
+
+  it('is dark only briefly, as the player is already in control of what comes next', () => {
+    expect(darkFor(cleared)).toBeLessThan(0.35);
+    expect(darkFor(fallen)).toBeLessThan(0.4);
+    expect(darkFor(crushed)).toBeGreaterThan(0.3);
+    expect(darkFor(crushed)).toBeLessThan(0.5);
+  });
+
   it('rises from below as the player falls, leaving the light overhead until last', () => {
     const early = at(started, 30, { falling: 0.3 });
     expect(early.closed).toBeGreaterThan(0);
@@ -57,9 +71,12 @@ describe('the veil of ink', () => {
     expect(at(started, 30, { falling: 1 })).toEqual({ closed: 1, light: UP, slit: 0 });
   });
 
-  it('squeezes the light out to a line when the player is crushed, and only then', () => {
-    expect(at(crushed, 0).slit).toBeGreaterThan(at(crushed, 0.05).slit);
-    expect(at(crushed, 0.3).slit).toBe(0);
+  it('squeezes the light out over several frames when the player is crushed, and only then', () => {
+    const slits = Array.from({ length: 6 }, (_, i) => at(crushed, i * FRAME).slit);
+    expect(slits[0]).toBe(1);
+    expect(slits).toEqual([...slits].sort((a, b) => b - a));
+    expect(slits[5]).toBeGreaterThan(0);
+    expect(at(crushed, 0.12).slit).toBe(0);
     expect(at(fallen, 0).slit).toBe(0);
     expect(at(cleared, 0).slit).toBe(0);
   });

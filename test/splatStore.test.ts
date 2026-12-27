@@ -1,9 +1,11 @@
 import { expect, it } from 'vitest';
 import { distanceBetween, scale, UP, type Vec3, vec3 } from '../src/core/math.ts';
+import { isUnderBody } from '../src/core/paint/splatShape.ts';
 import {
   CELL_SIZE,
   FLOATS_PER_SPLAT,
   MAX_SPLATS,
+  type Mark,
   SLOTS_PER_CELL,
   type Splat,
   SplatStore,
@@ -46,6 +48,17 @@ it('pools repeated paint into one growing splat, but not onto the far side of a 
   expect(pool?.hue).toBe(0.75);
   store.add(splat(0, 0, { normal: scale(UP, -1) }));
   expect(store.total).toBe(2);
+});
+
+it('shows every shot where it hits, rather than pooling it into paint that is buried', () => {
+  const store = new SplatStore(bounds);
+  const here = vec3(0.7, 0, 0.7);
+  store.add(splat(here.x, here.z, { hue: 0.1 }));
+  // Too far off to pool with the first, but over the middle of it.
+  store.add(splat(here.x + 0.25, here.z, { hue: 0.3, at: 1 }));
+  store.add(splat(here.x + 0.02, here.z, { hue: 0.6, at: 2 }));
+  const isOver = (mark: Mark): boolean => isUnderBody(here, mark.position, mark.axis, mark.radius);
+  expect(store.marksNear(here).find(isOver)?.hue).toBeCloseTo(0.6);
 });
 
 it('remembers what a pool was like, so that it can grow and change colour smoothly', () => {

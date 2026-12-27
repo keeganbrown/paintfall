@@ -64,10 +64,14 @@ dd {
   column-gap: 3rem;
 }
 
-/* By the time the title page gives way to the game, ink has covered both. */
+/* The pause page fades as the player goes back in. */
 [data-state="playing"] #menu {
   background-color: var(--veil);
-  animation: leave 0.2s forwards;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.2s,
+    visibility 0.2s;
 }
 
 [data-state="paused"] #menu {
@@ -76,11 +80,9 @@ dd {
   grid-template-rows: 1fr auto 2rem auto;
 }
 
-@keyframes leave {
-  to {
-    opacity: 0;
-    visibility: hidden;
-  }
+/* On the way in from the title there is only ink, and nothing may be seen to fade over it. */
+[data-veiled][data-state="playing"] #menu {
+  transition: none;
 }
 
 #title-paint {
@@ -275,11 +277,11 @@ button:focus-visible {
 }
 
 /* Between levels there is only ink. */
-:is(#crosshair, #hud) {
+:is(#crosshair, #hud, #touch) {
   transition: opacity 0.4s;
 }
 
-[data-veiled] :is(#crosshair, #hud) {
+[data-veiled] :is(#crosshair, #hud, #touch) {
   opacity: 0;
   transition-duration: 0.1s;
 }

@@ -8,7 +8,7 @@ import {
   SPREAD_TIME,
   TEXTURE_WIDTH,
 } from '../core/paint/splatStore.ts';
-import { MAX_CASTER_SOLIDS, MAX_CASTERS } from './shadowUniforms.ts';
+import { BOX, MAX_CASTER_SOLIDS, MAX_CASTERS, ROUND } from './shadowUniforms.ts';
 
 /** GLSL needs a decimal point on whole-number floats. */
 const float = (n: number): string => (Number.isInteger(n) ? `${n}.0` : `${n}`);
@@ -145,6 +145,8 @@ const vec3 SHADOW = vec3(0.02, 0.02, 0.03);
 /** The shadow the player is standing in. */
 const vec3 DANGER = vec3(0.75, 0.03, 0.02);
 /** Shadows only fall where someone would be hit: up to a tall person's height below where it lands. */
+const float BOX = ${float(BOX)};
+const float ROUND = ${float(ROUND)};
 const float SAFE_BELOW = 1.9;
 const float CLEAR_BELOW = 2.4;
 
@@ -346,27 +348,26 @@ vec3 lit(vec3 paint, vec3 normal, vec3 lean) {
   float crisp = mix(0.15, 0.5, clamp(3.0 * length(lean), 0.0, 1.0));
   float key = crisp * smoothstep(0.94, 1.0, toKey) + 0.12 * smoothstep(0.45, 0.95, toKey);
   // White walls show most where paint is seen at a glancing angle.
-  float room = pow(grazing, 5.0) * smoothstep(0.0, 0.5, bounced.y);
+  float room = grazing * grazing * grazing * grazing * grazing * smoothstep(0.0, 0.5, bounced.y);
   return mix(color, vec3(1.0), clamp(key + 0.18 * room, 0.0, 1.0));
 }
 
 /** Distance, across the map, to part of a ring. Matches sectorDistance in the core. */
-float ringOutline(vec2 p, float outer, float inner, float halfAngle) {
+float ringOutline(vec2 p, float outer, float inner, float cosHalfAngle) {
+  float sinHalfAngle = sqrt(1.0 - cosHalfAngle * cosHalfAngle);
   float around = max(length(p) - outer, inner - length(p));
-  float past = abs(p.x) * cos(halfAngle) + p.y * sin(halfAngle);
-  float along = abs(p.x) * sin(halfAngle) - p.y * cos(halfAngle);
+  float past = abs(p.x) * cosHalfAngle + p.y * sinHalfAngle;
+  float along = abs(p.x) * sinHalfAngle - p.y * cosHalfAngle;
   float beside = max(max(inner - along, along - outer), 0.0);
   return past > 0.0 ? length(vec2(past, beside)) : around;
 }
 
-/** Signed distance, across the map, from a point to a footprint's outline. */
+/** Signed distance, across the map, from a point to a footprint's outline. See ShadowUniforms. */
 float outline(vec2 p, vec4 place, vec4 shape) {
   p -= place.xy;
-  if (shape.w > 0.5 && shape.w < 1.5) return length(p) - shape.x;
-  float c = cos(shape.z);
-  float s = sin(shape.z);
-  p = mat2(c, s, -s, c) * p;
-  if (shape.w > 1.5) return ringOutline(p, shape.x, shape.y, shape.w - 2.0);
+  if (place.w == ROUND) return length(p) - shape.x;
+  p = mat2(shape.z, shape.w, -shape.w, shape.z) * p;
+  if (place.w < BOX) return ringOutline(p, shape.x, shape.y, place.w);
   vec2 gap = abs(p) - shape.xy;
   return length(max(gap, 0.0)) + min(max(gap.x, gap.y), 0.0);
 }
@@ -391,12 +392,11 @@ vec3 shadowed(vec3 color, vec3 p, vec3 normal, float pixel) {
 
     // The outline of all its parts together, so that there are no seams where they meet.
     float gap = 1e3;
-    float softness = 1.0;
+    float softness = uCasterBounds[i].w + pixel;
     int end = int(uCasterLook[i].y + 0.5);
     for (int j = int(uCasterLook[i].x + 0.5); j < end; j++) {
       vec4 place = uSolidPlace[j];
       float tooFarBelow = smoothstep(SAFE_BELOW, CLEAR_BELOW, place.z - p.y);
-      softness = place.w + pixel;
       gap = min(gap, max(outline(p.xz, place, uSolidShape[j]), 0.0) + softness * tooFarBelow);
     }
     float shade = 1.0 - smoothstep(0.0, softness, gap);

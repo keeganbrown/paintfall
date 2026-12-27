@@ -54,6 +54,13 @@ export type Player = Readonly<{
   hold: Hold | null;
   /** Which hands are gripping a surface. */
   gripping: Readonly<Record<HandName, boolean>>;
+  /** Where the head was, in the world. Null until they have moved. */
+  head: Vec3 | null;
+  /**
+   * Standing where there is no room for the head, as happens in a headset when someone ducks in under
+   * something and stands up. Until they are out from under it, only their legs bump into things.
+   */
+  isStooping: boolean;
   /** Edge detection for one-shot inputs. */
   turnHeld: boolean;
   jumpHeld: boolean;
@@ -67,6 +74,8 @@ export function spawnPlayer(position: Vec3, yaw = 0): Player {
     mode: 'grounded',
     hold: null,
     gripping: { left: false, right: false },
+    head: null,
+    isStooping: false,
     turnHeld: false,
     jumpHeld: false,
   };
@@ -81,6 +90,8 @@ const MAX_MOVE_STEP = 0.12;
 const DEPENETRATION_PASSES = 4;
 /** Overlaps smaller than this are only rounding. */
 const TOUCHING = 0.01;
+/** The head is out of room if it overlaps something by more than this, whatever is tried. */
+const SQUEEZED = 0.04;
 /** The legs are a sphere that starts just above step height. */
 const LEG_CENTER = STEP_HEIGHT + BODY_RADIUS;
 /** While walking, stay stuck to ground that drops away by up to this much. */
@@ -95,12 +106,33 @@ const PULL_BUILDS_OVER = 0.03;
 const PULL_FADES_OVER = 0.12;
 
 export function stepPlayer(player: Player, input: BodyInput, surface: Surface, dt: number): Player {
-  const turned = applySnapTurn(player, input);
+  const followed = followHead(player, input, surface);
+  const turned = applySnapTurn(followed, input);
   const held = updateHold(turned, input, surface);
   const moved = held.hold
     ? climb(held, held.hold, input, surface, dt)
     : roam(held, input, surface, dt);
-  return { ...moved, jumpHeld: input.jump };
+  return { ...moved, head: headPosition(moved, input), jumpHeld: input.jump };
+}
+
+/**
+ * Catches up with a head that has really moved, in the player's room. It is followed in short steps, so
+ * that however fast it went, or for however long nobody was looking, it never ends up beyond a wall.
+ */
+function followHead(player: Player, input: BodyInput, surface: Surface): Player {
+  const there = headPosition(player, input);
+  if (!player.head || player.isStooping) return player;
+  const travelled = sub(there, player.head);
+  const steps = Math.ceil(length(travelled) / MAX_MOVE_STEP);
+  if (steps <= 1) return player;
+  let head = player.head;
+  for (let i = 0; i < steps; i++) {
+    const next = addScaled(head, travelled, 1 / steps);
+    const clear = add(next, pushOut(next, surface));
+    if (surface.distance(clear) <= 0) break;
+    head = clear;
+  }
+  return { ...player, origin: add(player.origin, sub(head, there)) };
 }
 
 /** Turns about the head, so the player's viewpoint does not shift. */
@@ -155,12 +187,33 @@ function fling(pull: Vec3): Vec3 {
 
 function climb(player: Player, hold: Hold, input: BodyInput, surface: Surface, dt: number): Player {
   const pull = sub(hold.anchor, toWorld(player, input.hands[hold.hand].position));
-  const origin = moveHead(player.origin, player, input, pull, surface);
+  const origin = player.isStooping
+    ? easeOut(player, input, pull, surface)
+    : moveHead(player.origin, player, input, pull, surface);
   const measured = scale(sub(origin, player.origin), 1 / dt);
   const isSpeedingUp = length(measured) > length(player.velocity);
   const averagedOver = isSpeedingUp ? PULL_BUILDS_OVER : PULL_FADES_OVER;
   const velocity = lerp(player.velocity, measured, 1 - Math.exp(-dt / averagedOver));
-  return { ...player, origin, velocity, mode: 'climbing' };
+  const isStooping = player.isStooping && hasNoRoom({ ...player, origin }, input, surface);
+  return { ...player, origin, velocity, isStooping, mode: 'climbing' };
+}
+
+/** Whether the head overlaps something here. */
+const hasNoRoom = (player: Player, input: BodyInput, surface: Surface): boolean =>
+  surface.distance(headPosition(player, input)) < BODY_RADIUS - SQUEEZED;
+
+/** Someone with no room for their head may pull themselves along only if it gives them more. */
+function easeOut(player: Player, input: BodyInput, move: Vec3, surface: Surface): Vec3 {
+  const headOffset = rotateY(input.head.position, player.yaw);
+  let origin = player.origin;
+  const steps = Math.max(1, Math.ceil(length(move) / MAX_MOVE_STEP));
+  for (let i = 0; i < steps; i++) {
+    const next = addScaled(origin, move, 1 / steps);
+    const room = surface.distance(add(next, headOffset));
+    if (room < surface.distance(add(origin, headOffset))) break;
+    origin = next;
+  }
+  return origin;
 }
 
 /** While climbing only the head collides, so legs never snag on the ledge being climbed. */
@@ -204,11 +257,17 @@ function roam(player: Player, input: BodyInput, surface: Surface, dt: number): P
   else if (grounded) velocity = strideVelocity(player, input);
   else velocity = fallVelocity(player, input, jumping, dt);
 
-  const moved = moveBody(player, input, scale(velocity, dt), surface, grounded, dt);
+  const move = scale(velocity, dt);
+  const moved =
+    player.isStooping && grounded
+      ? stoopAlong(player, input, move, surface)
+      : moveBody(player, input, move, surface, grounded, dt);
+  const { origin } = moved;
   if (moved.grounded) {
-    return { ...player, origin: moved.origin, velocity: horizontal(velocity), mode: 'grounded' };
+    const isStooping = hasNoRoom({ ...player, origin }, input, surface);
+    return { ...player, origin, velocity: horizontal(velocity), isStooping, mode: 'grounded' };
   }
-  return { ...player, origin: moved.origin, velocity, mode: wings ? 'gliding' : 'airborne' };
+  return { ...player, origin, velocity, isStooping: false, mode: wings ? 'gliding' : 'airborne' };
 }
 
 /** Walking or running, wherever the stick points relative to the head. */
@@ -238,6 +297,28 @@ function glideVelocity(player: Player, direction: Vec3, dt: number): Vec3 {
   return vec3(cruise.x, vy, cruise.z);
 }
 
+/** Moves someone whose head is somewhere it does not fit: wherever their legs can go, with feet on the ground. */
+function stoopAlong(
+  player: Player,
+  input: BodyInput,
+  move: Vec3,
+  surface: Surface,
+): { origin: Vec3; grounded: boolean } {
+  const headOffset = rotateY(input.head.position, player.yaw);
+  const legOffset = vec3(headOffset.x, LEG_CENTER, headOffset.z);
+  let { origin } = player;
+  const steps = Math.max(1, Math.ceil(length(move) / MAX_MOVE_STEP));
+  for (let i = 0; i < steps; i++) {
+    const legs = add(addScaled(origin, move, 1 / steps), legOffset);
+    const clear = add(legs, pushOut(legs, surface));
+    const drop = raycast(surface, clear, DOWN, LEG_CENTER + GROUND_STICK);
+    if (drop === null) return { origin: sub(clear, legOffset), grounded: false };
+    if (surface.distance(clear) < BODY_RADIUS - SQUEEZED) break;
+    origin = add(sub(clear, legOffset), vec3(0, LEG_CENTER - drop, 0));
+  }
+  return { origin, grounded: true };
+}
+
 /**
  * Moves the whole body, keeping the feet on the ground. If the ground under the head is higher than
  * a step (the player has just hauled themselves over a ledge) the legs are ignored while the body
@@ -262,12 +343,12 @@ function moveBody(
   };
 
   /**
-   * If the ground at `at` is a step up, which way whatever is above would push the player back off it.
-   * Null if they can step up there, or need not.
+   * If there is no room for the head above the ground at `at`, or above a step up there, which way
+   * whatever is in the way would push the player back. Null if there is room.
    */
   const lowCeilingAt = (at: Vec3): Vec3 | null => {
     const ground = groundBelow(at);
-    if (ground === null || ground <= at.y || ground - at.y > STEP_HEIGHT) return null;
+    if (ground === null || Math.abs(ground - at.y) > STEP_HEIGHT) return null;
     const above = vec3(at.x, ground, at.z);
     const push = pushOut(add(above, headOffset), surface);
     if (length(push) < TOUCHING) return null;
@@ -293,27 +374,42 @@ function moveBody(
     return lowCeilingAt(aside) ? start : aside;
   };
 
+  /** How much room the head has, up to as much as it needs. */
+  const roomAt = (at: Vec3): number =>
+    Math.min(surface.distance(add(at, headOffset)), BODY_RADIUS - TOUCHING);
+
   let origin = player.origin;
   let grounded = startedGrounded;
   const steps = Math.max(1, Math.ceil(length(move) / MAX_MOVE_STEP));
   const stride = scale(move, 1 / steps);
   const maxRise = (RISE_SPEED * dt) / steps;
   for (let i = 0; i < steps; i++) {
+    const start = origin;
     origin = grounded ? strideFrom(origin, horizontal(stride)) : advance(origin, stride);
     // Still under something too low to stand up beneath, so there is no rising to the step either.
-    if (grounded && lowCeilingAt(origin)) continue;
+    if (grounded && lowCeilingAt(origin)) {
+      if (roomAt(origin) < roomAt(start)) origin = start;
+      continue;
+    }
 
     const ground = groundBelow(origin);
     const hoistingOntoLedge = ground !== null && ground - origin.y > STEP_HEIGHT;
-    if (!hoistingOntoLedge) origin = add(origin, pushOut(add(origin, legOffset), surface));
+    if (!hoistingOntoLedge) {
+      const footed = add(origin, pushOut(add(origin, legOffset), surface));
+      if (roomAt(footed) >= roomAt(origin) || footed.y <= origin.y) origin = footed;
+    }
 
     const reach = grounded ? GROUND_STICK : 0;
     const isTouchingGround = ground !== null && move.y <= 0 && ground >= origin.y - reach;
     if (isTouchingGround) {
       const isLanding = !grounded && !hoistingOntoLedge;
       const y = isLanding ? ground : Math.min(ground, origin.y + maxRise);
-      origin = vec3(origin.x, y, origin.z);
+      const risen = vec3(origin.x, y, origin.z);
+      // Not up into whatever is overhead.
+      if (y <= origin.y || roomAt(risen) >= roomAt(origin)) origin = risen;
     }
+    // A stick alone never gets anyone into a tighter spot than they were in.
+    if (grounded && roomAt(origin) < roomAt(start)) origin = start;
     grounded = isTouchingGround;
   }
   return { origin, grounded };

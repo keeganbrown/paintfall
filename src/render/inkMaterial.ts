@@ -1,5 +1,6 @@
 import { Color, ShaderMaterial } from 'three';
 import { INK } from './palette.ts';
+import { NEVER_DIPPED } from './tube.ts';
 
 /** Lit up when the player is standing in the shadow of something about to land on them. */
 const DANGER = new Color(0xd01808);
@@ -41,6 +42,7 @@ void main() {
 `;
 
 const fragmentShader = /* glsl */ `
+const float NEVER_DIPPED = ${NEVER_DIPPED.toFixed(1)};
 uniform vec3 uInk;
 uniform vec3 uPaint;
 uniform vec3 uDangerColor;
@@ -64,6 +66,8 @@ void main() {
   vec3 ink = uInk * mix(0.55, 1.7, sky * sky);
   ink += vec3(0.93, 0.95, 1.0) * mix(0.075, 0.2, uGloss) * edge * mix(0.25, 1.0, sky);
   ink += mix(0.012, 0.16, uGloss) * glint;
+  // Past where paint could reach is where light cannot.
+  ink *= 1.0 - 0.85 * clamp(vDip - NEVER_DIPPED, 0.0, 1.0);
   ink = mix(ink, uDangerColor * (0.35 + 0.65 * sky), uDanger * 0.85);
 
   vec3 paint = uPaint * mix(0.62, 1.05, sky) + 0.45 * smoothstep(0.86, 0.97, reflect(-toEye, normal).y);

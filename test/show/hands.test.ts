@@ -42,7 +42,6 @@ const IDLE: HandSituation = {
   isGripping: false,
   isSqueezing: false,
   hasGun: false,
-  isPullingTrigger: false,
   isGliding: false,
   falling: 0,
   surfaceDistance: 2,

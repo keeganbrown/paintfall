@@ -25,8 +25,11 @@ const axis = (source: XRInputSource | undefined, index: number): number => {
   return Math.abs(value) < STICK_DEADZONE ? 0 : value;
 };
 
+const pressure = (source: XRInputSource | undefined, index: number): number =>
+  source?.gamepad?.buttons[index]?.value ?? 0;
+
 const isPressed = (source: XRInputSource | undefined, index: number): boolean =>
-  (source?.gamepad?.buttons[index]?.value ?? 0) > PRESS_THRESHOLD;
+  pressure(source, index) > PRESS_THRESHOLD;
 
 /** Clicking the stick starts a run, which lasts until the stick is let go of. */
 export const keepsRunning = (
@@ -70,7 +73,7 @@ function readHand(
   source: XRInputSource | undefined,
   last: HandInput,
 ): HandInput {
-  if (!source) return { ...last, grip: false, trigger: false };
+  if (!source) return { ...last, grip: false, trigger: false, pull: 0 };
   const grip = source.gripSpace && frame.getPose(source.gripSpace, space)?.transform;
   const ray = frame.getPose(source.targetRaySpace, space)?.transform;
   return {
@@ -78,5 +81,6 @@ function readHand(
     aim: ray ? toQuat(ray.orientation) : last.aim,
     grip: isPressed(source, SQUEEZE),
     trigger: isPressed(source, TRIGGER),
+    pull: pressure(source, TRIGGER),
   };
 }

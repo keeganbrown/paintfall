@@ -54,8 +54,10 @@ import { drawShot, FULL_HOPPER, type Hopper, stepHopper } from '../core/show/hop
 import { NO_RECOIL, type Recoil, recoilFrom, stepRecoil } from '../core/show/recoil.ts';
 import { AT_REST, ease, type Spring, type Springiness, stepSpring } from '../core/show/spring.ts';
 import { landHard, STILL, type Sway, stepSway } from '../core/show/sway.ts';
+import { stepTriggerPull, type TriggerPull } from '../core/show/triggerPull.ts';
 import type { Surface } from '../core/world/surface.ts';
-import { GunView, MUZZLE } from './gunView.ts';
+import { MUZZLE } from './gunGeometry.ts';
+import { GunView } from './gunView.ts';
 import { HandView } from './handView.ts';
 import { paintColor } from './palette.ts';
 import { SleevesView } from './sleevesView.ts';
@@ -146,6 +148,7 @@ export class BodyView {
   #sway: Sway = STILL;
   #recoil: Recoil = NO_RECOIL;
   #hopper: Hopper = FULL_HOPPER;
+  #pull: TriggerPull = AT_REST;
   #open: Spring = AT_REST;
   /** From 0 (put away) to 1 (in hand). */
   #drawn = 1;
@@ -199,6 +202,7 @@ export class BodyView {
     const { x: rightward } = rotateY(velocity, -look.yaw);
     this.#sway = stepSway(this.#sway, { look, rightward, upward: velocity.y, mode, gait }, dt);
     this.#recoil = stepRecoil(this.#recoil, dt);
+    this.#pull = stepTriggerPull(this.#pull, input.hands[gunHand], dt);
     this.#open = stepSpring(this.#open, mode === 'gliding' ? 1 : 0, UNFOLD, dt);
     if (gunHand !== this.#gunHand) this.#drawn = 0;
     this.#gunHand = gunHand;
@@ -214,7 +218,6 @@ export class BodyView {
       isGripping: player.gripping[name],
       isSqueezing: input.hands[name].grip,
       hasGun,
-      isPullingTrigger: input.hands[name].trigger,
       isGliding: player.mode === 'gliding',
       falling: isInVr ? 0 : fallingShare(this.#sway),
       surfaceDistance: surface.distance(at),
@@ -238,7 +241,7 @@ export class BodyView {
     const placement = hasGun ? this.#kicked(state.shown, isInVr) : state.shown;
     const { group, material } = this.#hands[name];
     put(group, placement.position, placement.glove);
-    this.#hands[name].flex(state.fingers);
+    this.#hands[name].flex(state.fingers, hasGun ? this.#pull.value : 0);
     material.paint.copy(this.#paint);
     material.dipped = state.dip;
     material.danger = danger;
@@ -306,6 +309,7 @@ export class BodyView {
     }
     this.#muzzle = { position: muzzle, aim: multiply(fromYawPitch(player.yaw, 0), aim) };
     this.#gun.fill(this.#paint, this.#hopper);
+    this.#gun.pull = this.#pull.value;
   }
 
   #updateWings({ input, player, time, isInVr, halfWidth }: BodyScene): void {

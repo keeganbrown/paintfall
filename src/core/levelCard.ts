@@ -58,6 +58,21 @@ export function levelCard(
   };
 }
 
+/** How many letters nearer the middle another space must be to be better than the end of a sentence. */
+const SENTENCE_END = 6;
+
+/** Breaks a line that is too long near its middle, between sentences if one ends about there. */
+export function breakLine(line: string, fits: (text: string) => boolean): readonly string[] {
+  const words = line.split(' ');
+  if (fits(line) || words.length === 1) return [line];
+  const halves = words.slice(1).map((_, i) => {
+    const [first, second] = [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')];
+    const unevenness = Math.abs(first.length - second.length);
+    return { lines: [first, second], cost: unevenness - (first.endsWith('.') ? SENTENCE_END : 0) };
+  });
+  return halves.reduce((best, next) => (next.cost < best.cost ? next : best)).lines;
+}
+
 export type Reading = Readonly<{
   levelTime: number;
   /** When in the level the player set to work, by painting or moving off, if they have. */

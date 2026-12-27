@@ -47,6 +47,9 @@ const FOVEATION = 0.5;
 /** Steps are felt more strongly in a headset, so the view moves less there. */
 const VR_STEP_SHARE = 0.5;
 
+/** Half the width of the view, one metre away, below which the hands crowd what is between them. */
+const NARROW_VIEW = 0.6;
+
 /** Metres from the start of a level at which the player has clearly set off. */
 const MOVED_OFF = 2.5;
 
@@ -309,6 +312,7 @@ export class App {
       { levelTime, dismissedAt: this.#cardDismissedAt, veiled: veil.closed },
       eyes,
       player.yaw + yawOf(this.#input.head.orientation),
+      !isInVr && halfWidth < NARROW_VIEW,
     );
     this.#card.mesh.visible &&= this.isInVr || this.isFlatPlayerPresent;
     this.#veil.update(veil, eyes);

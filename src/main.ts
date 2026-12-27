@@ -42,8 +42,11 @@ function element<T extends HTMLElement>(id: string): T {
   return found as T;
 }
 
-/** What is on the page over the game, which the stylesheet arranges. */
-type ScreenName = 'title' | 'entering' | 'playing' | 'paused';
+/**
+ * What is on the page over the game, which the stylesheet arranges. While the player is `immersed` in a
+ * headset there is no menu on it, as the page can be glimpsed on the way in.
+ */
+type ScreenName = 'title' | 'entering' | 'playing' | 'paused' | 'immersed';
 
 function setScreen(name: ScreenName): void {
   document.body.dataset.state = name;
@@ -116,11 +119,12 @@ function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
   const showState = (): void => {
     const isEntering = player.isActive && document.body.dataset.state === 'title';
     hasStarted ||= player.isActive || app.isInVr;
-    if (isEntering) setScreen('entering');
+    if (app.isInVr) setScreen('immersed');
+    else if (isEntering) setScreen('entering');
     else setScreen(player.isActive ? 'playing' : hasStarted ? 'paused' : 'title');
     if (isEntering)
       void crossThreshold(element<HTMLCanvasElement>('threshold'), title.door, showState);
-    if (player.isActive) element('problem').textContent = '';
+    if (player.isActive || app.isInVr) element('problem').textContent = '';
     // The keyboard can go straight back in.
     else if (hasStarted) element('play').focus();
 

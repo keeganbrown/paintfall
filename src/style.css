@@ -30,9 +30,11 @@ dd {
   margin: 0;
 }
 
+/* Under the page, even after a headset (or its emulator) has borrowed it and put it back elsewhere. */
 #view {
   position: fixed;
   inset: 0;
+  z-index: -1;
 }
 
 /* The title has the page to itself: the world is not shown until the player goes in. */
@@ -62,6 +64,11 @@ dd {
   grid-template-rows: minmax(3rem, 1.15fr) auto minmax(1.75rem, 0.5fr) auto;
   justify-content: space-between;
   column-gap: 3rem;
+}
+
+/* In a headset there is no page, but it can be glimpsed on the way in. */
+[data-state="immersed"] #menu {
+  visibility: hidden;
 }
 
 /* The pause page fades as the player goes back in. */

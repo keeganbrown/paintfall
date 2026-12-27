@@ -1,8 +1,16 @@
 import type { Box } from './wordmark.ts';
 
 const INK = '21 20 26';
-const SMOKE_STRANDS = 3;
-const SMOKE_STEPS = 60;
+/** Folds of the smoke: how dark each is, and where it is in its own slow dance. */
+const FOLDS = [
+  { ink: 1, phase: 0 },
+  { ink: 0.6, phase: 2.1 },
+  { ink: 0.6, phase: 4.4 },
+];
+/** Each fold is laid down several times, ever narrower, which gives it a soft edge. */
+const LAYERS = Array.from({ length: 9 }, (_, i) => 1 - i / 9);
+const LAYER_INK = 0.13;
+const SMOKE_STEPS = 48;
 
 /** As shares of the door's own width and height: a cap, the door itself, and two steps. */
 const SLABS = [
@@ -42,37 +50,48 @@ export function drawDoor(context: CanvasRenderingContext2D, box: Box): void {
   context.fillRect(left, floor, width * BEYOND.width, BEYOND.reflection * height);
 }
 
-/** The same thread of ink that stands over the door in the game, rising to the top of the page. */
+/**
+ * The smoke that stands over the door in the game: narrow and dark where it leaves, then curling,
+ * spreading and thinning until it is lost at the top of the page.
+ */
 export function drawSmoke(context: CanvasRenderingContext2D, door: Box, time: number): void {
   const rise = door.y;
   if (rise <= 0) return;
   const middle = door.x + door.width / 2;
   const fade = context.createLinearGradient(0, door.y, 0, 0);
-  fade.addColorStop(0, `rgb(${INK} / 0.95)`);
-  fade.addColorStop(0.35, `rgb(${INK} / 0.5)`);
+  fade.addColorStop(0, `rgb(${INK} / 0.9)`);
+  fade.addColorStop(0.3, `rgb(${INK} / 0.55)`);
+  fade.addColorStop(0.65, `rgb(${INK} / 0.2)`);
   fade.addColorStop(1, `rgb(${INK} / 0)`);
   context.fillStyle = fade;
 
-  for (let strand = 0; strand < SMOKE_STRANDS; strand++) {
-    const left: [number, number][] = [];
-    const right: [number, number][] = [];
-    for (let step = 0; step <= SMOKE_STEPS; step++) {
-      const height = step / SMOKE_STEPS;
-      const up = (height * rise) / door.width;
-      const rising = up - time * 0.5;
-      const loose = Math.min(1, up / 3) * door.width;
-      const drift =
-        loose * (0.1 + 0.05 * up) * Math.sin(rising * 1.1 + strand * 2.1) +
-        loose * 0.06 * up * Math.sin(rising * 0.37 + strand * 0.6);
-      const turn = Math.abs(Math.sin(rising * 0.6 + strand * 2.4));
-      const halfWidth = door.width * (0.008 + 0.05 * turn * Math.min(1, up / 4));
-      left.push([middle + drift - halfWidth, door.y - height * rise]);
-      right.push([middle + drift + halfWidth, door.y - height * rise]);
+  for (const { ink, phase } of FOLDS) {
+    const spine = Array.from({ length: SMOKE_STEPS + 1 }, (_, step) => {
+      const height = (step / SMOKE_STEPS) * rise;
+      return { y: door.y - height, ...foldAt(height / door.width, time, phase) };
+    });
+    context.globalAlpha = ink * LAYER_INK;
+    for (const share of LAYERS) {
+      context.beginPath();
+      for (const { x, halfWidth, y } of spine) {
+        context.lineTo(middle + (x - halfWidth * share) * door.width, y);
+      }
+      for (const { x, halfWidth, y } of [...spine].reverse()) {
+        context.lineTo(middle + (x + halfWidth * share) * door.width, y);
+      }
+      context.fill();
     }
-    context.globalAlpha = strand === 0 ? 1 : 0.4;
-    context.beginPath();
-    for (const [px, py] of [...left, ...right.reverse()]) context.lineTo(px, py);
-    context.fill();
   }
   context.globalAlpha = 1;
+}
+
+/** Where a fold is, and how wide, all in widths of the door. `up` is how far above the door. */
+function foldAt(up: number, time: number, phase: number): { x: number; halfWidth: number } {
+  const rising = up - time * 0.5;
+  const loose = Math.min(1, up / 2.5);
+  const sway = (0.05 + 0.06 * up) * Math.sin(rising * 0.9 + 0.7);
+  const curl = (0.05 + 0.035 * up) * Math.sin(rising * 1.7 + phase);
+  // A sheet that turns as it climbs is broad, and then narrow.
+  const turn = 0.45 + 0.55 * Math.abs(Math.sin(rising * 0.7 + phase));
+  return { x: loose * (sway + curl), halfWidth: (0.05 + 0.055 * up) * turn };
 }

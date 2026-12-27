@@ -39,7 +39,7 @@ export const MUZZLE = new Vector3(0, BARREL_Y, MUZZLE_Z);
 
 /** Half-widths along the barrel, from the back of the gun to the muzzle. */
 const PROFILE: readonly (readonly [z: number, radius: number])[] = [
-  [0.056, 0.0001],
+  [0.056, 0],
   [0.0555, 0.0045],
   [0.053, 0.0082],
   [0.046, 0.0122],
@@ -65,7 +65,7 @@ const PROFILE: readonly (readonly [z: number, radius: number])[] = [
   [MUZZLE_Z, 0.0054],
   [-0.1945, 0.0044],
   [-0.186, 0.004],
-  [-0.186, 0.0001],
+  [-0.186, 0],
 ];
 
 const barrel = (): BufferGeometry =>
@@ -87,7 +87,7 @@ const handle = (): BufferGeometry =>
       ring(-0.052, 0.012, 0.0198, 0.001),
       ring(-0.0555, 0.0114, 0.019, 0.001),
       ring(-0.0575, 0.009, 0.0155, 0.001),
-      ring(-0.058, 0.0001, 0.0001, 0.001),
+      ring(-0.058, 0, 0, 0.001),
     ],
     SIDES,
   )
@@ -125,7 +125,7 @@ function hopperFittings(): BufferGeometry[] {
   );
   const cap = tube(
     [
-      ring(0.0005, 0.0001),
+      ring(0.0005, 0),
       ring(0, 0.0118),
       ring(-0.0012, 0.013),
       ring(-0.0042, 0.0128),
@@ -134,7 +134,7 @@ function hopperFittings(): BufferGeometry[] {
       ring(-0.0092, 0.004),
       ring(-0.0112, 0.0046),
       ring(-0.013, 0.0034),
-      ring(-0.0135, 0.0001),
+      ring(-0.0135, 0),
     ],
     SIDES,
   );

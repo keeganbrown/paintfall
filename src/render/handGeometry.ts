@@ -157,7 +157,7 @@ const palmSkin = (): BufferGeometry =>
       ring(-0.021, 0.0335, 0.0102, 0.0295, 2.3),
       ring(-0.027, 0.029, 0.007, 0.0295, 2.2),
       ring(-0.03, 0.021, 0.0035, 0.0295, 2.2),
-      ring(-0.031, 0.01, 0.0001, 0.0295, 2.2),
+      ring(-0.031, 0.01, 0, 0.0295, 2.2),
     ],
     PALM_SIDES,
   );
@@ -166,13 +166,13 @@ const palmSkin = (): BufferGeometry =>
 const thumbMound = (): BufferGeometry =>
   tube(
     [
-      ring(0.034, 0.0001),
+      ring(0.034, 0),
       ring(0.03, 0.009),
       ring(0.018, 0.0158, 0.0145),
       ring(0.002, 0.0168, 0.0152),
       ring(-0.014, 0.0142, 0.0132),
       ring(-0.026, 0.008),
-      ring(-0.03, 0.0001),
+      ring(-0.03, 0),
     ],
     FINGER_SIDES,
   )
@@ -183,7 +183,7 @@ const thumbMound = (): BufferGeometry =>
 const cuffSkin = (): BufferGeometry =>
   tube(
     [
-      ring(0.116, 0.0001, 0.0001, 0.028),
+      ring(0.116, 0, 0, 0.028),
       ring(0.118, 0.025, 0.0195, 0.028),
       ring(0.1215, 0.0255, 0.02, 0.028),
       ring(0.1235, 0.0268, 0.0213, 0.028),

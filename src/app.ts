@@ -89,6 +89,8 @@ export class App {
     this.#levels = new LevelsAhead(seed, createLevelBuilder());
     this.game = new Game(seed, levelNumber, (number) => this.#levels.take(number));
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
+    // Asking whether a shader compiled means waiting for the answer, the first time each is used.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
     this.renderer.xr.enabled = true;
     this.renderer.xr.setReferenceSpaceType('local-floor');

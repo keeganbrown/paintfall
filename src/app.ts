@@ -25,6 +25,7 @@ import { type FlatControls, FlatPilot, IDLE_CONTROLS } from './core/pilot/flatPi
 import { type BodyInput, RESTING_INPUT } from './core/player/bodyInput.ts';
 import { eyeRise, type Gait, STANDING, stepGait } from './core/player/gait.ts';
 import { headPosition } from './core/player/player.ts';
+import { type Veil, veilOver } from './core/veil.ts';
 import type { Level } from './core/world/level.ts';
 import { shadowStrength } from './core/world/skyfall.ts';
 import { pulseHand, VrInput } from './input/vrInput.ts';
@@ -229,12 +230,17 @@ export class App {
     this.#wind.update(head, player.velocity, player.mode === 'climbing');
     this.#card.update(levelTime, head, player.yaw + yawOf(this.#input.head.orientation));
     this.#card.mesh.visible &&= this.isInVr || this.isFlatPlayerPresent;
-    this.#veil.update(this.game.doom, head);
+    this.#veil.update(this.#veilNow(head), head);
     this.#exit.update(this.game.time, head);
     this.#world.update(sky, levelTime, threat?.drop ?? null);
     const facing = multiply(fromYawPitch(player.yaw, 0), this.#input.head.orientation);
     this.sound.update(sky, levelTime, head, facing);
     this.renderer.render(this.#scene, this.#camera);
+  }
+
+  #veilNow(head: Vec3): Veil {
+    const { journey, levelTime, doom, level } = this.game;
+    return veilOver({ journey, levelTime, falling: doom, exit: level.exit, head });
   }
 
   #resize(): void {

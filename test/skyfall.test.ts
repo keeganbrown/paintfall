@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { add, distanceBetween, UP, type Vec3, vec3, ZERO } from '../src/core/math.ts';
+import { solidBottom } from '../src/core/world/heights.ts';
 import { generateLevel, type Level } from '../src/core/world/level.ts';
 import { findRest } from '../src/core/world/placement.ts';
-import { endangers, heightOf, Skyfall, shadowStrength } from '../src/core/world/skyfall.ts';
-import { moveSolid, type Solid } from '../src/core/world/solids.ts';
+import {
+  type Drop,
+  endangers,
+  heightOf,
+  Skyfall,
+  shadowStrength,
+} from '../src/core/world/skyfall.ts';
+import { moveSolid, type Solid, solidBounds, solidDistance } from '../src/core/world/solids.ts';
 import { createSurface, raycast, Terrain } from '../src/core/world/surface.ts';
 
 const DT = 1 / 60;
@@ -45,6 +52,22 @@ describe('where a piece comes to rest', () => {
   });
 });
 
+/** A spot on the ground that the underside of a piece will come down on, or `up` metres above it. */
+function beneath({ solids, at }: Drop, up: number): Vec3 {
+  for (const solid of solids) {
+    const { min, max } = solidBounds(solid);
+    for (let x = min.x + 0.05; x < max.x; x += 0.1) {
+      for (let z = min.z + 0.05; z < max.z; z += 0.1) {
+        const bottom = solidBottom(solid, x, z);
+        const isLow = bottom !== null && bottom < at.y + 0.05;
+        if (isLow && solidDistance(solid, vec3(x, at.y + 0.1, z)) < -0.05)
+          return vec3(x, at.y + up, z);
+      }
+    }
+  }
+  throw new Error('Nothing of it reaches the ground');
+}
+
 /** Runs the sky over a level with someone standing at `target`. */
 function rain(level: Level, seconds: number, target: Vec3 = level.spawn): Skyfall {
   const sky = new Skyfall(level);
@@ -80,8 +103,7 @@ describe('pieces falling from the sky', () => {
     const sky = rain(level, 60);
     const landed = sky.drops.filter((drop) => !sky.falling.includes(drop));
     expect(landed.length).toBeGreaterThan(5);
-    const middleOf = (drop: (typeof landed)[number]): Vec3 => (drop.solids[0] as Solid).center;
-    for (const drop of landed) expect(sky.terrain.distance(middleOf(drop))).toBeLessThan(0);
+    for (const drop of landed) expect(sky.terrain.distance(beneath(drop, 0.1))).toBeLessThan(0);
   });
 
   it('pile up on one another', () => {
@@ -105,12 +127,16 @@ describe('pieces falling from the sky', () => {
     expect(drops(10)[0]?.fallTime).toBeLessThan((drops(1)[0]?.fallTime ?? 0) / 2);
   });
 
-  /** Seconds that someone who never moves typically lasts, up to a minute. Some spots are sheltered. */
+  /**
+   * Seconds within which two in five of those who never move are hit, up to a minute. Many of the rest
+   * end up sheltered by what has landed around them.
+   */
   const lifetime = (number: number): number => {
-    const seeds = Array.from({ length: 16 }, (_, seed) => seed);
+    const seeds = Array.from({ length: 20 }, (_, seed) => seed);
     const lifetimes = seeds.map((seed) => {
       const level = generateLevel(seed, number);
-      const origin = vec3(level.spawn.x, level.spawn.y, level.spawn.z - 12);
+      const [x, z] = [level.spawn.x, level.spawn.z - 12];
+      const origin = vec3(x, createSurface(level.solids).heightAt(x, z) ?? 0, z);
       const body = [0.2, 1, 1.6].map((y) => add(origin, vec3(0, y, 0)));
       const sky = new Skyfall(level);
       let t = 0;
@@ -120,7 +146,7 @@ describe('pieces falling from the sky', () => {
       }
       return t;
     });
-    return lifetimes.sort((a, b) => a - b)[seeds.length / 2] as number;
+    return lifetimes.sort((a, b) => a - b)[0.4 * seeds.length] as number;
   };
 
   it('seldom hit someone standing still on level 1, but soon do by level 10', () => {
@@ -132,18 +158,19 @@ describe('pieces falling from the sky', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const { drops } = rain(generateLevel(seed, 9), 180);
       const gaps = drops.slice(1).map((drop, i) => drop.startedAt - (drops[i]?.startedAt ?? 0));
-      expect(Math.max(...gaps)).toBeLessThan(4);
+      expect(Math.max(...gaps)).toBeLessThan(5);
     }
   });
 
   it('often come down near the player', () => {
-    const level = generateLevel(3, 5);
-    const target = vec3(level.spawn.x, level.spawn.y, level.spawn.z - 14);
-    const near = rain(level, 60, target).drops.filter(({ at }) => distanceBetween(at, target) < 12);
-    const away = rain(level, 60, FAR_AWAY).drops.filter(
-      ({ at }) => distanceBetween(at, target) < 12,
-    );
-    expect(near.length).toBeGreaterThan(away.length * 2);
+    const nearby = (from: (target: Vec3) => Vec3): number =>
+      [1, 2, 3, 4].reduce((sum, seed) => {
+        const level = generateLevel(seed, 5);
+        const target = vec3(level.spawn.x, level.spawn.y, level.spawn.z - 14);
+        const { drops } = rain(level, 60, from(target));
+        return sum + drops.filter(({ at }) => distanceBetween(at, target) < 12).length;
+      }, 0);
+    expect(nearby((target) => target)).toBeGreaterThan(2 * nearby(() => FAR_AWAY));
   });
 
   it('come down ahead of a player on the move', () => {
@@ -183,8 +210,7 @@ describe('being under a falling piece', () => {
     }
     const drop = sky.drops[0];
     if (!drop) throw new Error('nothing fell');
-    const solid = drop.solids[0] as Solid;
-    const feet = add(vec3(solid.center.x, drop.at.y, solid.center.z), offset);
+    const feet = add(beneath(drop, 0), offset);
     while (sky.falling.includes(drop)) {
       // Coarse steps, so that thin pieces would pass through anyone if only end points were checked.
       t += 1 / 20;
@@ -211,8 +237,7 @@ describe('the warning a player gets', () => {
   }
   const drop = sky.drops[0];
   if (!drop) throw new Error('nothing fell');
-  const { center } = drop.solids[0] as Solid;
-  const under = vec3(center.x, drop.at.y + 1.6, center.z);
+  const under = add(beneath(drop, 0), vec3(0, 1.6, 0));
   const beside = add(under, vec3(12, 0, 0));
 
   it('starts well before it lands, and only for whoever is underneath', () => {

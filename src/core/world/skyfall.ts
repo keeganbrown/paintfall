@@ -1,5 +1,6 @@
 import { addScaled, clamp, type Vec3, vec3 } from '../math.ts';
 import { createRng, type Rng } from '../rng.ts';
+import { footprintDistance, footprintsOf } from './footprint.ts';
 import type { Level } from './level.ts';
 import {
   findRest,
@@ -8,10 +9,11 @@ import {
   keepsWayClear,
   type Shape,
   spotOn,
+  studyUnderside,
 } from './placement.ts';
-import { moveSolid, type Solid, solidBounds, solidDistance } from './solids.ts';
+import { moveSolid, type Solid } from './solids.ts';
 import { type Storm, stormOf } from './storm.ts';
-import { gradient, type Surface, Terrain } from './surface.ts';
+import { Cluster, gradient, MAX_DISTANCE, type Surface, Terrain } from './surface.ts';
 
 /** A piece of the world that has fallen from the sky, or is on its way down. */
 export type Drop = Readonly<{
@@ -28,6 +30,8 @@ export type Drop = Readonly<{
   paintBefore: number;
 }>;
 
+type Spot = Readonly<{ island: Island; x: number; z: number }>;
+
 /** Whoever the pieces are aimed at. */
 export type Quarry = Readonly<{ origin: Vec3; velocity: Vec3 }>;
 
@@ -36,9 +40,10 @@ const FALL_HEIGHT = 70;
 const FIRST_DROP_AT = 4;
 
 /** Spots to try near the player before settling for anywhere. */
-const AIMED_ATTEMPTS = 20;
+const AIMED_ATTEMPTS = 40;
 /** Spots to try in all before giving up on a piece, so that an awkward one cannot hold up the rest. */
 const MAX_ATTEMPTS = 60;
+const GLANCES_PER_STEP = 5;
 /** How far a player may be below an island's top and still count as on it. */
 const ISLAND_REACH = 3;
 /** Nothing comes to rest with its base higher than this above the island. */
@@ -70,10 +75,9 @@ export const endangers = (
   head: Vec3,
   clearance = BODY_CLEARANCE,
 ): boolean =>
-  solids.some(
-    (solid) =>
-      solidBounds(solid).min.y < head.y &&
-      solidDistance(solid, vec3(head.x, solid.center.y, head.z)) < clearance,
+  footprintsOf(solids).some(
+    (footprint) =>
+      footprint.bottom < head.y && footprintDistance(footprint, head.x, head.z) < clearance,
   );
 
 /** A piece that will hit the player unless they move. */
@@ -92,6 +96,8 @@ export class Skyfall {
   readonly #settled: Terrain;
   readonly #drops: Drop[] = [];
   #falling: readonly Drop[] = [];
+  /** The solid parts of whatever is falling, for measuring distances to. */
+  readonly #bodies = new Map<Drop, Cluster>();
   /** Pieces that moved during the last step, including any that landed. */
   #moved: readonly Drop[] = [];
   #time = 0;
@@ -132,6 +138,8 @@ export class Skyfall {
     this.#lastTime = this.#time;
     this.#time = time;
     if (time >= this.#nextDropAt) this.#release(quarry, paintSoFar);
+    else this.#prepareShape();
+    for (const drop of this.landed) this.#bodies.delete(drop);
     this.#moved = this.#falling;
     this.#falling = this.#moved.filter((drop) => time < drop.startedAt + drop.fallTime);
     for (const drop of this.landed) this.terrain.add(drop.solids);
@@ -142,7 +150,7 @@ export class Skyfall {
     return this.#moved.some((drop) => {
       const highest = heightOf(drop, this.#lastTime);
       for (let height = heightOf(drop, this.#time); height <= highest; height += SWEEP_STEP) {
-        if (points.some((p) => gapTo(drop, height, p) < HIT_MARGIN)) return true;
+        if (points.some((p) => this.#gapTo(drop, height, p, HIT_MARGIN) < HIT_MARGIN)) return true;
       }
       return false;
     });
@@ -166,17 +174,23 @@ export class Skyfall {
   }
 
   #nearest(p: Vec3): { gap: number; drop: Drop | null } {
-    let nearest: { gap: number; drop: Drop | null } = { gap: Number.POSITIVE_INFINITY, drop: null };
+    let nearest: { gap: number; drop: Drop | null } = { gap: MAX_DISTANCE, drop: null };
     for (const drop of this.#falling) {
-      const gap = gapTo(drop, heightOf(drop, this.#time), p);
+      const gap = this.#gapTo(drop, heightOf(drop, this.#time), p, nearest.gap);
       if (gap < nearest.gap) nearest = { gap, drop };
     }
     return nearest;
   }
 
+  /** Distance from `p` to a piece that is `height` above where it will land, or `limit` if less. */
+  #gapTo(drop: Drop, height: number, p: Vec3, limit: number): number {
+    const atRest = vec3(p.x, p.y - height, p.z);
+    return this.#bodies.get(drop)?.distance(atRest, limit) ?? limit;
+  }
+
   /**
-   * Lets the next piece go, if a suitable spot turns up. Only one spot is tried per step, because
-   * checking what is under it takes a while.
+   * Lets the next piece go, if a suitable spot turns up. Only one spot is looked into per step,
+   * because checking what is under it takes a while.
    */
   #release(quarry: Quarry, paintBefore: number): void {
     const { shapes } = this.#level;
@@ -186,10 +200,9 @@ export class Skyfall {
       this.#prepareNext();
       return;
     }
-    this.#attemptsLeft--;
-    const { island, x, z } = this.#pickSpot(quarry);
-    // Whether it is in the way depends only on where it is on the map, not how high up.
-    if (!keepsWayClear(moveAll(shape, vec3(x, 0, z)), this.#level)) return;
+    const spot = this.#findClearSpot(quarry, shape);
+    if (!spot) return;
+    const { island, x, z } = spot;
     const rest = findRest(shape, x, z, this.#settled, island.center.y + MAX_PILE);
     if (!rest?.isSteady) return;
 
@@ -204,10 +217,30 @@ export class Skyfall {
     };
     this.#settled.add(drop.solids);
     this.#drops.push(drop);
+    this.#bodies.set(drop, new Cluster(drop.solids));
     this.#falling = [...this.#falling, drop];
     this.#prepareNext();
     // Counted from when this piece was due, not when a spot was found, so that delays do not add up.
     this.#nextDropAt += this.#storm.interval * this.#rng.range(0.7, 1.3);
+  }
+
+  /**
+   * A spot where the shape would not be in the way, which depends only on where it is on the map, and
+   * not how high up. That is quick to tell, so several can be tried per step.
+   */
+  #findClearSpot(quarry: Quarry, shape: Shape): Spot | null {
+    for (let i = 0; i < GLANCES_PER_STEP && this.#attemptsLeft > 0; i++) {
+      this.#attemptsLeft--;
+      const spot = this.#pickSpot(quarry);
+      if (keepsWayClear(shape, spot.x, spot.z, this.#level)) return spot;
+    }
+    return null;
+  }
+
+  /** Spreads the work of finding a spot over more than one step. */
+  #prepareShape(): void {
+    const shape = this.#level.shapes[this.#nextShape];
+    if (shape) studyUnderside(shape);
   }
 
   #prepareNext(): void {
@@ -216,7 +249,7 @@ export class Skyfall {
     this.#aimedAttemptsLeft = this.#rng.next() < this.#storm.aimedShare ? AIMED_ATTEMPTS : 0;
   }
 
-  #pickSpot({ origin, velocity }: Quarry): { island: Island; x: number; z: number } {
+  #pickSpot({ origin, velocity }: Quarry): Spot {
     const { islands } = this.#level;
     // Anywhere from where the player is to where they will be when it lands, if they keep going.
     const lead = this.#rng.next() * this.#storm.fallTime;
@@ -247,10 +280,3 @@ const isOver = ({ center, halfWidth, halfLength }: Island, p: Vec3): boolean =>
   Math.abs(p.x - center.x) < halfWidth &&
   Math.abs(p.z - center.z) < halfLength &&
   p.y > center.y - ISLAND_REACH;
-
-function gapTo({ solids }: Drop, height: number, p: Vec3): number {
-  const atRest = vec3(p.x, p.y - height, p.z);
-  let gap = Number.POSITIVE_INFINITY;
-  for (const solid of solids) gap = Math.min(gap, solidDistance(solid, atRest));
-  return gap;
-}

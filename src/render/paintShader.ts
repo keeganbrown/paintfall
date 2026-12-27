@@ -281,13 +281,24 @@ vec3 lit(vec3 paint, vec3 normal, vec3 lean) {
   return mix(color, vec3(1.0), clamp(key + 0.18 * room, 0.0, 1.0));
 }
 
-/** Signed distance, across the map, from a point to a solid's outline. */
+/** Distance, across the map, to part of a ring. Matches sectorDistance in the core. */
+float ringOutline(vec2 p, float outer, float inner, float halfAngle) {
+  float around = max(length(p) - outer, inner - length(p));
+  float past = abs(p.x) * cos(halfAngle) + p.y * sin(halfAngle);
+  float along = abs(p.x) * sin(halfAngle) - p.y * cos(halfAngle);
+  float beside = max(max(inner - along, along - outer), 0.0);
+  return past > 0.0 ? length(vec2(past, beside)) : around;
+}
+
+/** Signed distance, across the map, from a point to a footprint's outline. */
 float outline(vec2 p, vec4 place, vec4 shape) {
   p -= place.xy;
-  if (shape.w > 0.5) return length(p) - shape.x;
+  if (shape.w > 0.5 && shape.w < 1.5) return length(p) - shape.x;
   float c = cos(shape.z);
   float s = sin(shape.z);
-  vec2 gap = abs(mat2(c, s, -s, c) * p) - shape.xy;
+  p = mat2(c, s, -s, c) * p;
+  if (shape.w > 1.5) return ringOutline(p, shape.x, shape.y, shape.w - 2.0);
+  vec2 gap = abs(p) - shape.xy;
   return length(max(gap, 0.0)) + min(max(gap.x, gap.y), 0.0);
 }
 

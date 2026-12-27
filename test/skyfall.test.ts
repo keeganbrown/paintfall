@@ -21,6 +21,11 @@ describe('where a piece comes to rest', () => {
     expect(findRest([slab], 2.5, 0, terrain)?.height).toBeCloseTo(3);
   });
 
+  it('is nowhere if that is higher than allowed', () => {
+    expect(findRest([slab], 5, 0, terrain, 2.9)).toBeNull();
+    expect(findRest([slab], 5, 0, terrain, 3.1)?.height).toBeCloseTo(3);
+  });
+
   it('is only steady if its middle is held up, by more than a sliver', () => {
     expect(findRest([slab], 5, 0, terrain)?.isSteady).toBe(true);
     expect(findRest([slab], 2.5, 0, terrain)?.isSteady).toBe(false);
@@ -92,12 +97,35 @@ describe('pieces falling from the sky', () => {
     for (const { at } of drops) expect(at.y).toBeLessThan(16);
   });
 
-  it('come thicker in later levels, but no faster', () => {
+  it('come thicker and faster in later levels', () => {
     const drops = (number: number) => rain(generateLevel(3, number), 40).drops;
-    const counts = [1, 2, 4, 6, 8].map((number) => drops(number).length);
+    const counts = [1, 2, 4, 6, 8, 12, 50].map((number) => drops(number).length);
     expect(counts).toEqual([...counts].sort((a, b) => a - b));
     expect(counts.at(-1)).toBeGreaterThan((counts[0] as number) * 5);
-    expect(drops(8)[0]?.fallTime).toBe(drops(1)[0]?.fallTime);
+    expect(drops(10)[0]?.fallTime).toBeLessThan((drops(1)[0]?.fallTime ?? 0) / 2);
+  });
+
+  /** Seconds that someone who never moves typically lasts, up to a minute. Some spots are sheltered. */
+  const lifetime = (number: number): number => {
+    const seeds = Array.from({ length: 16 }, (_, seed) => seed);
+    const lifetimes = seeds.map((seed) => {
+      const level = generateLevel(seed, number);
+      const origin = vec3(level.spawn.x, level.spawn.y, level.spawn.z - 12);
+      const body = [0.2, 1, 1.6].map((y) => add(origin, vec3(0, y, 0)));
+      const sky = new Skyfall(level);
+      let t = 0;
+      while (t < 60 && !sky.hits(body)) {
+        t += DT;
+        sky.advance(t, { origin, velocity: ZERO }, 0);
+      }
+      return t;
+    });
+    return lifetimes.sort((a, b) => a - b)[seeds.length / 2] as number;
+  };
+
+  it('seldom hit someone standing still on level 1, but soon do by level 10', () => {
+    expect(lifetime(1)).toBeGreaterThan(40);
+    expect(lifetime(10)).toBeLessThan(15);
   });
 
   it('keep coming even when space is running out', () => {

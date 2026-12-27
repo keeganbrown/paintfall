@@ -11,7 +11,7 @@ import {
   type Way,
 } from './placement.ts';
 import { type Bounds, mergeBounds, moveSolid, type Solid, solidBounds } from './solids.ts';
-import { dropCount } from './storm.ts';
+import { stormOf } from './storm.ts';
 import { Terrain } from './surface.ts';
 
 /**
@@ -77,7 +77,7 @@ export function generateLevel(seed: number, number = 1): Level {
     seed,
     number,
     solids,
-    shapes: Array.from({ length: dropCount(number) }, () => buildShape(rng)),
+    shapes: Array.from({ length: stormOf(number).pieces }, () => buildShape(rng)),
     islands,
     spawn,
     exit,

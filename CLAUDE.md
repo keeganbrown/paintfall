@@ -38,9 +38,10 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   case and a mesh in `render/worldView.ts`, and is then climbable and paintable.
 - **Pieces fall from the sky** (`core/world/skyfall.ts`) and stay where they land, on the ground or on
   each other. `Skyfall.terrain` holds only what is standing still, and is what players walk on and
-  climb; `Skyfall.targets` adds what is falling, for paint to hit. How often they fall is in
-  `storm.ts`; where they may land is in `placement.ts`, which keeps the start, launch tower tops and
-  exit clear so that a level can always be finished.
+  climb; `Skyfall.targets` adds what is falling, for paint to hit. How often, how fast and how well
+  aimed they are is all set by one curve in `storm.ts`, which gets harder with every level. Where they
+  may land is in `placement.ts`, which keeps the start, launch tower tops and exit clear so that a
+  level can always be finished.
 - **A shadow marks exactly where a falling piece will hit someone** (`render/shadowUniforms.ts` and
   `shadowed` in the paint shader). The light is straight overhead, so it is the piece's outline on
   the map; it is left off ground too far below to be in danger, such as inside an arch. It turns red
@@ -53,7 +54,8 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
 - **Paint** (`core/paint/splatStore.ts`, `render/paintShader.ts`): splats are listed per 2 m cell in
   a texture, at the position they have once their piece has landed, so paint falls with it; each pixel checks the splats in its own cell. The store's array layout and the shader's
   indexing must change together.
-- **Movement feel** lives in `core/player/tuning.ts`. Launch towers are sized in
+- **Movement feel** lives in `core/player/tuning.ts`, including how far letting go of a wall mid-pull
+  throws the player. Launch towers are sized in
   `core/world/level.ts` for a much shorter glide than those numbers allow.
 
 ## Playing the game as an agent
@@ -86,7 +88,8 @@ npm run pilot -- --vr --seed 3 \
 - Falling off the world is death, and so is being landed on: the game goes back to level 1.
   `state().journey` says how far the run has got and how the last one ended (`death`).
 - `pilot.autopilot()` plays toward the exit by itself in either mode. It is good for reaching a
-  later point quickly. It dodges what it can, but is still crushed in a few percent of levels, so its failing does not prove that a level is impossible.
+  later point quickly. It dodges what it can, but is crushed on about a quarter of its tries at
+  level 10 and over half by level 50, so its failing does not prove that a level is impossible.
 
 ## Testing
 

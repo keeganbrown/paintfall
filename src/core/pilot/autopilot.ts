@@ -20,7 +20,7 @@ const LET_GO_EVERY = 3;
 const SAFE_GAP = 1;
 const HEAD_HEIGHT = 1.6;
 const ESCAPE_LOOKAHEAD = 2;
-/** Turns to try from straight away from the piece, if there is no floor that way. */
+/** Turns to try from straight away from the piece, if that way is not open. */
 const ESCAPE_TURNS = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4];
 
 /**
@@ -39,8 +39,11 @@ export class Autopilot {
   steer({ level, player, surface, sky }: Game, dt: number): FlatControls {
     if (level !== this.#level) this.#begin(level);
     const target = this.#currentTarget(level, player);
-    const wayOut = player.mode === 'grounded' ? escapeHeading(player, sky) : null;
-    if (wayOut !== null) return { ...IDLE_CONTROLS, yaw: wayOut - player.yaw, moveY: 1, run: true };
+    const wayOut = escapeHeading(player, sky);
+    // On foot this is a dash. Off the ground, it is letting go and gliding clear.
+    if (wayOut !== null) {
+      return { ...IDLE_CONTROLS, yaw: wayOut - player.yaw, moveY: 1, run: true, glide: true };
+    }
 
     const offset = sub(target, player.origin);
     this.#watchProgress(length(offset), dt);
@@ -112,8 +115,8 @@ export class Autopilot {
   }
 }
 
-/** The way to run to get out from under whatever is about to land on the player, if anything is. */
-function escapeHeading({ origin }: Player, sky: Skyfall): number | null {
+/** The way to get out from under whatever is about to land on the player, if anything is. */
+function escapeHeading({ origin, mode }: Player, sky: Skyfall): number | null {
   const threat = sky.threatTo(add(origin, vec3(0, HEAD_HEIGHT, 0)), SAFE_GAP);
   if (!threat) return null;
   const { at } = threat.drop;
@@ -123,6 +126,10 @@ function escapeHeading({ origin }: Player, sky: Skyfall): number | null {
     const floor = sky.terrain.heightAt(ahead.x, ahead.z);
     return floor !== null && Math.abs(floor - origin.y) < CHEST_HEIGHT;
   };
-  const turn = ESCAPE_TURNS.find((candidate) => hasFloor(away + candidate)) ?? 0;
+  const chest = add(origin, vec3(0, CHEST_HEIGHT, 0));
+  const hasRoom = (heading: number): boolean =>
+    raycast(sky.terrain, chest, rotateY(FORWARD, heading), ESCAPE_LOOKAHEAD) === null;
+  const isOpen = mode === 'grounded' ? hasFloor : hasRoom;
+  const turn = ESCAPE_TURNS.find((candidate) => isOpen(away + candidate)) ?? 0;
   return away + turn;
 }

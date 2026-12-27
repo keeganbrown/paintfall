@@ -10,7 +10,7 @@ import {
   spotOn,
 } from './placement.ts';
 import { moveSolid, type Solid, solidBounds, solidDistance } from './solids.ts';
-import { dropInterval, FALL_TIME } from './storm.ts';
+import { type Storm, stormOf } from './storm.ts';
 import { gradient, type Surface, Terrain } from './surface.ts';
 
 /** A piece of the world that has fallen from the sky, or is on its way down. */
@@ -35,9 +35,6 @@ export type Quarry = Readonly<{ origin: Vec3; velocity: Vec3 }>;
 const FALL_HEIGHT = 70;
 const FIRST_DROP_AT = 4;
 
-/** The share of pieces that come down near the player, wherever they are. */
-const AIMED_SHARE = 0.5;
-const AIM_RADIUS = 6;
 /** Spots to try near the player before settling for anywhere. */
 const AIMED_ATTEMPTS = 20;
 /** Spots to try in all before giving up on a piece, so that an awkward one cannot hold up the rest. */
@@ -89,6 +86,7 @@ export class Skyfall {
   /** Everything that paint can hit, which includes pieces still falling. */
   readonly targets: Surface;
   readonly #level: Level;
+  readonly #storm: Storm;
   readonly #rng: Rng;
   /** The terrain as it will be once everything in the air has landed. */
   readonly #settled: Terrain;
@@ -105,6 +103,7 @@ export class Skyfall {
 
   constructor(level: Level) {
     this.#level = level;
+    this.#storm = stormOf(level.number);
     this.#rng = createRng(level.seed * 104729 + level.number);
     this.terrain = new Terrain(level.solids);
     this.#settled = new Terrain(level.solids);
@@ -178,7 +177,7 @@ export class Skyfall {
    * checking what is under it takes a while.
    */
   #release(quarry: Quarry, paintBefore: number): void {
-    const { shapes, number } = this.#level;
+    const { shapes } = this.#level;
     const shape = shapes[this.#nextShape];
     if (!shape) return;
     if (this.#attemptsLeft === 0) {
@@ -189,8 +188,8 @@ export class Skyfall {
     const { island, x, z } = this.#pickSpot(quarry);
     // Whether it is in the way depends only on where it is on the map, not how high up.
     if (!keepsWayClear(moveAll(shape, vec3(x, 0, z)), this.#level)) return;
-    const rest = findRest(shape, x, z, this.#settled);
-    if (!rest?.isSteady || rest.height > island.center.y + MAX_PILE) return;
+    const rest = findRest(shape, x, z, this.#settled, island.center.y + MAX_PILE);
+    if (!rest?.isSteady) return;
 
     const at = vec3(x, rest.height, z);
     const drop: Drop = {
@@ -198,26 +197,27 @@ export class Skyfall {
       at,
       solids: moveAll(shape, at),
       startedAt: this.#time,
-      fallTime: FALL_TIME,
+      fallTime: this.#storm.fallTime,
       paintBefore,
     };
     this.#settled.add(drop.solids);
     this.#drops.push(drop);
     this.#falling = [...this.#falling, drop];
     this.#prepareNext();
-    this.#nextDropAt = this.#time + dropInterval(number) * this.#rng.range(0.7, 1.3);
+    // Counted from when this piece was due, not when a spot was found, so that delays do not add up.
+    this.#nextDropAt += this.#storm.interval * this.#rng.range(0.7, 1.3);
   }
 
   #prepareNext(): void {
     this.#nextShape++;
     this.#attemptsLeft = MAX_ATTEMPTS;
-    this.#aimedAttemptsLeft = this.#rng.next() < AIMED_SHARE ? AIMED_ATTEMPTS : 0;
+    this.#aimedAttemptsLeft = this.#rng.next() < this.#storm.aimedShare ? AIMED_ATTEMPTS : 0;
   }
 
   #pickSpot({ origin, velocity }: Quarry): { island: Island; x: number; z: number } {
     const { islands } = this.#level;
     // Anywhere from where the player is to where they will be when it lands, if they keep going.
-    const lead = this.#rng.next() * FALL_TIME;
+    const lead = this.#rng.next() * this.#storm.fallTime;
     const target = addScaled(origin, velocity, lead);
     const beneath = islands.find((island) => isOver(island, origin));
     if (!beneath || this.#aimedAttemptsLeft === 0) {
@@ -227,7 +227,7 @@ export class Skyfall {
     }
     this.#aimedAttemptsLeft--;
     const angle = this.#rng.range(0, 2 * Math.PI);
-    const distance = AIM_RADIUS * Math.sqrt(this.#rng.next());
+    const distance = this.#storm.aimRadius * Math.sqrt(this.#rng.next());
     const { center } = beneath;
     const halfWidth = beneath.halfWidth * ISLAND_INTERIOR;
     const halfLength = beneath.halfLength * ISLAND_INTERIOR;

@@ -41,13 +41,24 @@ export type Rest = Readonly<{ height: number; isSteady: boolean }>;
 
 /**
  * Drops a shape at (x, z) until the first part of its underside meets something. Null if there is
- * nothing below. Whatever a shape has below its base is allowed to bury itself.
+ * nothing below, or if it would come to rest higher than `highest`. Whatever a shape has below its
+ * base is allowed to bury itself.
  */
-export function findRest(shape: Shape, x: number, z: number, terrain: Terrain): Rest | null {
-  const soles = undersideOf(shape).map(({ x: dx, z: dz, bottom }) => {
+export function findRest(
+  shape: Shape,
+  x: number,
+  z: number,
+  terrain: Terrain,
+  highest = Number.POSITIVE_INFINITY,
+): Rest | null {
+  const soles: { x: number; z: number; bottom: number; contactAt: number | null }[] = [];
+  for (const { x: dx, z: dz, bottom } of undersideOf(shape)) {
     const ground = terrain.heightAt(x + dx, z + dz);
-    return { x: dx, z: dz, bottom, contactAt: ground === null ? null : ground - bottom };
-  });
+    const contactAt = ground === null ? null : ground - bottom;
+    // Checking every point takes a while, so stop as soon as the answer is known.
+    if (contactAt !== null && contactAt > highest) return null;
+    soles.push({ x: dx, z: dz, bottom, contactAt });
+  }
   const heights = soles.flatMap(({ contactAt }) => (contactAt === null ? [] : [contactAt]));
   if (heights.length === 0) return null;
   const height = heights.reduce((a, b) => Math.max(a, b));

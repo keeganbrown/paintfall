@@ -1,5 +1,4 @@
 import { SLOTS_PER_CELL, SPLAT_REACH, TEXTURE_WIDTH } from '../core/paint/splatStore.ts';
-import { LIGHT_SLOPE } from '../core/world/light.ts';
 import { MAX_CASTER_SOLIDS, MAX_CASTERS } from './shadowUniforms.ts';
 
 /** GLSL needs a decimal point on whole-number floats. */
@@ -58,13 +57,11 @@ uniform vec3 uGridOrigin;
 uniform ivec3 uGridSize;
 uniform float uCellSize;
 uniform float uReveal;
-uniform vec3 uExit;
 
 uniform int uCasterCount;
 uniform vec4 uCasterBounds[${MAX_CASTERS}];
-uniform vec4 uCasterLight[${MAX_CASTERS}];
-uniform vec3 uCasterRange[${MAX_CASTERS}];
-uniform vec4 uSolidCenter[${MAX_CASTER_SOLIDS}];
+uniform vec4 uCasterLook[${MAX_CASTERS}];
+uniform vec4 uSolidPlace[${MAX_CASTER_SOLIDS}];
 uniform vec4 uSolidShape[${MAX_CASTER_SOLIDS}];
 
 const int WIDTH = ${TEXTURE_WIDTH};
@@ -74,9 +71,14 @@ const float REACH = ${float(SPLAT_REACH)};
 const float MIN_FACING = -0.3;
 /** A flat, very light grey. */
 const vec3 MOVING = vec3(0.76);
-const float LIGHT_SLOPE = ${float(LIGHT_SLOPE)};
-const int CYLINDER = 1;
-const int SPHERE = 2;
+/** Overhead, but tilted a touch so that walls facing different ways can be told apart. */
+const vec3 LIGHT = vec3(0.25, 0.95, 0.19);
+const vec3 SHADOW = vec3(0.02, 0.02, 0.03);
+/** The shadow the player is standing in. */
+const vec3 DANGER = vec3(0.75, 0.03, 0.02);
+/** Shadows only fall where someone would be hit: up to about head height below where it lands. */
+const float SAFE_BELOW = 1.5;
+const float CLEAR_BELOW = 2.2;
 
 ivec2 texelAt(int i) { return ivec2(i % WIDTH, i / WIDTH); }
 
@@ -98,80 +100,46 @@ float noise(vec3 p) {
   );
 }
 
-/** The light shines from the exit, but from higher in the sky. */
-vec3 towardLight(vec3 p) {
-  vec2 heading = uExit.xz - p.xz;
-  heading /= max(length(heading), 0.001);
-  return normalize(vec3(heading.x, LIGHT_SLOPE, heading.y));
+/** Signed distance, across the map, from a point to a solid's outline. */
+float outline(vec2 p, vec4 place, vec4 shape) {
+  p -= place.xy;
+  if (shape.w > 0.5) return length(p) - shape.x;
+  float c = cos(shape.z);
+  float s = sin(shape.z);
+  vec2 gap = abs(mat2(c, s, -s, c) * p) - shape.xy;
+  return length(max(gap, 0.0)) + min(max(gap.x, gap.y), 0.0);
 }
 
-/** Where a ray is inside a sphere, or an endless upright cylinder if y is left out. */
-vec2 roundSpan(float a, float b, float c) {
-  float inside = b * b - a * c;
-  if (inside <= 0.0) return vec2(0.0);
-  float root = sqrt(inside);
-  return vec2(-b - root, -b + root) / a;
-}
-
-vec2 slabSpan(float from, float direction, float half_) {
-  float inverse = 1.0 / (abs(direction) < 1e-5 ? 1e-5 : direction);
-  float a = (-half_ - from) * inverse;
-  float b = (half_ - from) * inverse;
-  return vec2(min(a, b), max(a, b));
-}
-
-vec2 overlap(vec2 a, vec2 b) { return vec2(max(a.x, b.x), min(a.y, b.y)); }
-
-/** How much of a solid a ray passes through, in metres. */
-float thickness(vec3 from, vec3 ray, vec4 center, vec4 shape) {
-  int kind = int(center.w + 0.5);
-  vec3 p = from - center.xyz;
-  vec2 span;
-  if (kind == SPHERE) {
-    span = roundSpan(1.0, dot(p, ray), dot(p, p) - shape.x * shape.x);
-  } else if (kind == CYLINDER) {
-    float a = dot(ray.xz, ray.xz);
-    span = roundSpan(a, dot(p.xz, ray.xz), dot(p.xz, p.xz) - shape.x * shape.x);
-    span = overlap(span, slabSpan(p.y, ray.y, shape.y));
-  } else {
-    float c = cos(shape.w);
-    float s = sin(shape.w);
-    mat2 unturn = mat2(c, s, -s, c);
-    vec2 q = unturn * p.xz;
-    vec2 d = unturn * ray.xz;
-    span = slabSpan(p.y, ray.y, shape.y);
-    span = overlap(span, slabSpan(q.x, d.x, shape.x));
-    span = overlap(span, slabSpan(q.y, d.y, shape.z));
-  }
-  return max(0.0, span.y - max(span.x, 0.0));
-}
-
-/** Light left after the shadows of falling pieces. */
-float unshadowed(vec3 p, vec3 normal) {
-  float left = 1.0;
+/** Darkens whatever is right under a falling piece, and reddens it if the player is there too. */
+vec3 shadowed(vec3 color, vec3 p, vec3 normal) {
+  float facing = smoothstep(0.0, 0.3, normal.y);
+  if (facing == 0.0) return color;
   for (int i = 0; i < uCasterCount; i++) {
-    vec3 ray = uCasterLight[i].xyz;
-    float facing = smoothstep(0.0, 0.2, dot(normal, ray));
-    if (facing == 0.0) continue;
-    vec3 toCaster = uCasterBounds[i].xyz - p;
-    float along = dot(toCaster, ray);
-    float radius = uCasterBounds[i].w;
-    if (along < -radius || dot(toCaster, toCaster) - along * along > radius * radius) continue;
+    vec2 fromMiddle = p.xz - uCasterBounds[i].xy;
+    float radius = uCasterBounds[i].z;
+    if (dot(fromMiddle, fromMiddle) > radius * radius) continue;
 
-    float through = 0.0;
-    int end = int(uCasterRange[i].y + 0.5);
-    for (int j = int(uCasterRange[i].x + 0.5); j < end; j++) {
-      through += thickness(p, ray, uSolidCenter[j], uSolidShape[j]);
+    // The outline of all its parts together, so that there are no seams where they meet.
+    float gap = 1e3;
+    float softness = 1.0;
+    int end = int(uCasterLook[i].y + 0.5);
+    for (int j = int(uCasterLook[i].x + 0.5); j < end; j++) {
+      vec4 place = uSolidPlace[j];
+      float tooFarBelow = smoothstep(SAFE_BELOW, CLEAR_BELOW, place.z - p.y);
+      softness = place.w;
+      gap = min(gap, max(outline(p.xz, place, uSolidShape[j]), 0.0) + softness * tooFarBelow);
     }
-    left *= 1.0 - uCasterLight[i].w * facing * smoothstep(0.0, uCasterRange[i].z, through);
+    float shade = 1.0 - smoothstep(0.0, softness, gap);
+    vec3 tint = mix(SHADOW, DANGER, uCasterLook[i].w);
+    color = mix(color, tint, shade * facing * uCasterLook[i].z);
   }
-  return left;
+  return color;
 }
 
 void main() {
   vec3 color = mix(vec3(1.0), MOVING, vGrey);
   vec3 normal = normalize(vNormal);
-  float light = 0.55 + 0.45 * (0.5 + 0.5 * dot(normal, towardLight(vRest)));
+  float light = 0.55 + 0.45 * (0.5 + 0.5 * dot(normal, LIGHT));
   float pixel = length(fwidth(vRest));
 
   // Look up the cell just in front of the surface, so faces on a cell boundary do not flicker.
@@ -210,7 +178,7 @@ void main() {
   }
 
   // Only what is standing still is shaded: falling pieces are where the shadows come from.
-  if (vGrey == 0.0) color *= unshadowed(vRest, normal);
+  if (vGrey == 0.0) color = shadowed(color, vRest, normal);
 
   // Debug view for developers and agents: shades the unpainted world too.
   color = mix(color, min(color, vec3(light * light)), uReveal);

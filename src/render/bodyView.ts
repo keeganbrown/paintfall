@@ -2,6 +2,7 @@ import {
   BoxGeometry,
   BufferGeometry,
   CapsuleGeometry,
+  Color,
   CylinderGeometry,
   DoubleSide,
   Float32BufferAttribute,
@@ -17,6 +18,8 @@ import { INK, paintColor } from './palette.ts';
 
 const GLOVE = new MeshLambertMaterial({ color: 0x4a4858 });
 const GLOVE_GRIPPING = new MeshLambertMaterial({ color: 0xe0563b });
+/** Lit up when the player is standing in the shadow of something about to land on them. */
+const DANGER = new Color(0xd01808);
 /** The wings attach to the player roughly at the hips. */
 const HIP_DROP = 0.75;
 
@@ -31,7 +34,11 @@ export class BodyView {
     this.group.add(this.#hands.left, this.#hands.right, this.#wings);
   }
 
-  update(input: BodyInput, player: Player, gunHand: HandName, hue: number): void {
+  /** `danger` rises from 0 to 1 as something comes down on the player. */
+  update(input: BodyInput, player: Player, gunHand: HandName, hue: number, danger: number): void {
+    for (const material of [GLOVE, GLOVE_GRIPPING, this.#gun.body]) {
+      material.emissive.copy(DANGER).multiplyScalar(danger);
+    }
     for (const name of HAND_NAMES) {
       const { position, aim } = input.hands[name];
       const hand = this.#hands[name];
@@ -65,7 +72,9 @@ function createHand(): Group {
   return hand;
 }
 
-function createGun(): { group: Group; tank: MeshLambertMaterial } {
+type Gun = Readonly<{ group: Group; body: MeshLambertMaterial; tank: MeshLambertMaterial }>;
+
+function createGun(): Gun {
   const body = new MeshLambertMaterial({ color: 0x2b2a33 });
   const tank = new MeshLambertMaterial();
   const barrel = new Mesh(new CylinderGeometry(0.018, 0.024, 0.24, 16).rotateX(Math.PI / 2), body);
@@ -76,7 +85,7 @@ function createGun(): { group: Group; tank: MeshLambertMaterial } {
   hopper.position.set(0, 0.11, -0.02);
   const group = new Group();
   group.add(barrel, receiver, hopper);
-  return { group, tank };
+  return { group, body, tank };
 }
 
 function createWings(): Mesh<BufferGeometry, MeshBasicMaterial> {

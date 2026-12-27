@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { add, distanceBetween, UP, type Vec3, vec3, ZERO } from '../src/core/math.ts';
 import { generateLevel, type Level } from '../src/core/world/level.ts';
-import { towardLight } from '../src/core/world/light.ts';
 import { findRest } from '../src/core/world/placement.ts';
-import { heightOf, Skyfall, shadowStrength } from '../src/core/world/skyfall.ts';
+import { endangers, heightOf, Skyfall, shadowStrength } from '../src/core/world/skyfall.ts';
 import { moveSolid, type Solid } from '../src/core/world/solids.ts';
 import { createSurface, raycast, Terrain } from '../src/core/world/surface.ts';
 
@@ -93,13 +92,20 @@ describe('pieces falling from the sky', () => {
     for (const { at } of drops) expect(at.y).toBeLessThan(16);
   });
 
-  it('come more often and fall faster in later levels', () => {
-    const fallTime = (number: number): number =>
-      rain(generateLevel(3, number), 40).drops[0]?.fallTime as number;
-    const count = (number: number): number => rain(generateLevel(3, number), 40).drops.length;
-    expect(count(4)).toBeGreaterThan(count(1));
-    expect(count(8)).toBeGreaterThan(count(1) * 2);
-    expect(fallTime(8)).toBeLessThan(fallTime(1) * 0.7);
+  it('come thicker in later levels, but no faster', () => {
+    const drops = (number: number) => rain(generateLevel(3, number), 40).drops;
+    const counts = [1, 2, 4, 6, 8].map((number) => drops(number).length);
+    expect(counts).toEqual([...counts].sort((a, b) => a - b));
+    expect(counts.at(-1)).toBeGreaterThan((counts[0] as number) * 5);
+    expect(drops(8)[0]?.fallTime).toBe(drops(1)[0]?.fallTime);
+  });
+
+  it('keep coming even when space is running out', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const { drops } = rain(generateLevel(seed, 9), 180);
+      const gaps = drops.slice(1).map((drop, i) => drop.startedAt - (drops[i]?.startedAt ?? 0));
+      expect(Math.max(...gaps)).toBeLessThan(4);
+    }
   });
 
   it('often come down near the player', () => {
@@ -166,19 +172,53 @@ describe('being under a falling piece', () => {
     expect(standUnderFirstDrop(vec3(12, 0, 0))).toBe(false));
 });
 
-it('shadows appear near the ground, darken, and never get heavy', () => {
-  expect(shadowStrength(60)).toBe(0);
-  expect(shadowStrength(20)).toBeGreaterThan(0);
-  expect(shadowStrength(5)).toBeGreaterThan(shadowStrength(20));
-  expect(shadowStrength(0.1)).toBeLessThan(0.5);
+describe('the warning a player gets', () => {
+  const level = generateLevel(3, 1);
+  const quarry = { origin: FAR_AWAY, velocity: ZERO };
+  const sky = new Skyfall(level);
+  let t = 0;
+  while (sky.drops.length === 0) {
+    t += DT;
+    sky.advance(t, quarry, 0);
+  }
+  const drop = sky.drops[0];
+  if (!drop) throw new Error('nothing fell');
+  const { center } = drop.solids[0] as Solid;
+  const under = vec3(center.x, drop.at.y + 1.6, center.z);
+  const beside = add(under, vec3(12, 0, 0));
+
+  it('starts well before it lands, and only for whoever is underneath', () => {
+    expect(sky.threatTo(under)).toBeNull();
+    let warnedAt = 0;
+    while (sky.falling.includes(drop)) {
+      const threat = sky.threatTo(under);
+      warnedAt = Math.max(warnedAt, threat?.secondsLeft ?? 0);
+      expect(threat?.drop ?? drop).toBe(drop);
+      expect(sky.threatTo(beside)).toBeNull();
+      t += DT;
+      sky.advance(t, quarry, 0);
+    }
+    expect(warnedAt).toBeGreaterThan(3);
+    expect(sky.threatTo(under)).toBeNull();
+  });
+
+  it('is not raised for an arch that will land around them', () => {
+    const arch = [
+      { ...slab, center: vec3(0, 5, 0) },
+      { ...slab, center: vec3(-2, 2, 0), half: vec3(0.4, 2, 0.5) },
+    ];
+    expect(endangers(arch, vec3(0, 1.6, 0))).toBe(false);
+    expect(endangers(arch, vec3(-2, 1.6, 0))).toBe(true);
+    expect(endangers(arch, vec3(0, 4.8, 0))).toBe(true);
+  });
 });
 
-it('the light comes from the exit, and from above', () => {
-  const light = towardLight(vec3(0, 0, 0), vec3(30, 20, -40));
-  expect(light.x / light.z).toBeCloseTo(-0.75);
-  expect(light.z).toBeLessThan(0);
-  expect(light.y).toBeGreaterThan(0.8);
-  expect(towardLight(vec3(1, 0, 1), vec3(1, 20, 1))).toEqual(vec3(0, 1, 0));
+it('shadows darken all the way down', () => {
+  expect(shadowStrength(69)).toBe(0);
+  const strengths = [45, 30, 15, 1].map((height) => shadowStrength(height));
+  expect(strengths).toEqual([...strengths].sort((a, b) => a - b));
+  expect(strengths[0]).toBeGreaterThan(0);
+  expect(strengths.at(-1)).toBeGreaterThan(0.4);
 });
 
 it('moveSolid shifts a solid without changing its shape', () => {

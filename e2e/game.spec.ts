@@ -187,14 +187,14 @@ test.describe('on a flat screen', () => {
   });
 
   test('pieces fall from the sky in grey, and cannot be seen once they land', async ({ page }) => {
-    await page.goto('/?agent=flat&seed=21&level=7');
+    await page.goto('/?agent=flat&seed=168');
     await page.waitForFunction(() => window.pilot !== undefined);
     // Wait for the words at the start of the level to go, then for something to come down nearby.
     const drop = await drive(page, async (pilot) => {
       let { sky, eye } = await pilot.run(7);
       for (let i = 0; i < 600; i++) {
         const near = sky.falling.find(
-          ({ height, distance }) => height < 14 && distance > 8 && distance < 20,
+          ({ height, distance }) => height < 14 && distance > 8 && distance < 14,
         );
         if (near) {
           const { x, z } = near.landsAt;
@@ -208,10 +208,55 @@ test.describe('on a flat screen', () => {
       throw new Error('Nothing fell nearby');
     });
     expect(await countPaleGreyPixels(page)).toBeGreaterThan(1500);
-    const after = await drive(page, (pilot) => pilot.run(0.5));
+    const after = await drive(page, (pilot) => pilot.run(1));
     expect(after.sky.landed).toBeGreaterThan(drop.landed);
     expect(after.splats).toBe(0);
     expect(await countPaleGreyPixels(page)).toBeLessThan(1500);
+  });
+
+  test('falling pieces are louder the closer they are, and land with a thump', async ({ page }) => {
+    await page.goto('/?agent=flat&seed=3');
+    /** Loudness of the fall and of the landing, for a listener this many metres away. */
+    const listen = (metres: number): Promise<{ falling: number; landing: number }> =>
+      page.evaluate(async (metres) => {
+        const path = '/src/audio/skySound.ts';
+        const { SkySound } = (await import(path)) as typeof import('../src/audio/skySound.ts');
+        const [fallTime, seconds, rate] = [3, 5, 24000];
+        const context = new OfflineAudioContext(2, seconds * rate, rate);
+        const sound = new SkySound(context);
+        const half = { x: 1, y: 2, z: 1 };
+        const drop = {
+          ...{ shape: 0, at: { x: 0, y: 0, z: 0 }, startedAt: 0, fallTime, paintBefore: 0 },
+          solids: [{ kind: 'box', center: { x: 0, y: 2, z: 0 }, half, yaw: 0 }] as const,
+        };
+        const sky = { falling: [drop] };
+        const head = { x: metres, y: 1.6, z: 0 };
+        const facing = { x: 0, y: 0, z: 0, w: 1 };
+        const update = (time: number) => {
+          if (time >= fallTime) sky.falling = [];
+          sound.update(sky, time, head, facing);
+        };
+        update(0);
+        for (let time = 0.05; time < seconds; time += 0.05) {
+          void context.suspend(time).then(() => {
+            update(time);
+            void context.resume();
+          });
+        }
+        const samples = (await context.startRendering()).getChannelData(0);
+        const loudness = (from: number, to: number): number => {
+          const part = samples.subarray(from * rate, to * rate);
+          return Math.sqrt(part.reduce((sum, v) => sum + v * v, 0) / part.length);
+        };
+        return { falling: loudness(2, 2.9), landing: loudness(3.05, 3.5) };
+      }, metres);
+    const [near, middle, far] = [await listen(3), await listen(15), await listen(60)];
+    expect(near.falling).toBeGreaterThan(middle.falling * 1.3);
+    expect(middle.falling).toBeGreaterThan(far.falling * 1.3);
+    expect(near.landing).toBeGreaterThan(middle.landing * 1.5);
+    expect(middle.landing).toBeGreaterThan(far.landing * 1.5);
+    expect(near.landing).toBeGreaterThan(near.falling);
+    expect(near.landing).toBeLessThan(0.7);
   });
 
   test('a person can play with mouse and keyboard', async ({ page }) => {

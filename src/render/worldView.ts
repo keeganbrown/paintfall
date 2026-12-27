@@ -15,7 +15,7 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { clamp, type Vec3 } from '../core/math.ts';
+import { clamp } from '../core/math.ts';
 import {
   CELL_SIZE,
   type DirtyRange,
@@ -45,11 +45,9 @@ export class WorldView {
   readonly #splats: DataTexture;
   readonly #pieces: DataTexture;
   readonly #shadows = new ShadowUniforms();
-  readonly #exit: Vec3;
 
-  constructor({ solids, shapes, exit }: Level, paint: SplatStore) {
+  constructor({ solids, shapes }: Level, paint: SplatStore) {
     this.#paint = paint;
-    this.#exit = exit;
     this.#cells = createCellTexture(paint);
     this.#splats = createSplatTexture(paint);
     this.#pieces = createPieceTexture(shapes.length);
@@ -67,7 +65,6 @@ export class WorldView {
         uGridSize: { value: new Vector3(gridSize.x, gridSize.y, gridSize.z) },
         uCellSize: { value: CELL_SIZE },
         uReveal: { value: 0 },
-        uExit: { value: new Vector3(exit.x, exit.y, exit.z) },
         ...this.#shadows.uniforms,
       },
     });
@@ -85,11 +82,14 @@ export class WorldView {
     if (uReveal) uReveal.value = on ? 1 : 0;
   }
 
-  /** Moves the falling pieces, and uploads whatever paint has landed since the last frame. */
-  update({ drops, falling }: Skyfall, time: number): void {
+  /**
+   * Moves the falling pieces, and uploads whatever paint has landed since the last frame. `threat` is
+   * the piece that will land on the player unless they move.
+   */
+  update({ drops, falling }: Skyfall, time: number, threat: Drop | null): void {
     for (const drop of drops) this.#place(drop, time);
     this.#pieces.needsUpdate = true;
-    this.#shadows.update(falling, time, this.#exit);
+    this.#shadows.update(falling, time, threat);
 
     const { splats, cells } = this.#paint.takeDirty();
     markDirty(this.#splats, splats);

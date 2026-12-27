@@ -7,7 +7,7 @@ import {
   RESTING_INPUT,
 } from '../src/core/player/bodyInput.ts';
 import { type Player, spawnPlayer, stepPlayer, toWorld } from '../src/core/player/player.ts';
-import { GLIDE_RATIO, RUN_SPEED, WALK_SPEED } from '../src/core/player/tuning.ts';
+import { GLIDE_RATIO, GLIDE_SPEED, RUN_SPEED, WALK_SPEED } from '../src/core/player/tuning.ts';
 import type { Solid } from '../src/core/world/solids.ts';
 import { createSurface } from '../src/core/world/surface.ts';
 
@@ -190,6 +190,13 @@ describe('gliding', () => {
     const travelled = 40 - end.origin.z;
     const dropped = 40 - end.origin.y;
     expect(travelled / dropped).toBeGreaterThan(GLIDE_RATIO * 0.7);
+  });
+
+  it('is by far the fastest way to travel', () => {
+    const cruising = simulate(high, 3, [floor], armsOut());
+    const later = simulate(cruising, 1, [floor], armsOut());
+    expect(cruising.origin.z - later.origin.z).toBeCloseTo(GLIDE_SPEED, 0);
+    expect(GLIDE_SPEED).toBeGreaterThanOrEqual(2 * RUN_SPEED);
   });
 
   it('does not engage with arms relaxed, or while standing', () => {

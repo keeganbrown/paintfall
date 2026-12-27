@@ -192,6 +192,7 @@ export class PilotApi {
     const { game, input, isInVr } = this.#app;
     const { player, level, surface, sky, levelTime } = game;
     const eye = headPosition(player, input);
+    const threat = sky.threatTo(eye);
     const toExit = rotateY(sub(level.exit, eye), -(player.yaw + yawOf(input.head.orientation)));
     const hand = (name: HandName) => {
       const position = toWorld(player, input.hands[name].position);
@@ -216,9 +217,11 @@ export class PilotApi {
       hands: { left: hand('left'), right: hand('right') },
       gunHand: game.gunHand,
       splats: game.paint.total,
+      /** Seconds until something lands on the player if they stay put; null if they are safe. */
+      dangerIn: threat ? round(threat.secondsLeft) : null,
       sky: {
         landed: sky.drops.length - sky.falling.length,
-        stillToCome: level.shapes.length - sky.drops.length,
+        stillToCome: sky.stillToCome,
         falling: sky.falling.map((drop) => ({
           landsAt: roundVec(drop.at),
           height: round(heightOf(drop, levelTime)),

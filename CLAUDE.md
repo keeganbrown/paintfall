@@ -32,17 +32,23 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   case and a mesh in `render/worldView.ts`, and is then climbable and paintable.
 - **Pieces fall from the sky** (`core/world/skyfall.ts`) and stay where they land, on the ground or on
   each other. `Skyfall.terrain` holds only what is standing still, and is what players walk on and
-  climb; `Skyfall.targets` adds what is falling, for paint to hit. How often and how fast is in
+  climb; `Skyfall.targets` adds what is falling, for paint to hit. How often they fall is in
   `storm.ts`; where they may land is in `placement.ts`, which keeps the start, launch tower tops and
   exit clear so that a level can always be finished.
-- **Falling pieces are the only thing that casts shadows.** The paint shader traces each pixel toward
-  the light, against the few pieces near the ground (`render/shadowUniforms.ts`). The light direction
-  is worked out in both `core/world/light.ts` and the shader; they must agree.
+- **A shadow marks exactly where a falling piece will hit someone** (`render/shadowUniforms.ts` and
+  `shadowed` in the paint shader). The light is straight overhead, so it is the piece's outline on
+  the map; it is left off ground too far below to be in danger, such as inside an arch. It turns red
+  when `Skyfall.threatTo` says the player is under it. Keep the two in agreement.
+- **Sound** (`src/audio`) is synthesised, with no files to load. `SkySound` takes any audio context,
+  so tests can render it offline and measure it. `GameSound` starts it on a click, as browsers
+  insist. Agent mode is silent.
+- **The view bobs** with each step (`core/player/gait.ts`), half as much in VR. It is applied only
+  when drawing; the game rules never see it.
 - **Paint** (`core/paint/splatStore.ts`, `render/paintShader.ts`): splats are listed per 2 m cell in
   a texture, at the position they have once their piece has landed, so paint falls with it; each pixel checks the splats in its own cell. The store's array layout and the shader's
   indexing must change together.
-- **Movement feel** lives in `core/player/tuning.ts`. The level generator uses the glide numbers
-  from there to keep chasms crossable.
+- **Movement feel** lives in `core/player/tuning.ts`. Launch towers are sized in
+  `core/world/level.ts` for a much shorter glide than those numbers allow.
 
 ## Playing the game as an agent
 
@@ -69,12 +75,12 @@ npm run pilot -- --vr --seed 3 \
 - **Flat:** `pilot.hold({ moveY: 1, yaw: 30, climb: true, fire: true, glide: true })`, then `run`.
 - **You cannot see white on white either.** `pilot.reveal()` shades unpainted surfaces,
   `pilot.probe(yaw, pitch)` measures distances, and `state().surroundings` has the basics. `state().sky`
-  lists what is falling, where it will land and when.
+  lists what is falling, where it will land and when; `state().dangerIn` is the seconds until
+  something lands on the player, if anything will.
 - Falling off the world is death, and so is being landed on: the game goes back to level 1.
   `state().journey` says how far the run has got and how the last one ended (`death`).
 - `pilot.autopilot()` plays toward the exit by itself in either mode. It is good for reaching a
-  later point quickly. It dodges what it can, but is still crushed in a few percent of early levels
-  and about one in ten late ones, so its failing does not prove that a level is impossible.
+  later point quickly. It dodges what it can, but is still crushed in a few percent of levels, so its failing does not prove that a level is impossible.
 
 ## Testing
 

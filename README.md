@@ -4,9 +4,10 @@ You are standing somewhere completely white. You can see one thing: a black door
 up. You have a gun that shoots paint.
 
 Paint what is in front of you to find out what it is. Climb anything. Hold your arms out and glide.
-Watch the sky: new pieces of the world keep falling out of it, faster the further you get. They are
-pale grey until they land, and their shadows close in from the side away from the door. Do not be
-underneath.
+Watch the sky: new pieces of the world keep falling out of it, more and more of them the further you
+get. You will hear them coming. Each casts a shadow exactly where it will land, and if the ground
+turns red, that is you. Gliding is twice as fast as running, so get up high when you can.
+
 Every world is generated from a seed, and each door leads to a longer one. Fall off the world, or get
 landed on, and you are back at level 1.
 

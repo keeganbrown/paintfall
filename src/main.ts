@@ -78,6 +78,8 @@ function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
   const showState = (): void => {
     document.body.dataset.state = player.isActive ? 'playing' : 'menu';
     app.isFlatPlayerPresent = player.isActive;
+    if (player.isActive) app.sound.play();
+    else if (!app.isInVr) app.sound.pause();
   };
   const showProblem = (problem: unknown): void => {
     element('problem').textContent = problem instanceof Error ? problem.message : String(problem);
@@ -85,10 +87,19 @@ function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
   trackLevel(app);
   showState();
   player.onActiveChange = showState;
-  element('play').addEventListener('click', () => player.activate().catch(showProblem));
+  element('play').addEventListener('click', () => {
+    app.sound.play();
+    player.activate().catch(showProblem);
+  });
 
   const vrButton = element<HTMLButtonElement>('enter-vr');
-  vrButton.addEventListener('click', () => app.enterVr().catch(showProblem));
+  vrButton.addEventListener('click', () => {
+    app.sound.play();
+    app.enterVr().catch((problem) => {
+      app.sound.pause();
+      showProblem(problem);
+    });
+  });
   void navigator.xr?.isSessionSupported('immersive-vr').then((isSupported) => {
     vrButton.hidden = !isSupported;
   });

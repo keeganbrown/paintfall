@@ -2,8 +2,7 @@ import type { Game } from '../game.ts';
 import { add, FORWARD, horizontal, length, rotateY, sub, type Vec3, vec3 } from '../math.ts';
 import type { Player } from '../player/player.ts';
 import type { Level } from '../world/level.ts';
-import { heightOf, type Skyfall } from '../world/skyfall.ts';
-import { solidDistance } from '../world/solids.ts';
+import type { Skyfall } from '../world/skyfall.ts';
 import { raycast } from '../world/surface.ts';
 import { type FlatControls, IDLE_CONTROLS } from './flatPilot.ts';
 
@@ -17,9 +16,9 @@ const PATIENCE = 4;
 const DETOUR_TIME = 1.5;
 const MIN_PROGRESS = 0.3;
 const LET_GO_EVERY = 3;
-/** Get out from under pieces once they are this close to the ground, and by this much. */
-const ALARM_HEIGHT = 40;
+/** Keep this far from where a piece is about to land. */
 const SAFE_GAP = 1;
+const HEAD_HEIGHT = 1.6;
 const ESCAPE_LOOKAHEAD = 2;
 /** Turns to try from straight away from the piece, if there is no floor that way. */
 const ESCAPE_TURNS = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4];
@@ -37,10 +36,10 @@ export class Autopilot {
   #detourSide = 1;
   #detours = 0;
 
-  steer({ level, player, surface, sky, levelTime }: Game, dt: number): FlatControls {
+  steer({ level, player, surface, sky }: Game, dt: number): FlatControls {
     if (level !== this.#level) this.#begin(level);
     const target = this.#currentTarget(level, player);
-    const wayOut = player.mode === 'grounded' ? escapeHeading(player, sky, levelTime) : null;
+    const wayOut = player.mode === 'grounded' ? escapeHeading(player, sky) : null;
     if (wayOut !== null) return { ...IDLE_CONTROLS, yaw: wayOut - player.yaw, moveY: 1, run: true };
 
     const offset = sub(target, player.origin);
@@ -114,16 +113,11 @@ export class Autopilot {
 }
 
 /** The way to run to get out from under whatever is about to land on the player, if anything is. */
-function escapeHeading({ origin }: Player, sky: Skyfall, time: number): number | null {
-  const threat = sky.falling.find(
-    (drop) =>
-      heightOf(drop, time) < ALARM_HEIGHT &&
-      drop.solids.some(
-        (solid) => solidDistance(solid, vec3(origin.x, solid.center.y, origin.z)) < SAFE_GAP,
-      ),
-  );
+function escapeHeading({ origin }: Player, sky: Skyfall): number | null {
+  const threat = sky.threatTo(add(origin, vec3(0, HEAD_HEIGHT, 0)), SAFE_GAP);
   if (!threat) return null;
-  const away = Math.atan2(threat.at.x - origin.x, threat.at.z - origin.z);
+  const { at } = threat.drop;
+  const away = Math.atan2(at.x - origin.x, at.z - origin.z);
   const hasFloor = (heading: number): boolean => {
     const ahead = add(origin, rotateY(vec3(0, 0, -ESCAPE_LOOKAHEAD), heading));
     const floor = sky.terrain.heightAt(ahead.x, ahead.z);

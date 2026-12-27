@@ -20,8 +20,9 @@ export const GRAB_REACH = 0.15;
 /** Caps the throw you get from letting go mid-pull. */
 export const MAX_FLING_SPEED = 5;
 
-export const GLIDE_SPEED = 9;
+/** Twice as fast as running, so that climbing up to glide is always worth it. */
+export const GLIDE_SPEED = 13;
 export const GLIDE_SINK = 1.8;
-export const GLIDE_ACCELERATION = 9;
+export const GLIDE_ACCELERATION = 13;
 /** Horizontal metres travelled per metre of height lost. */
 export const GLIDE_RATIO = GLIDE_SPEED / GLIDE_SINK;

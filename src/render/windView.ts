@@ -1,12 +1,12 @@
 import { BufferAttribute, BufferGeometry, LineBasicMaterial, LineSegments } from 'three';
 import { addScaled, length, type Vec3, vec3 } from '../core/math.ts';
-import { WALK_SPEED } from '../core/player/tuning.ts';
+import { GLIDE_SPEED, WALK_SPEED } from '../core/player/tuning.ts';
 
 const STREAKS = 90;
 /** Streaks fill a cube this wide, centred on the head, and wrap around as it moves. */
 const RANGE = 14;
 const MIN_SPEED = WALK_SPEED;
-const FULL_SPEED = 10;
+const FULL_SPEED = GLIDE_SPEED;
 const MAX_OPACITY = 0.35;
 /** Seconds of travel each streak spans. */
 const TRAIL = 0.07;

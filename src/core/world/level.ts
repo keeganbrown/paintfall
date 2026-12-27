@@ -1,5 +1,4 @@
 import { add, lerp, rotateY, sub, type Vec3, vec3, ZERO } from '../math.ts';
-import { GLIDE_RATIO } from '../player/tuning.ts';
 import { createRng, type Rng } from '../rng.ts';
 import {
   findRest,
@@ -39,8 +38,12 @@ const ISLAND_THICKNESS = 14;
 const KILL_DEPTH = 15;
 const MAX_ISLANDS = 6;
 const MAX_CHASM = 26;
-/** Fraction of the ideal glide a player needs to make it across. */
-const GLIDE_MARGIN = 0.55;
+/**
+ * Launch towers are tall enough to cross from while covering only this many metres forward for each
+ * metre down. A good glide goes more than twice as far, which leaves room for error or for overshooting
+ * to somewhere better.
+ */
+const PLANNED_GLIDE = 2.75;
 const LAUNCH_TOWER_OFFSET = 7;
 /** Room for paint on whatever piles up above the original skyline. */
 const PILE_HEADROOM = 12;
@@ -155,7 +158,7 @@ function buildLaunchTower(
   const setback = 4;
   const glideDistance = chasm + setback;
   const climbToNext = Math.max(0, next.center.y - island.center.y);
-  const height = climbToNext + glideDistance / (GLIDE_RATIO * GLIDE_MARGIN) + rng.range(2, 4);
+  const height = climbToNext + glideDistance / PLANNED_GLIDE + rng.range(2, 4);
   // Stand on whichever side of the sight line has more room, so the exit stays in view.
   const side = sightX > island.center.x ? -1 : 1;
   const base = vec3(

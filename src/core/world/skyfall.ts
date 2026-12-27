@@ -9,8 +9,8 @@ import {
   type Shape,
   spotOn,
 } from './placement.ts';
-import { moveSolid, type Solid, solidDistance } from './solids.ts';
-import { dropInterval, fallTimeFor } from './storm.ts';
+import { moveSolid, type Solid, solidBounds, solidDistance } from './solids.ts';
+import { dropInterval, FALL_TIME } from './storm.ts';
 import { gradient, type Surface, Terrain } from './surface.ts';
 
 /** A piece of the world that has fallen from the sky, or is on its way down. */
@@ -40,6 +40,8 @@ const AIMED_SHARE = 0.5;
 const AIM_RADIUS = 6;
 /** Spots to try near the player before settling for anywhere. */
 const AIMED_ATTEMPTS = 20;
+/** Spots to try in all before giving up on a piece, so that an awkward one cannot hold up the rest. */
+const MAX_ATTEMPTS = 60;
 /** How far a player may be below an island's top and still count as on it. */
 const ISLAND_REACH = 3;
 /** Nothing comes to rest with its base higher than this above the island. */
@@ -49,8 +51,11 @@ const MAX_PILE = 12;
 const HIT_MARGIN = 0.1;
 const SWEEP_STEP = 0.2;
 
-const SHADOW_HEIGHT = 35;
-const MAX_SHADOW = 0.35;
+/** High enough that there is time to get out from under, even at a walk. */
+const SHADOW_HEIGHT = 50;
+const MAX_SHADOW = 0.5;
+/** Room a body needs beside something that is landing. */
+const BODY_CLEARANCE = 0.35;
 
 /** How far a piece still has to fall. It picks up speed on the way, and ends at exactly zero. */
 export function heightOf({ startedAt, fallTime }: Drop, time: number): number {
@@ -58,9 +63,24 @@ export function heightOf({ startedAt, fallTime }: Drop, time: number): number {
   return FALL_HEIGHT * (1 - (t + t * t) / 2);
 }
 
-/** How much light a falling piece takes from what is beneath it: a little, growing as it nears. */
-export const shadowStrength = (height: number): number =>
-  MAX_SHADOW * clamp(1 - height / SHADOW_HEIGHT, 0, 1);
+/** How dark the shadow under a piece is: nothing at first, growing to `darkest` as it lands. */
+export const shadowStrength = (height: number, darkest = MAX_SHADOW): number =>
+  darkest * clamp(1 - height / SHADOW_HEIGHT, 0, 1);
+
+/** Whether solids coming straight down to where they are would hit someone whose head is at `head`. */
+export const endangers = (
+  solids: readonly Solid[],
+  head: Vec3,
+  clearance = BODY_CLEARANCE,
+): boolean =>
+  solids.some(
+    (solid) =>
+      solidBounds(solid).min.y < head.y &&
+      solidDistance(solid, vec3(head.x, solid.center.y, head.z)) < clearance,
+  );
+
+/** A piece that will hit the player unless they move. */
+export type Threat = Readonly<{ drop: Drop; height: number; secondsLeft: number }>;
 
 /** Drops a level's shapes from the sky, some of them close to the player, to stay where they land. */
 export class Skyfall {
@@ -81,6 +101,7 @@ export class Skyfall {
   #nextShape = 0;
   #nextDropAt = FIRST_DROP_AT;
   #aimedAttemptsLeft = 0;
+  #attemptsLeft = MAX_ATTEMPTS;
 
   constructor(level: Level) {
     this.#level = level;
@@ -97,6 +118,10 @@ export class Skyfall {
   }
   get falling(): readonly Drop[] {
     return this.#falling;
+  }
+  /** At most how many more will fall. */
+  get stillToCome(): number {
+    return this.#level.shapes.length - this.#nextShape;
   }
 
   /** Moves on to `time`, in seconds since the level began. */
@@ -120,6 +145,16 @@ export class Skyfall {
       }
       return false;
     });
+  }
+
+  /** The next piece that will land on someone whose head is at `head`, once it casts a shadow. */
+  threatTo(head: Vec3, clearance?: number): Threat | null {
+    for (const drop of this.#falling) {
+      const height = heightOf(drop, this.#time);
+      if (height >= SHADOW_HEIGHT || !endangers(drop.solids, head, clearance)) continue;
+      return { drop, height, secondsLeft: drop.startedAt + drop.fallTime - this.#time };
+    }
+    return null;
   }
 
   /** Where the bit of surface nearest `p` will be once it has landed. */
@@ -146,6 +181,11 @@ export class Skyfall {
     const { shapes, number } = this.#level;
     const shape = shapes[this.#nextShape];
     if (!shape) return;
+    if (this.#attemptsLeft === 0) {
+      this.#prepareNext();
+      return;
+    }
+    this.#attemptsLeft--;
     const { island, x, z } = this.#pickSpot(quarry);
     // Whether it is in the way depends only on where it is on the map, not how high up.
     if (!keepsWayClear(moveAll(shape, vec3(x, 0, z)), this.#level)) return;
@@ -158,21 +198,26 @@ export class Skyfall {
       at,
       solids: moveAll(shape, at),
       startedAt: this.#time,
-      fallTime: fallTimeFor(number),
+      fallTime: FALL_TIME,
       paintBefore,
     };
     this.#settled.add(drop.solids);
     this.#drops.push(drop);
     this.#falling = [...this.#falling, drop];
-    this.#nextShape++;
-    this.#aimedAttemptsLeft = this.#rng.next() < AIMED_SHARE ? AIMED_ATTEMPTS : 0;
+    this.#prepareNext();
     this.#nextDropAt = this.#time + dropInterval(number) * this.#rng.range(0.7, 1.3);
+  }
+
+  #prepareNext(): void {
+    this.#nextShape++;
+    this.#attemptsLeft = MAX_ATTEMPTS;
+    this.#aimedAttemptsLeft = this.#rng.next() < AIMED_SHARE ? AIMED_ATTEMPTS : 0;
   }
 
   #pickSpot({ origin, velocity }: Quarry): { island: Island; x: number; z: number } {
     const { islands } = this.#level;
     // Anywhere from where the player is to where they will be when it lands, if they keep going.
-    const lead = this.#rng.next() * fallTimeFor(this.#level.number);
+    const lead = this.#rng.next() * FALL_TIME;
     const target = addScaled(origin, velocity, lead);
     const beneath = islands.find((island) => isOver(island, origin));
     if (!beneath || this.#aimedAttemptsLeft === 0) {

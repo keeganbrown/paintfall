@@ -7,14 +7,26 @@ import {
   Scene,
   WebGLRenderer,
 } from 'three';
+import { GameSound } from './audio/gameSound.ts';
 import { type Clock, RealTimeClock } from './clock.ts';
 import { Game, type GameEvent } from './core/game.ts';
 import { levelCard } from './core/levelCard.ts';
-import { distanceBetween, yawOf } from './core/math.ts';
+import {
+  distanceBetween,
+  fromYawPitch,
+  horizontal,
+  length,
+  multiply,
+  sub,
+  type Vec3,
+  yawOf,
+} from './core/math.ts';
 import { type FlatControls, FlatPilot, IDLE_CONTROLS } from './core/pilot/flatPilot.ts';
 import { type BodyInput, RESTING_INPUT } from './core/player/bodyInput.ts';
+import { eyeRise, type Gait, STANDING, stepGait } from './core/player/gait.ts';
 import { headPosition } from './core/player/player.ts';
 import type { Level } from './core/world/level.ts';
+import { shadowStrength } from './core/world/skyfall.ts';
 import { pulseHand, VrInput } from './input/vrInput.ts';
 import { BallsView } from './render/ballsView.ts';
 import { BodyView } from './render/bodyView.ts';
@@ -31,6 +43,9 @@ const FAR = 700;
 const MAX_PIXEL_RATIO = 2;
 const FOVEATION = 0.5;
 
+/** Steps are felt more strongly in a headset, so the view moves less there. */
+const VR_STEP_SHARE = 0.5;
+
 const FIRE_HAPTIC = { strength: 0.25, ms: 20 };
 const GRIP_HAPTIC = { strength: 0.6, ms: 45 };
 
@@ -38,6 +53,7 @@ const GRIP_HAPTIC = { strength: 0.6, ms: 45 };
 export class App {
   readonly game: Game;
   readonly renderer: WebGLRenderer;
+  readonly sound = new GameSound();
   /** Supplies controls when playing on a flat screen. */
   controls: () => FlatControls = () => IDLE_CONTROLS;
   clock: Clock = new RealTimeClock(() => false);
@@ -62,6 +78,7 @@ export class App {
   #exit: Group;
   #sign: Mesh | null = null;
   #input: BodyInput = RESTING_INPUT;
+  #gait: Gait = STANDING;
   #isRevealed = false;
   #lastFrameAt = 0;
 
@@ -116,6 +133,12 @@ export class App {
     const session = await navigator.xr.requestSession('immersive-vr', {
       requiredFeatures: ['local-floor'],
     });
+    // The headset has been taken off, or the player has left VR: nothing should go on falling loudly.
+    session.addEventListener('visibilitychange', () => {
+      if (session.visibilityState === 'hidden') this.sound.pause();
+      else this.sound.play();
+    });
+    session.addEventListener('end', () => this.sound.pause());
     await this.renderer.xr.setSession(session);
   }
 
@@ -130,10 +153,19 @@ export class App {
     for (const dt of steps) {
       this.beforeStep(dt);
       this.#input = this.#readInput(frame, dt);
+      const before = this.game.player.origin;
       for (const event of this.game.step(this.#input, dt)) this.#show(event);
+      this.#gait = stepGait(this.#gait, this.#groundSpeed(before, dt), dt);
     }
     if (steps.length === 0) this.#input = this.#readInput(frame, 0);
     this.#draw();
+  }
+
+  /** How fast the player really moved: walking into a wall is not walking. */
+  #groundSpeed(before: Vec3, dt: number): number {
+    const { mode, origin, velocity } = this.game.player;
+    if (mode !== 'grounded') return 0;
+    return Math.min(length(horizontal(velocity)), length(horizontal(sub(origin, before))) / dt);
   }
 
   #readInput(frame: XRFrame | undefined, dt: number): BodyInput {
@@ -148,6 +180,8 @@ export class App {
       pulseHand(session, event.hand, FIRE_HAPTIC.strength, FIRE_HAPTIC.ms);
     } else if (event.type === 'gripped' && session) {
       pulseHand(session, event.hand, GRIP_HAPTIC.strength, GRIP_HAPTIC.ms);
+    } else if (event.type === 'died' && event.cause === 'crushed') {
+      this.sound.crush(headPosition(this.game.player, this.#input));
     } else if (event.type === 'levelStarted') {
       this.#replaceLevel(event.level);
       this.onLevelStarted(event.level);
@@ -175,7 +209,9 @@ export class App {
 
   #draw(): void {
     const { player, gunHand, hue, balls } = this.game;
-    this.#rig.position.set(player.origin.x, player.origin.y, player.origin.z);
+    const { sky, levelTime } = this.game;
+    const rise = eyeRise(this.#gait) * (this.isInVr ? VR_STEP_SHARE : 1);
+    this.#rig.position.set(player.origin.x, player.origin.y + rise, player.origin.z);
     this.#rig.rotation.y = player.yaw;
     if (!this.isInVr) {
       const { position: p, orientation: q } = this.#input.head;
@@ -184,14 +220,18 @@ export class App {
     }
     if (this.#sign) this.#sign.visible = this.isInVr;
     this.#body.group.visible = this.isInVr || this.isFlatPlayerPresent;
-    this.#body.update(this.#input, player, gunHand, hue);
-    this.#balls.update(balls);
     const head = headPosition(player, this.#input);
+    const threat = sky.threatTo(head);
+    const danger = threat ? shadowStrength(threat.height, 1) : 0;
+    this.#body.update(this.#input, player, gunHand, hue, danger);
+    this.#balls.update(balls);
     this.#wind.update(head, player.velocity, player.mode === 'climbing');
-    this.#card.update(this.game.levelTime, head, player.yaw + yawOf(this.#input.head.orientation));
+    this.#card.update(levelTime, head, player.yaw + yawOf(this.#input.head.orientation));
     this.#card.mesh.visible &&= this.isInVr || this.isFlatPlayerPresent;
     this.#veil.update(this.game.doom, head);
-    this.#world.update(this.game.sky, this.game.levelTime);
+    this.#world.update(sky, levelTime, threat?.drop ?? null);
+    const facing = multiply(fromYawPitch(player.yaw, 0), this.#input.head.orientation);
+    this.sound.update(sky, levelTime, head, facing);
     this.renderer.render(this.#scene, this.#camera);
   }
 

@@ -6,6 +6,7 @@ import {
   DataTexture,
   FloatType,
   GLSL3,
+  MathUtils,
   Mesh,
   RGBAFormat,
   RGBAIntegerFormat,
@@ -15,7 +16,6 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { clamp } from '../core/math.ts';
 import {
   CELL_SIZE,
   type DirtyRange,
@@ -28,14 +28,16 @@ import type { Solid } from '../core/world/solids.ts';
 import { paintFragmentShader, paintVertexShader } from './paintShader.ts';
 import { createPaletteTexture } from './palette.ts';
 import { ShadowUniforms } from './shadowUniforms.ts';
+import { createSplatAtlas } from './splatAtlas.ts';
 
 /** Column for what was there from the start. Shapes that fall come after it. */
 const PERMANENT = 0;
 /** Seconds for a piece to fade in high above, and to fade out once it has landed. */
 const APPEAR_TIME = 0.6;
-const SETTLE_TIME = 0.2;
+const SETTLE_TIME = 0.3;
 
 const palette = createPaletteTexture();
+const splatShapes = createSplatAtlas();
 
 /** Draws a level's geometry in a single call, invisible against the white unless it is falling. */
 export class WorldView {
@@ -60,10 +62,12 @@ export class WorldView {
         uCells: { value: this.#cells },
         uSplats: { value: this.#splats },
         uPieces: { value: this.#pieces },
+        uShapes: { value: splatShapes },
         uPalette: { value: palette },
         uGridOrigin: { value: new Vector3(gridOrigin.x, gridOrigin.y, gridOrigin.z) },
         uGridSize: { value: new Vector3(gridSize.x, gridSize.y, gridSize.z) },
         uCellSize: { value: CELL_SIZE },
+        uTime: { value: 0 },
         uReveal: { value: 0 },
         ...this.#shadows.uniforms,
       },
@@ -90,6 +94,8 @@ export class WorldView {
     for (const drop of drops) this.#place(drop, time);
     this.#pieces.needsUpdate = true;
     this.#shadows.update(falling, time, threat);
+    const { uTime } = this.mesh.material.uniforms;
+    if (uTime) uTime.value = time;
 
     const { splats, cells } = this.#paint.takeDirty();
     markDirty(this.#splats, splats);
@@ -101,7 +107,7 @@ export class WorldView {
     const { data, width } = this.#pieces.image;
     const fadeIn = (time - startedAt) / APPEAR_TIME;
     const fadeOut = 1 - (time - startedAt - fallTime) / SETTLE_TIME;
-    const grey = clamp(Math.min(fadeIn, fadeOut), 0, 1);
+    const grey = MathUtils.smoothstep(Math.min(fadeIn, fadeOut), 0, 1);
     data?.set([at.x, at.y, at.z, heightOf(drop, time)], (shape + 1) * 4);
     data?.set([grey, paintBefore, 1, 0], (width + shape + 1) * 4);
   }

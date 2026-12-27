@@ -1,5 +1,14 @@
-import { SLOTS_PER_CELL, SPLAT_REACH, TEXTURE_WIDTH } from '../core/paint/splatStore.ts';
+import { SHAPE_REACH } from '../core/paint/splatShape.ts';
+import {
+  DRIP_REACH,
+  DRIP_STEEPNESS,
+  LOOKUP_LIFT,
+  SLOTS_PER_CELL,
+  SPREAD_TIME,
+  TEXTURE_WIDTH,
+} from '../core/paint/splatStore.ts';
 import { MAX_CASTER_SOLIDS, MAX_CASTERS } from './shadowUniforms.ts';
+import { ATLAS_SIZE, DEPTH_RANGE, SHAPE_COUNT, SLOPE_RANGE } from './splatAtlas.ts';
 
 /** GLSL needs a decimal point on whole-number floats. */
 const float = (n: number): string => (Number.isInteger(n) ? `${n}.0` : `${n}`);
@@ -16,6 +25,8 @@ uniform highp sampler2D uPieces;
 /** Where this point is once its piece has landed, which is how paint is recorded. */
 out vec3 vRest;
 out vec3 vNormal;
+/** How far above there it is now. */
+out float vHeight;
 out float vGrey;
 out float vPaintBefore;
 
@@ -25,34 +36,38 @@ void main() {
   vec4 look = texelFetch(uPieces, ivec2(column, 1), 0);
   vRest = position + place.xyz;
   vNormal = normal;
+  vHeight = place.w;
   vGrey = look.x;
   vPaintBefore = look.y;
   // A piece that has yet to appear collapses to a single point off screen.
   gl_Position = look.z > 0.5
-    ? projectionMatrix * modelViewMatrix * vec4(vRest + vec3(0.0, place.w, 0.0), 1.0)
+    ? projectionMatrix * modelViewMatrix * vec4(vRest + vec3(0.0, vHeight, 0.0), 1.0)
     : vec4(2.0, 2.0, 2.0, 1.0);
 }
 `;
 
 /**
  * Pure white, except for paint, pieces that are falling, and the shadows of those pieces. Each pixel
- * looks up the splats listed for its cell and takes the newest that covers it. Being measured in
- * space rather than along surfaces, splats wrap around corners.
+ * goes through the splats listed for its cell from the newest down, until it is covered.
  */
 export const paintFragmentShader = /* glsl */ `
 precision highp float;
 precision highp int;
 precision highp usampler2D;
+precision mediump sampler2DArray;
 
 in vec3 vRest;
 in vec3 vNormal;
+in float vHeight;
 in float vGrey;
 in float vPaintBefore;
 out vec4 fragColor;
 
 uniform usampler2D uCells;
 uniform highp sampler2D uSplats;
+uniform sampler2DArray uShapes;
 uniform sampler2D uPalette;
+uniform float uTime;
 uniform vec3 uGridOrigin;
 uniform ivec3 uGridSize;
 uniform float uCellSize;
@@ -65,14 +80,51 @@ uniform vec4 uSolidPlace[${MAX_CASTER_SOLIDS}];
 uniform vec4 uSolidShape[${MAX_CASTER_SOLIDS}];
 
 const int WIDTH = ${TEXTURE_WIDTH};
+const int WIDTH_BITS = ${Math.log2(TEXTURE_WIDTH)};
 const int TEXELS_PER_CELL = ${SLOTS_PER_CELL / 4};
-const float REACH = ${float(SPLAT_REACH)};
+const int TEXELS_PER_SPLAT = 4;
+const float LOOKUP_LIFT = ${float(LOOKUP_LIFT)};
+
+const float ATLAS_SIZE = ${float(ATLAS_SIZE)};
+const int SHAPE_COUNT = ${SHAPE_COUNT};
+const float SHAPE_REACH = ${float(SHAPE_REACH)};
+const float DEPTH_RANGE = ${float(DEPTH_RANGE)};
+const float SLOPE_RANGE = ${float(SLOPE_RANGE)};
+
 /** Surfaces facing further away than this from a splat are the far side of a thin wall. */
 const float MIN_FACING = -0.3;
+/** Seconds for paint to spread out once it hits. */
+const float SPREAD_TIME = ${float(SPREAD_TIME)};
+/** Paint is a slightly different hue where it is thin. */
+const float THIN_TINT = 0.03;
+/** How gradually, in metres, a pool changes from its old colour to that of what has hit it. */
+const float POOL_BLEND = 0.1;
+/** Paint this near the edge of newer paint, in radii, is in its shade. */
+const float TUCK = 0.05;
+const float TUCK_SHADE = 0.2;
+/** Once this little is left to cover, nobody can tell what is underneath. */
+const float COVERED = 0.01;
+
+/** Only surfaces this steep have drips. The rest is in radii: at most one starts in each spacing. */
+const float DRIP_STEEPNESS = ${float(DRIP_STEEPNESS)};
+const float DRIP_REACH = ${float(DRIP_REACH)};
+const float DRIP_SPACING = 0.22;
+const float DRIP_SHARE = 0.55;
+const float DRIP_WIDTH = 0.026;
+const float DRIP_TOP = 0.45;
+const float DRIP_SHORTEST = 0.8;
+const float DRIP_SPAN = 0.66;
+/** How smoothly they leave the splat. */
+const float DRIP_WEBBING = 0.05;
+/** Seconds for them to run all the way down. */
+const float DRIP_TIME = 1.6;
+
 /** A flat, very light grey. */
 const vec3 MOVING = vec3(0.76);
-/** Overhead, but tilted a touch so that walls facing different ways can be told apart. */
+/** Overhead, but tilted so that walls facing different ways can be told apart. */
 const vec3 LIGHT = vec3(0.25, 0.95, 0.19);
+/** Where the sheen on wet paint comes from. */
+const vec3 KEY = normalize(vec3(0.35, 0.85, 0.4));
 const vec3 SHADOW = vec3(0.02, 0.02, 0.03);
 /** The shadow the player is standing in. */
 const vec3 DANGER = vec3(0.75, 0.03, 0.02);
@@ -80,24 +132,153 @@ const vec3 DANGER = vec3(0.75, 0.03, 0.02);
 const float SAFE_BELOW = 1.5;
 const float CLEAR_BELOW = 2.2;
 
-ivec2 texelAt(int i) { return ivec2(i % WIDTH, i / WIDTH); }
+/** Shifts and masks, because dividing is slow and this is done a great deal. */
+ivec2 texelAt(int i) { return ivec2(i & (WIDTH - 1), i >> WIDTH_BITS); }
 
-float hash(vec3 p) {
-  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
-  p += dot(p, p.yxz + 33.33);
-  return fract((p.x + p.y) * p.z);
+/** Undoes signedByte() in the atlas. */
+vec3 signed(vec3 stored) { return (stored * 255.0 - 128.0) / 127.0; }
+
+/** Quick to start and slow to settle, like anything heavy and wet. */
+float settle(float t) {
+  float left = 1.0 - clamp(t, 0.0, 1.0);
+  return 1.0 - left * left * left;
 }
 
-float noise(vec3 p) {
-  vec3 i = floor(p);
-  vec3 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  vec2 e = vec2(0.0, 1.0);
-  return mix(
-    mix(mix(hash(i + e.xxx), hash(i + e.yxx), f.x), mix(hash(i + e.xyx), hash(i + e.yyx), f.x), f.y),
-    mix(mix(hash(i + e.xxy), hash(i + e.yxy), f.x), mix(hash(i + e.xyy), hash(i + e.yyy), f.x), f.y),
-    f.z
-  );
+vec3 randoms(vec2 seed) {
+  vec3 p = fract(seed.xyx * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.xxy + p.yzz) * p.zyx);
+}
+
+vec3 paintOf(float hue) { return textureLod(uPalette, vec2(hue, 0.5), 0.0).rgb; }
+
+/**
+ * How much of a surface a pixel covers, in metres, given how far apart its neighbours across and down
+ * are: the average of its longer and shorter sides.
+ */
+float pixelSize(vec3 stepX, vec3 stepY) { return sqrt(length(stepX) * length(stepY)); }
+
+/** Everything painted on a pixel so far. */
+struct Coat {
+  /** Colour, already multiplied by how much of the pixel is covered, and that amount. */
+  vec4 paint;
+  /** How far the paint's surface leans away from what it is on, multiplied likewise. */
+  vec3 lean;
+  /** How well lit whatever lies underneath will be. */
+  float below;
+};
+
+/** What one splat is like where a pixel looks at it. Lengths are in splat radii. */
+struct Film {
+  /** How far inside its edge the pixel is; negative outside it. */
+  float depth;
+  vec3 lean;
+  float thickness;
+};
+
+/**
+ * A splat folds over edges like paper. This turns a direction along the splat into the matching one
+ * along the surface that the pixel is on, so that measuring along it unfolds the splat again.
+ */
+vec3 folded(vec3 direction, vec3 facing, vec3 fold) {
+  return direction - facing * dot(direction, fold);
+}
+
+/** Looks up a splat's shape. Its size is how far one radius reaches along and across it. */
+Film splatShape(int id, vec3 offset, vec3 along, vec3 across, vec2 size, float pixel) {
+  vec2 at = vec2(dot(offset, along), dot(offset, across)) / (2.0 * SHAPE_REACH * size) + 0.5;
+  float blur = log2(max(pixel * ATLAS_SIZE / (2.0 * SHAPE_REACH), 1.0));
+  vec4 shape = textureLod(uShapes, vec3(at, float(id & (SHAPE_COUNT - 1))), blur);
+  vec3 relief = signed(shape.xyz);
+  vec3 lean = -SLOPE_RANGE * (relief.y * along + relief.z * across);
+  return Film(relief.x * DEPTH_RANGE, lean, shape.a);
+}
+
+/** Lets paint on a wall run straight down, from a place given as (across, down) in radii. */
+void addDrip(inout Film film, vec2 at, vec3 side, vec3 down, float id, float age) {
+  if (abs(at.x) > DRIP_SPAN) return;
+  float column = floor(at.x / DRIP_SPACING);
+  vec3 luck = randoms(vec2(id, column + 9.0));
+  if (luck.x > DRIP_SHARE) return;
+
+  float middle = (column + 0.3 + 0.4 * luck.y) * DRIP_SPACING;
+  float thin = DRIP_WIDTH * (0.8 + 0.6 * luck.y);
+  float bead = thin * 1.7;
+  float furthest = mix(DRIP_SHORTEST, DRIP_REACH - bead, luck.z * luck.z);
+  float tip = mix(DRIP_TOP, furthest, settle(age / DRIP_TIME - 0.2 * luck.x));
+  float width = mix(thin, bead, smoothstep(tip - 5.0 * bead, tip, at.y));
+  vec2 fromSpine = vec2(at.x - middle, at.y - clamp(at.y, DRIP_TOP, tip));
+  float depth = width - length(fromSpine);
+
+  float share = smoothstep(-DRIP_WEBBING, DRIP_WEBBING, depth - film.depth);
+  film.depth = mix(film.depth, depth, share) + DRIP_WEBBING * share * (1.0 - share);
+  film.lean = mix(film.lean, (fromSpine.x * side + fromSpine.y * down) / width, share);
+}
+
+/** Adds one splat to a pixel, underneath whatever is already there. See SplatStore for its layout. */
+void lay(inout Coat coat, int id, vec3 normal, float pixel) {
+  int texel = (id - 1) * TEXELS_PER_SPLAT;
+  vec4 place = texelFetch(uSplats, texelAt(texel), 0);
+  vec3 offset = vRest - place.xyz;
+  float distanceSquared = dot(offset, offset);
+  if (distanceSquared > place.w * place.w) return;
+  vec4 front = texelFetch(uSplats, texelAt(texel + 1), 0);
+  vec3 facing = front.xyz;
+  float turn = dot(normal, facing);
+  if (turn < MIN_FACING) return;
+  vec4 smear = texelFetch(uSplats, texelAt(texel + 2), 0);
+  vec4 past = texelFetch(uSplats, texelAt(texel + 3), 0);
+  float spread = settle((uTime - past.z) / SPREAD_TIME);
+  float radius = mix(past.x, front.w, spread);
+  vec3 fold = normal - facing * turn;
+  fold /= max(length(fold), 0.02);
+
+  Film film = Film(-DEPTH_RANGE, vec3(0.0), 0.0);
+  float stretch = length(smear.xyz);
+  vec2 size = radius * vec2(sqrt(stretch), inversesqrt(stretch));
+  if (distanceSquared < SHAPE_REACH * SHAPE_REACH * size.x * size.x) {
+    vec3 along = smear.xyz / stretch;
+    vec3 across = folded(cross(facing, along), facing, fold);
+    film = splatShape(id, offset, folded(along, facing, fold), across, size, pixel / radius);
+  }
+  bool isWall = abs(facing.y) < DRIP_STEEPNESS && normal.y < DRIP_STEEPNESS;
+  if (isWall && offset.y < -DRIP_STEEPNESS * DRIP_TOP * radius) {
+    vec3 side = normalize(vec3(facing.z, 0.0, -facing.x));
+    vec3 down = folded(cross(side, facing), facing, fold);
+    side = folded(side, facing, fold);
+    vec2 at = vec2(dot(offset, side), dot(offset, down)) / radius;
+    addDrip(film, at, side, down, float(id), uTime - past.w);
+  }
+
+  float edge = clamp(pixel / radius, 1e-4, DEPTH_RANGE);
+  if (film.depth < -max(edge, TUCK)) return;
+  float tint = THIN_TINT * (1.0 - film.thickness);
+  vec3 paint = paintOf(smear.w + tint);
+  // Fresh paint that has hit old paint spreads out through it.
+  float fresh = smoothstep(0.0, POOL_BLEND, 2.0 * spread * radius - sqrt(distanceSquared));
+  if (fresh < 1.0) paint = mix(paintOf(past.y + tint), paint, fresh);
+
+  float amount = smoothstep(-edge, edge, film.depth) * (1.0 - coat.paint.a);
+  coat.paint += vec4(paint * coat.below, 1.0) * amount;
+  coat.lean += film.lean * amount;
+  coat.below *= 1.0 - TUCK_SHADE * smoothstep(-TUCK, 0.0, film.depth);
+}
+
+/** Thick wet paint, in a white room lit from above. */
+vec3 lit(vec3 paint, vec3 normal, vec3 lean) {
+  vec3 surface = normalize(normal + lean);
+  vec3 eye = normalize(cameraPosition - vRest - vec3(0.0, vHeight, 0.0));
+  float light = max(0.45 + 0.55 * dot(mix(normal, surface, 0.5), LIGHT), 0.0);
+  vec3 color = paint * mix(0.42 * sqrt(paint) + 0.08, vec3(1.0), light);
+
+  vec3 bounced = reflect(-eye, surface);
+  float grazing = 1.0 - max(dot(eye, surface), 0.0);
+  float toKey = dot(bounced, KEY);
+  // One soft lamp: a crisp reflection of it, and a wide faint glow around that.
+  float key = 0.5 * smoothstep(0.94, 1.0, toKey) + 0.12 * smoothstep(0.45, 0.95, toKey);
+  // White walls show most where paint is seen at a glancing angle.
+  float room = pow(grazing, 5.0) * smoothstep(0.0, 0.5, bounced.y);
+  return mix(color, vec3(1.0), clamp(key + 0.18 * room, 0.0, 1.0));
 }
 
 /** Signed distance, across the map, from a point to a solid's outline. */
@@ -111,12 +292,13 @@ float outline(vec2 p, vec4 place, vec4 shape) {
 }
 
 /** Darkens whatever is right under a falling piece, and reddens it if the player is there too. */
-vec3 shadowed(vec3 color, vec3 p, vec3 normal) {
+vec3 shadowed(vec3 color, vec3 p, vec3 normal, vec3 stepX, vec3 stepY) {
   float facing = smoothstep(0.0, 0.3, normal.y);
-  if (facing == 0.0) return color;
+  if (facing == 0.0 || uCasterCount == 0) return color;
+  float pixel = pixelSize(stepX, stepY);
   for (int i = 0; i < uCasterCount; i++) {
     vec2 fromMiddle = p.xz - uCasterBounds[i].xy;
-    float radius = uCasterBounds[i].z;
+    float radius = uCasterBounds[i].z + pixel;
     if (dot(fromMiddle, fromMiddle) > radius * radius) continue;
 
     // The outline of all its parts together, so that there are no seams where they meet.
@@ -126,7 +308,7 @@ vec3 shadowed(vec3 color, vec3 p, vec3 normal) {
     for (int j = int(uCasterLook[i].x + 0.5); j < end; j++) {
       vec4 place = uSolidPlace[j];
       float tooFarBelow = smoothstep(SAFE_BELOW, CLEAR_BELOW, place.z - p.y);
-      softness = place.w;
+      softness = place.w + pixel;
       gap = min(gap, max(outline(p.xz, place, uSolidShape[j]), 0.0) + softness * tooFarBelow);
     }
     float shade = 1.0 - smoothstep(0.0, softness, gap);
@@ -139,48 +321,41 @@ vec3 shadowed(vec3 color, vec3 p, vec3 normal) {
 void main() {
   vec3 color = mix(vec3(1.0), MOVING, vGrey);
   vec3 normal = normalize(vNormal);
-  float light = 0.55 + 0.45 * (0.5 + 0.5 * dot(normal, LIGHT));
-  float pixel = length(fwidth(vRest));
+  vec3 stepX = dFdx(vRest);
+  vec3 stepY = dFdy(vRest);
 
   // Look up the cell just in front of the surface, so faces on a cell boundary do not flicker.
-  ivec3 cell = ivec3(floor((vRest + normal * 0.01 - uGridOrigin) / uCellSize));
+  ivec3 cell = ivec3(floor((vRest + normal * LOOKUP_LIFT - uGridOrigin) / uCellSize));
   cell = clamp(cell, ivec3(0), uGridSize - 1);
   int start = (cell.x + uGridSize.x * (cell.y + uGridSize.y * cell.z)) * TEXELS_PER_CELL;
 
-  bool isEmpty = texelFetch(uCells, texelAt(start), 0).x == 0u;
-  if (!isEmpty) {
-    float ragged = noise(vRest * 5.0) * 0.65 + noise(vRest * 17.0) * 0.35;
-    float drip = noise(vec3(vRest.x * 9.0, 0.0, vRest.z * 9.0));
-
+  uvec4 ids = texelFetch(uCells, texelAt(start), 0);
+  if (ids.x != 0u) {
+    float pixel = pixelSize(stepX, stepY);
+    Coat coat = Coat(vec4(0.0), vec3(0.0), 1.0);
     for (int i = 0; i < TEXELS_PER_CELL * 4; i++) {
-      uint id = texelFetch(uCells, texelAt(start + i / 4), 0)[i % 4];
-      if (id == 0u) break;
-      if (float(id) <= vPaintBefore) continue;
-      int splat = int(id - 1u) * 2;
-      vec4 shape = texelFetch(uSplats, texelAt(splat), 0);
-      vec3 offset = vRest - shape.xyz;
-      float radius = shape.w;
-      if (dot(offset, offset) > radius * radius * REACH * REACH) continue;
-      vec4 facing = texelFetch(uSplats, texelAt(splat + 1), 0);
-      if (dot(normal, facing.xyz) < MIN_FACING) continue;
-
-      // Paint on walls runs downward.
-      float wall = 1.0 - abs(facing.y);
-      if (offset.y < 0.0) offset.y /= 1.0 + (REACH - 1.0) * wall * smoothstep(0.35, 0.75, drip);
-
-      float edge = radius * (0.68 + 0.32 * smoothstep(0.2, 0.75, ragged));
-      float dist = length(offset);
-      float coverage = 1.0 - smoothstep(edge - pixel, edge, dist);
-      vec3 paint = textureLod(uPalette, vec2(facing.w, 0.5), 0.0).rgb;
-      float rim = 1.0 - 0.18 * smoothstep(0.82, 1.0, dist / edge);
-      color = mix(color, paint * light * rim, coverage);
+      if (i > 0 && (i & 3) == 0) ids = texelFetch(uCells, texelAt(start + (i >> 2)), 0);
+      uint id = ids[i & 3];
+      if (id == 0u || coat.paint.a > 1.0 - COVERED) break;
+      if (float(id) > vPaintBefore) lay(coat, int(id), normal, pixel);
+    }
+    if (coat.paint.a > 0.0) {
+      vec3 paint = coat.paint.rgb / coat.paint.a;
+      color = mix(color, lit(paint, normal, coat.lean / coat.paint.a), coat.paint.a);
     }
   }
 
   // Only what is standing still is shaded: falling pieces are where the shadows come from.
-  if (vGrey == 0.0) color = shadowed(color, vRest, normal);
+  if (vGrey == 0.0) color = shadowed(color, vRest, normal, stepX, stepY);
+
+  // Most of what is on screen is plain white, which needs nothing more doing to it.
+  if (color == vec3(1.0) && uReveal == 0.0) {
+    fragColor = vec4(1.0);
+    return;
+  }
 
   // Debug view for developers and agents: shades the unpainted world too.
+  float light = 0.775 + 0.225 * dot(normal, LIGHT);
   color = mix(color, min(color, vec3(light * light)), uReveal);
 
   fragColor = vec4(color, 1.0);

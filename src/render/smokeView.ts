@@ -94,7 +94,7 @@ function createSmokeMaterial(): ShaderMaterial {
       /** It is drawn wider for each metre away, or it would be lost from the start of a long level. */
       const float WIDER = 0.012;
       /** Room at the sides for wisps to stray into. */
-      const float ROOM = 2.0;
+      const float ROOM = 1.8;
 
       void main() {
         float height = position.y * HEIGHT;
@@ -134,6 +134,8 @@ function createSmokeMaterial(): ShaderMaterial {
         vec2 p = vPlace + vec2(0.0, vSheet * 37.0);
         // Slow bends carry the whole plume from side to side, and quicker ones curl it.
         p.x += 1.5 * (noise(vec2(2.7, p.y * 0.23)) - 0.5);
+        // Clear air, which is most of the sheet: no wisp strays this far.
+        if (abs(p.x) > 1.65) discard;
         vec2 bent = p + 1.3 * vec2(noise(p * 0.45 + 5.3), noise(p * 0.45 + 1.9)) - 0.65;
         float body = 1.0 - smoothstep(0.15, 1.05, abs(bent.x));
         // Folds in a sheet: long ones along the way it rises, and finer ones within them.

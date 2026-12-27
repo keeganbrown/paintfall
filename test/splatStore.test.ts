@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { scale, UP, vec3 } from '../src/core/math.ts';
+import { distanceBetween, scale, UP, type Vec3, vec3 } from '../src/core/math.ts';
 import {
   CELL_SIZE,
   FLOATS_PER_SPLAT,
@@ -13,8 +13,10 @@ const bounds = { min: vec3(-10, 0, -10), max: vec3(10, 10, 10) };
 const splat = (x: number, z: number, extra: Partial<Splat> = {}): Splat => ({
   position: vec3(x, 0, z),
   normal: UP,
+  direction: scale(UP, -1),
   radius: 0.5,
   hue: 0.25,
+  at: 0,
   ...extra,
 });
 
@@ -22,9 +24,16 @@ it('finds a splat from every cell it reaches into, and no others', () => {
   const store = new SplatStore(bounds);
   const edge = store.gridOrigin.x + 3 * CELL_SIZE;
   store.add(splat(edge, 0));
-  expect(store.splatsNear(vec3(edge - 0.1, 0, 0))).toHaveLength(1);
-  expect(store.splatsNear(vec3(edge + 0.1, 0, 0))).toHaveLength(1);
-  expect(store.splatsNear(vec3(edge + CELL_SIZE + 0.1, 0, 0))).toHaveLength(0);
+  expect(store.marksNear(vec3(edge - 0.1, 0, 0))).toHaveLength(1);
+  expect(store.marksNear(vec3(edge + 0.1, 0, 0))).toHaveLength(1);
+  expect(store.marksNear(vec3(edge + CELL_SIZE + 0.1, 0, 0))).toHaveLength(0);
+});
+
+it('lists paint on a wall further down, where it drips', () => {
+  const store = new SplatStore(bounds);
+  const wall = vec3(0, store.gridOrigin.y + 2 * CELL_SIZE + 0.8, 0);
+  store.add(splat(0, 0, { position: wall, normal: vec3(1, 0, 0), direction: vec3(-1, 0, 0) }));
+  expect(store.marksNear(vec3(0, wall.y - 0.85, 0))).toHaveLength(1);
 });
 
 it('pools repeated paint into one growing splat, but not onto the far side of a wall', () => {
@@ -32,28 +41,61 @@ it('pools repeated paint into one growing splat, but not onto the far side of a 
   store.add(splat(0, 0));
   store.add(splat(0.05, 0, { hue: 0.75 }));
   expect(store.total).toBe(1);
-  const [pool] = store.splatsNear(vec3(0, 0, 0));
+  const [pool] = store.marksNear(vec3(0, 0, 0));
   expect(pool?.radius).toBeGreaterThan(0.5);
   expect(pool?.hue).toBe(0.75);
   store.add(splat(0, 0, { normal: scale(UP, -1) }));
   expect(store.total).toBe(2);
 });
 
-it('drops the oldest paint from a full cell and keeps the newest last', () => {
+it('remembers what a pool was like, so that it can grow and change colour smoothly', () => {
   const store = new SplatStore(bounds);
-  const count = SLOTS_PER_CELL + 4;
-  for (let i = 0; i < count; i++)
-    store.add(splat(0.02 + i * 0.045, 0.5, { radius: 0.1, hue: i / 64 }));
-  const hues = store.splatsNear(vec3(0.5, 0, 0.5)).map((s) => s.hue * 64);
-  expect(hues).toHaveLength(SLOTS_PER_CELL);
-  expect(hues.at(-1)).toBe(count - 1);
-  expect(hues[0]).toBe(4);
+  store.add(splat(0, 0, { at: 2 }));
+  const [fresh] = store.marksNear(vec3(0, 0, 0));
+  expect(fresh).toMatchObject({ oldRadius: 0, oldHue: 0.25, hitAt: 2, bornAt: 2 });
+  store.add(splat(0.05, 0, { hue: 0.75, at: 5 }));
+  const [pool] = store.marksNear(vec3(0, 0, 0));
+  expect(pool).toMatchObject({ oldRadius: 0.5, oldHue: 0.25, hitAt: 5, bornAt: 2 });
+});
+
+it('keeps the newest paint first', () => {
+  const store = new SplatStore(bounds);
+  for (let i = 0; i < 3; i++) store.add(splat(i * 0.4, 0, { hue: i / 4 }));
+  expect(store.marksNear(vec3(0, 0, 0)).map((mark) => mark.hue)).toEqual([0.5, 0.25, 0]);
+});
+
+it('drops paint that is hidden from a full cell, however new, before paint that shows', () => {
+  const store = new SplatStore(bounds);
+  const corner = store.gridOrigin.x + 5 * CELL_SIZE;
+  const alone = splat(corner + 0.3, corner + 0.3, { hue: 0.5, radius: 0.3 });
+  store.add(alone);
+  // Far more than fit, all in the opposite corner of the same cell.
+  for (let i = 0; i < 3 * SLOTS_PER_CELL; i++) {
+    const nudge = (n: number): number => corner + 1.3 + (n % 6) * 0.1;
+    store.add(splat(nudge(i), nudge(i / 6), { hue: 0, radius: 0.32, at: i }));
+  }
+  const marks = store.marksNear(alone.position);
+  expect(marks.length).toBeGreaterThan(SLOTS_PER_CELL / 2);
+  expect(marks.some((mark) => mark.hue === 0.5)).toBe(true);
+});
+
+it('leaves no gaps in ground that has been painted over and over', () => {
+  const store = new SplatStore(bounds);
+  const spots: Vec3[] = [];
+  for (let i = 0; i < 600; i++) {
+    const spot = vec3(((i * 0.618) % 1) * 8 - 4, 0, ((i * 0.7549) % 1) * 8 - 4);
+    spots.push(spot);
+    store.add(splat(spot.x, spot.z, { at: i * 0.14 }));
+  }
+  const isPainted = (p: Vec3): boolean =>
+    store.marksNear(p).some((mark) => distanceBetween(mark.position, p) < mark.radius);
+  expect(spots.filter((spot) => !isPainted(spot))).toEqual([]);
 });
 
 it('survives more splats than it can store, and paint outside its bounds', () => {
-  const store = new SplatStore(bounds);
+  const store = new SplatStore({ min: vec3(-50, 0, -25), max: vec3(50, 2, 25) });
   for (let i = 0; i < MAX_SPLATS + 10; i++) {
-    store.add(splat(((i * 7) % 200) / 10 - 10, Math.floor(i / 200) * 0.24 - 10, { radius: 0.05 }));
+    store.add(splat((i % 200) / 2 - 50, Math.floor(i / 200) / 2 - 20, { radius: 0.05 }));
   }
   store.add(splat(500, 500));
   expect(store.total).toBeGreaterThan(MAX_SPLATS);

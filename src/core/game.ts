@@ -5,6 +5,7 @@ import {
   distanceBetween,
   FORWARD,
   length,
+  normalize,
   rotate,
   rotateY,
   scale,
@@ -195,7 +196,10 @@ export class Game {
       if (flight.hit) {
         const { position, normal } = flight;
         const { splatRadius: radius, hue } = ball;
-        this.#paint.add({ position: this.#sky.toRest(position), normal, radius, hue });
+        const direction = normalize(ball.velocity);
+        const at = this.levelTime;
+        const rest = this.#sky.toRest(position);
+        this.#paint.add({ position: rest, normal, direction, radius, hue, at });
         events.push({ type: 'splatted', position, normal, radius, hue });
       } else if (flight.ball.position.y > this.#level.killY) {
         stillFlying.push(flight.ball);

@@ -7,9 +7,7 @@ import {
   UnsignedByteType,
 } from 'three';
 
-/** Evenly bright, saturated paints: dark enough that every hue stands out against white. */
-const LIGHTNESS = 0.66;
-const CHROMA = 0.19;
+const CHROMA = 0.2;
 const STEPS = 256;
 
 export const INK = new Color(0x15141a);
@@ -17,18 +15,38 @@ export const INK = new Color(0x15141a);
 /** Colour for a hue in [0, 1), via OKLCH so that no hue looks washed out next to another. */
 export function paintColor(hue: number, target = new Color()): Color {
   const angle = hue * 2 * Math.PI;
-  const a = CHROMA * Math.cos(angle);
-  const b = CHROMA * Math.sin(angle);
-  const l = (LIGHTNESS + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const m = (LIGHTNESS - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s = (LIGHTNESS - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  const channel = (v: number): number => Math.min(1, Math.max(0, v));
-  return target.setRGB(
-    channel(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
-    channel(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
-    channel(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
-  );
+  const lightness = lightnessOf(angle);
+  setOklch(target, lightness, CHROMA, angle);
+  // Where a screen cannot show a hue this vivid, dull it just enough, so that it stays the same hue.
+  for (let chroma = CHROMA; !isShowable(target); chroma -= 0.005) {
+    setOklch(target, lightness, chroma, angle);
+  }
+  return target;
 }
+
+/**
+ * Yellows and greens are muddy unless they are light, and blues are weak unless they are dark. All
+ * are dark enough to stand out against white.
+ */
+const DARKEST = 0.63;
+const LIFT = 0.17;
+const LIGHTEST_ANGLE = 2.2;
+const lightnessOf = (angle: number): number =>
+  DARKEST + LIFT * (0.5 + 0.5 * Math.cos(angle - LIGHTEST_ANGLE)) ** 1.25;
+
+function setOklch(target: Color, lightness: number, chroma: number, angle: number): void {
+  const a = chroma * Math.cos(angle);
+  const b = chroma * Math.sin(angle);
+  const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  target.r = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+  target.g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+  target.b = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s;
+}
+
+const isShowable = ({ r, g, b }: Color): boolean =>
+  Math.min(r, g, b) >= 0 && Math.max(r, g, b) <= 1;
 
 /** The palette as a one-row texture of linear colours, so shaders use exactly the same paints. */
 export function createPaletteTexture(): DataTexture {

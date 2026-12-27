@@ -57,8 +57,14 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   Springs, poses and particle pools are plain functions of game time, with tests. Fingertips dip
   themselves in paint when `GRAB_REACH` says there is something to hold; red is kept for danger.
 - **Paint** (`core/paint/splatStore.ts`, `render/paintShader.ts`): splats are listed per 2 m cell in
-  a texture, at the position they have once their piece has landed, so paint falls with it; each pixel checks the splats in its own cell. The store's array layout and the shader's
-  indexing must change together.
+  a texture, newest first, at the position they have once their piece has landed, so paint falls with
+  it. Each pixel goes down the list for its own cell until it is covered, so short lists are fast
+  lists: the store forgets paint that is hidden under newer paint. The store's array layout and the
+  shader's indexing must change together.
+- **What a splat looks like** is drawn once, at startup, into a small texture array
+  (`core/paint/splatShape.ts` for the outline, `render/splatAtlas.ts` for its thickness and slope).
+  The shader only looks it up, folds it over edges, adds drips on walls and lights it. Splats spread
+  and drips run on level time, from the times kept with each splat.
 - **The door** (`render/exitView.ts`) takes a different shape from level to level, set in
   `core/doorway.ts`. The passage inside it is worked out by the shader for each eye; there is no
   geometry behind it. It is drawn larger than life from far away, which the rules never see.

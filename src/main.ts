@@ -64,6 +64,11 @@ function createFlatSource(canvas: HTMLCanvasElement): FlatSource {
     : new KeyboardMouse(canvas);
 }
 
+/** Browsers hide WebXR from insecure pages, so a headset there has no other sign of what is wrong. */
+function isHeadsetOnInsecurePage(): boolean {
+  return !window.isSecureContext && /OculusBrowser|\bVR\b/.test(navigator.userAgent);
+}
+
 function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
   const app = new App(canvas, options.seed, options.level);
   const player = createFlatSource(canvas);
@@ -87,6 +92,11 @@ function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
   void navigator.xr?.isSessionSupported('immersive-vr').then((isSupported) => {
     vrButton.hidden = !isSupported;
   });
+  if (isHeadsetOnInsecurePage()) {
+    showProblem(
+      'VR only works on a secure page, and this address starts with http://. On the computer, run “npm run dev:quest” and open the https:// address it prints.',
+    );
+  }
   app.start();
 }
 

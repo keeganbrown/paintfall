@@ -182,6 +182,29 @@ test.describe('on a flat screen', () => {
     await context.close();
   });
 
+  test('a headset on an insecure page is told why it cannot enter VR', async ({
+    browser,
+    baseURL,
+  }) => {
+    const context = await browser.newContext({
+      userAgent:
+        'Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) ' +
+        'OculusBrowser/40.0 Chrome/138.0.0.0 VR Safari/537.36',
+    });
+    const page = await context.newPage();
+    // Browsers trust localhost even over HTTP, so serve the game from a name they do not trust.
+    const insecureOrigin = 'http://headset.test';
+    await page.route(`${insecureOrigin}/**`, async (route) => {
+      const { pathname, search } = new URL(route.request().url());
+      const response = await context.request.get(`${baseURL}${pathname}${search}`);
+      await route.fulfill({ response });
+    });
+    await page.goto(`${insecureOrigin}/?seed=3`);
+    await expect(page.getByRole('alert')).toContainText('https://');
+    await expect(page.getByRole('button', { name: 'Enter VR' })).toBeHidden();
+    await context.close();
+  });
+
   test('agent controls are not exposed to ordinary players', async ({ page }) => {
     await page.goto('/?seed=3');
     await expect(page.locator('#menu')).toBeVisible();

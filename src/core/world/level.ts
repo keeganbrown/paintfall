@@ -1,5 +1,14 @@
-import { add, lerp, sub, type Vec3, vec3 } from '../math.ts';
+import { add, lerp, type Vec3, vec3 } from '../math.ts';
 import { createRng, type Rng } from '../rng.ts';
+import { buildIsland, groundAlong, KINDS_OF_PLACE } from './islands.ts';
+import {
+  buildLaunchTower,
+  buildSummit,
+  LAUNCH_TOWER_REACH,
+  type Landmark,
+  SUMMIT_REACH,
+} from './landmarks.ts';
+import { upTo } from './masonry.ts';
 import { buildPiece } from './pieces.ts';
 import {
   findRest,
@@ -34,7 +43,6 @@ export interface Level extends Way {
   readonly killY: number;
 }
 
-const ISLAND_THICKNESS = 14;
 /** A short enough drop that dying is quick, but long enough to see it coming. */
 const KILL_DEPTH = 15;
 const MAX_ISLANDS = 6;
@@ -46,6 +54,9 @@ const MAX_CHASM = 26;
  */
 const PLANNED_GLIDE = 2.75;
 const LAUNCH_TOWER_OFFSET = 7;
+/** How far a launch tower stands from the edge of its island. */
+const LAUNCH_SETBACK = 4;
+const SPAWN_SETBACK = 4;
 /** Room for paint on whatever piles up above the original skyline. */
 const PILE_HEADROOM = 12;
 
@@ -56,23 +67,21 @@ export function generateLevel(seed: number, number = 1): Level {
   const first = islands[0];
   const last = islands[islands.length - 1] as Island;
 
-  const spawn = vec3(first.center.x, first.center.y, first.center.z + first.halfLength - 4);
-  const summit = buildSummit(rng, last);
+  const spawn = vec3(first.center.x, first.center.y, nearEdge(first) - SPAWN_SETBACK);
+  const summit = placeSummit(rng, last);
   const exit = summit.top;
   const { eye, door } = viewOfExit(spawn, exit);
-
   const launchTowers = islands.slice(0, -1).map((island, i) => {
     const next = islands[i + 1] as Island;
-    return buildLaunchTower(rng, island, next, chasm, sightLineX(eye, door, farEdge(island)));
+    return placeLaunchTower(rng, island, next, chasm, sightLineX(eye, door, farEdge(island)));
   });
-
   const route = [...launchTowers.map((tower) => tower.top), exit];
-  const permanent = [
-    ...islands.map(islandSolid),
-    ...summit.structure,
-    ...launchTowers.flatMap((tower) => tower.structure),
-  ];
-  const solids = [...permanent, ...scatter(rng, islands, permanent, { spawn, exit, route })];
+  const way = { spawn, exit, route };
+
+  const landmarks = [...launchTowers, summit].flatMap((landmark) => landmark.structure);
+  const grounds = layGround(rng, islands, way, number);
+  const permanent = [...grounds.filter((solid) => keepsExitInView([solid], way)), ...landmarks];
+  const solids = [...permanent, ...scatter(rng, islands, permanent, way)];
   const bounds = mergeBounds(solids.map(solidBounds));
   return {
     seed,
@@ -80,9 +89,7 @@ export function generateLevel(seed: number, number = 1): Level {
     solids,
     shapes: Array.from({ length: stormOf(number).pieces }, () => buildPiece(rng)),
     islands,
-    spawn,
-    exit,
-    route,
+    ...way,
     bounds: { ...bounds, max: add(bounds.max, vec3(0, PILE_HEADROOM, 0)) },
     killY: bounds.min.y - KILL_DEPTH,
   };
@@ -106,68 +113,65 @@ function layOutIslands(rng: Rng, count: number, chasm: number): [Island, ...Isla
   return islands as [Island, ...Island[]];
 }
 
+const nearEdge = (island: Island): number => island.center.z + island.halfLength;
 const farEdge = (island: Island): number => island.center.z - island.halfLength;
 
 const sightLineX = (eye: Vec3, door: Vec3, z: number): number =>
   lerp(eye, door, (z - eye.z) / (door.z - eye.z)).x;
 
-const islandSolid = (island: Island): Solid => ({
-  kind: 'box',
-  center: sub(island.center, vec3(0, ISLAND_THICKNESS / 2, 0)),
-  half: vec3(island.halfWidth, ISLAND_THICKNESS / 2, island.halfLength),
-  yaw: 0,
-});
-
-/** `bottom` is the centre of the box's underside. */
-const boxOn = (bottom: Vec3, half: Vec3, yaw = 0): Solid => ({
-  kind: 'box',
-  center: add(bottom, vec3(0, half.y, 0)),
-  half,
-  yaw,
-});
-
-interface Tower {
-  readonly structure: Shape;
-  readonly top: Vec3;
+function placeSummit(rng: Rng, island: Island): Landmark {
+  const { x, y, z } = island.center;
+  return buildSummit(rng, vec3(x, y, z - island.halfLength * 0.4), rng.range(16, 22));
 }
 
-/** A stack of ever-smaller blocks: ledges to rest on, and a flat top to stand on. */
-function buildTower(rng: Rng, base: Vec3, height: number, tiers: number, topHalf: number): Tower {
-  const structure: Solid[] = [];
-  let y = base.y;
-  for (let tier = 0; tier < tiers; tier++) {
-    const halfY = height / tiers / 2;
-    const half = topHalf + (tiers - 1 - tier) * rng.range(0.7, 1.2);
-    structure.push(boxOn(vec3(base.x, y, base.z), vec3(half, halfY, half), rng.range(-0.4, 0.4)));
-    y += 2 * halfY;
-  }
-  return { structure, top: vec3(base.x, y, base.z) };
-}
-
-function buildSummit(rng: Rng, island: Island): Tower {
-  const base = vec3(island.center.x, island.center.y, island.center.z - island.halfLength * 0.4);
-  return buildTower(rng, base, rng.range(16, 22), 4, 2.4);
-}
-
-function buildLaunchTower(
+function placeLaunchTower(
   rng: Rng,
   island: Island,
   next: Island,
   chasm: number,
   sightX: number,
-): Tower {
-  const setback = 4;
-  const glideDistance = chasm + setback;
+): Landmark {
   const climbToNext = Math.max(0, next.center.y - island.center.y);
-  const height = climbToNext + glideDistance / PLANNED_GLIDE + rng.range(2, 4);
+  const height = climbToNext + (chasm + LAUNCH_SETBACK) / PLANNED_GLIDE + rng.range(2, 4);
   // Stand on whichever side of the sight line has more room, so the exit stays in view.
   const side = sightX > island.center.x ? -1 : 1;
-  const base = vec3(
-    sightX + side * LAUNCH_TOWER_OFFSET,
-    island.center.y,
-    farEdge(island) + setback,
-  );
-  return buildTower(rng, base, height, 2, 1.8);
+  const x = sightX + side * LAUNCH_TOWER_OFFSET;
+  const base = vec3(x, island.center.y, farEdge(island) + LAUNCH_SETBACK);
+  const heading = Math.atan2(x - next.center.x, base.z - next.center.z);
+  return buildLaunchTower(rng, base, height, heading);
+}
+
+/** How far a player may stray from the straight line between two landmarks and still find ground. */
+const PATH_RADIUS = 2.6;
+/** The path begins this far in from the edge that a player glides in over. */
+const LANDING_SETBACK = 3.5;
+/** Later levels are more broken up. This many levels in, they are half as broken as they get. */
+const RUIN_HALFWAY = 5;
+
+function layGround(rng: Rng, islands: readonly Island[], way: Way, number: number): Solid[] {
+  const kinds = shuffled(rng, KINDS_OF_PLACE);
+  const ruin = (number - 1) / (number - 1 + RUIN_HALFWAY);
+  return islands.flatMap((island, i) => {
+    const goal = way.route[i] as Vec3;
+    const isLast = i === islands.length - 1;
+    const stand = { x: goal.x, z: goal.z, radius: isLast ? SUMMIT_REACH : LAUNCH_TOWER_REACH };
+    if (i === 0) {
+      const start = { x: way.spawn.x, z: way.spawn.z, radius: 3.6 };
+      const ways = { level: [start, stand], open: groundAlong(way.spawn, goal, PATH_RADIUS) };
+      return buildIsland(rng, island, ways, kinds[i] as number, ruin);
+    }
+    const from = way.route[i - 1] as Vec3;
+    const z = nearEdge(island) - LANDING_SETBACK;
+    const landing = lerp(from, goal, (z - from.z) / (goal.z - from.z));
+    const ways = { level: [stand], open: groundAlong(landing, goal, PATH_RADIUS) };
+    return buildIsland(rng, island, ways, kinds[i % KINDS_OF_PLACE] as number, ruin);
+  });
+}
+
+/** The numbers below `count`, in any order. */
+function shuffled(rng: Rng, count: number): number[] {
+  const left = upTo(count);
+  return upTo(count).map(() => left.splice(rng.int(0, left.length - 1), 1)[0] as number);
 }
 
 /** What has already fallen by the time the player arrives. */
@@ -175,17 +179,20 @@ function scatter(rng: Rng, islands: readonly Island[], permanent: Shape, way: Wa
   const terrain = new Terrain(permanent);
   const scattered: Solid[] = [];
   for (const island of islands) {
-    const count = rng.int(8, 12);
+    const count = rng.int(6, 9);
     for (let i = 0; i < count; i++) {
       const shape = buildPiece(rng);
       const { x, z } = spotOn(rng, island);
-      const rest = findRest(shape, x, z, terrain);
+      if (!keepsWayClear(shape, x, z, way)) continue;
+      const rest = findRest(shape, x, z, terrain, island.center.y + MAX_START_PILE);
       if (!rest?.isSteady) continue;
       const solids = shape.map((solid) => moveSolid(solid, vec3(x, rest.height, z)));
-      if (!keepsWayClear(shape, x, z, way) || !keepsExitInView(solids, way)) continue;
+      if (!keepsExitInView(solids, way)) continue;
       terrain.add(solids);
       scattered.push(...solids);
     }
   }
   return scattered;
 }
+/** Nothing starts out higher than this above its island, so that the skyline belongs to the landmarks. */
+const MAX_START_PILE = 5;

@@ -82,7 +82,7 @@ export function reachOf(footprint: Footprint): number {
 const RIM_POINTS = 12;
 
 /** Points around the edge of a footprint, on the map. */
-function rimOf(footprint: Footprint): Vec3[] {
+export function rimOf(footprint: Footprint): Vec3[] {
   const middle = vec3(footprint.x, 0, footprint.z);
   const place = (x: number, z: number): Vec3 => add(middle, rotateY(vec3(x, 0, z), footprint.yaw));
   const steps = Array.from({ length: RIM_POINTS }, (_, i) => i);

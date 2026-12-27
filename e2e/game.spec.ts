@@ -5,6 +5,8 @@ import type { PilotApi, PilotState } from '../src/agent/pilotApi.ts';
 const SHORT_SEED = 4;
 /** A seed with a sheer wall about 4 m to the left of the start. */
 const WALL_SEED = 68;
+/** For long tests that never look at the picture: without a GPU, pixels are what takes the time. */
+const SMALL_VIEW = { width: 320, height: 180 };
 
 /** Fails any test whose page logs an error, which is how shader and WebXR faults show up. */
 const test = base.extend<{ failOnPageErrors: undefined }>({
@@ -136,6 +138,7 @@ test.describe('in VR', () => {
   });
 
   test('a whole level can be played through WebXR', async ({ page }) => {
+    await page.setViewportSize(SMALL_VIEW);
     await open(page, 'vr', SHORT_SEED);
     const state = await drive(page, async (pilot) => {
       pilot.autopilot();
@@ -171,6 +174,7 @@ test.describe('in VR', () => {
 
 test.describe('on a flat screen', () => {
   test('a whole level can be played, and the next starts unpainted', async ({ page }) => {
+    await page.setViewportSize(SMALL_VIEW);
     await open(page, 'flat', SHORT_SEED);
     const state = await drive(page, async (pilot) => {
       pilot.hold({ fire: true, pitch: -30 });

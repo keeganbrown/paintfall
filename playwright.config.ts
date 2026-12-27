@@ -1,13 +1,16 @@
 import { defineConfig } from '@playwright/test';
 
 const PORT = 5187;
+/** CI machines have no GPU, so they draw the same frames several times more slowly. */
+const onCi = Boolean(process.env.CI);
 
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
   // Several GPU-rendered pages at once starve each other of frames.
   workers: 3,
-  timeout: 120_000,
+  timeout: onCi ? 400_000 : 120_000,
+  reporter: 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,
     viewport: { width: 960, height: 540 },

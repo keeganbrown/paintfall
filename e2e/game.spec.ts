@@ -38,6 +38,9 @@ function drive<T>(page: Page, script: (pilot: PilotApi) => T | Promise<T>): Prom
 const countPaintedPixels = (page: Page): Promise<number> =>
   countPixels(page, (brightest, darkest) => brightest - darkest > 60);
 
+/** More coloured pixels than the paint in the gun ever shows. */
+const RESTING_COLOUR = 1500;
+
 /** The middle of a 960 by 540 window, clear of the player's hands. */
 const STRAIGHT_AHEAD = { x: 350, y: 60, width: 220, height: 280 };
 
@@ -256,6 +259,40 @@ test.describe('on a flat screen', () => {
     expect(after.sky.landed).toBeGreaterThan(drop.landed);
     expect(after.splats).toBe(0);
     expect(await countPaleGreyAhead(page)).toBeLessThan(100);
+  });
+
+  test('the swarm comes in red once the sky is empty, then goes with the level', async ({
+    page,
+  }) => {
+    await open(page, 'flat', 3);
+    const before = await drive(page, async (pilot) => {
+      pilot.hold({ pitch: -10 });
+      return pilot.run(7);
+    });
+    expect(before.swarm).toEqual({ isLoose: false, intensity: 0, flying: 0, nearest: null });
+    expect(await countPaintedPixels(page)).toBeLessThan(RESTING_COLOUR);
+    const during = await drive(page, async (pilot) => {
+      await pilot.skipToSwarm(120);
+      let state = await pilot.run(4);
+      while (!(state.swarm.nearest && state.swarm.nearest.distance < 7))
+        state = await pilot.run(0.1);
+      const { at, secondsLeft } = state.swarm.nearest;
+      const yaw = (Math.atan2(state.feet.x - at.x, state.feet.z - at.z) * 180) / Math.PI;
+      pilot.hold({ yaw, pitch: -20 });
+      return pilot.run(Math.max(0, secondsLeft - 0.2));
+    });
+    expect(during.level).toBe(1);
+    expect(during.sky.stillToCome).toBe(0);
+    expect(during.swarm.flying).toBeGreaterThan(3);
+    expect(await countPaintedPixels(page)).toBeGreaterThan(RESTING_COLOUR + 500);
+    const after = await drive(page, async (pilot) => {
+      let state = pilot.state();
+      while (!state.journey.death && state.time < 500) state = await pilot.run(1);
+      return pilot.run(3);
+    });
+    expect(after.journey.death?.cause).toBe('swarmed');
+    expect(after.swarm.isLoose).toBe(false);
+    expect(await countPaintedPixels(page)).toBeLessThan(RESTING_COLOUR);
   });
 
   test('falling pieces are louder the closer they are, and land with a thump', async ({ page }) => {

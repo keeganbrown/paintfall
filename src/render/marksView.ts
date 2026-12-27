@@ -96,6 +96,8 @@ void main() {
 
 /** Enough to keep up with the swarm at its worst: half a mark a frame. */
 const SPOKES_PER_FRAME = PATCH_SPOKES / 2;
+/** Seconds after a dart is let loose. */
+const LAID_WITHIN = 0.12;
 
 type Unfinished = Readonly<{ dart: Dart; layer: PatchLayer }>;
 
@@ -147,15 +149,20 @@ export class MarksView {
     this.#unfinished.push({ dart, layer: new PatchLayer(terrain, spot, this.#points, first) });
   }
 
-  /** Does a little of the feeling about each frame, which nobody sees, as marks take a while to show. */
-  #layMore(): void {
-    for (let i = 0; i < SPOKES_PER_FRAME; i++) {
+  /**
+   * Does a little of the feeling about each frame, which nobody sees, as marks take a while to show. Any
+   * that ought to be showing by now, because frames are few, are finished at once.
+   */
+  #layMore(time: number): void {
+    for (let i = 0; ; i++) {
       const [next] = this.#unfinished;
       if (!next) return;
-      next.layer.layNextSpoke();
-      if (!next.layer.isDone) continue;
+      const { dart, layer } = next;
+      if (i >= SPOKES_PER_FRAME && time < dart.loosedAt + LAID_WITHIN) return;
+      layer.layNextSpoke();
+      if (!layer.isDone) continue;
       this.#unfinished.shift();
-      this.#show(next.dart);
+      this.#show(dart);
     }
   }
 
@@ -178,7 +185,7 @@ export class MarksView {
   }
 
   update(time: number): void {
-    this.#layMore();
+    this.#layMore(time);
     this.#uniforms.uTime.value = time;
   }
 }

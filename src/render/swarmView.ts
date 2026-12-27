@@ -12,7 +12,7 @@ import { font, INK_ON_PAGE, TextPanel, writeLine } from './textPanel.ts';
 const WORDS = 'Time is up. Get to the door.';
 /** In millimetres. */
 const SIZE = { width: 1400, height: 140 };
-const TYPE = { size: 84, baseline: 96 };
+const TYPE = { size: 100, baseline: 104 };
 /** In metres from the eyes, below the crosshair and the horizon. */
 const PLACE = vec3(0, -0.5, -2.6);
 const TILT = Math.atan2(-PLACE.y, -PLACE.z);
@@ -39,7 +39,7 @@ export class SwarmView {
     mesh.renderOrder = RENDER_ORDER;
     this.#notice.draw((context) => {
       context.textAlign = 'center';
-      context.font = font(500, TYPE.size);
+      context.font = font(600, TYPE.size);
       writeLine(context, WORDS, SIZE.width / 2, TYPE.baseline, INK_ON_PAGE);
     });
     this.group.add(this.#darts.mesh, this.#marks.mesh, this.#flock.mesh, mesh);

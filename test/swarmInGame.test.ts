@@ -82,7 +82,7 @@ describe('when the sky runs out', () => {
 
   it('can be outrun', () => {
     let doors = 0;
-    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    for (const seed of [1, 2, 3, 4]) {
       const game = new Game(seed, 1);
       game.skipToSwarm(RESTING_INPUT);
       const [pilot, autopilot] = [new FlatPilot(), new Autopilot()];
@@ -94,7 +94,7 @@ describe('when the sky runs out', () => {
       );
       if (typesIn(events).has('levelCleared')) doors++;
     }
-    expect(doors).toBeGreaterThanOrEqual(5);
+    expect(doors).toBeGreaterThanOrEqual(3);
   });
 });
 

@@ -32,6 +32,8 @@ it('says how the last run ended, and what it was worth', () => {
     title: 'You were crushed',
     lines: ['Level 2, your furthest.', 'Back to level 1.'],
   });
+  const swarmed = { ...crushed, death: { level: 2, cause: 'swarmed' } } as const;
+  expect(levelCard(1, 96, swarmed).title).toBe('You were swarmed');
 });
 
 it('gives a new player a hint, in place of what they have no use for yet', () => {

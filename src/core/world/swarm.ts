@@ -4,7 +4,6 @@ import {
   clamp,
   distanceBetween,
   horizontal,
-  lerp,
   scale,
   sub,
   type Vec3,
@@ -120,11 +119,6 @@ export function furyAt(levelNumber: number, seconds: number): Fury {
     lean: between('lean'),
   };
 }
-
-export const positionOf = ({ from, at, loosedAt, flightTime }: Dart, time: number): Vec3 => {
-  const flown = (time - loosedAt) / flightTime;
-  return flown >= 1 ? at : lerp(from, at, Math.max(0, flown));
-};
 
 /**
  * When, between two times, a dart touches a body that is at `body` now and moving at `velocity`, or

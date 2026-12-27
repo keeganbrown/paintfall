@@ -9,7 +9,6 @@ import {
   hitTime,
   MOST_DARTS,
   meetingOf,
-  positionOf,
   Swarm,
 } from '../src/core/world/swarm.ts';
 
@@ -127,7 +126,6 @@ describe('the swarm', () => {
         finished++;
         expect(time - (started.get(dart) ?? 0)).toBeCloseTo(dart.flightTime, 1);
         expect(swarm.flying).not.toContain(dart);
-        expect(positionOf(dart, time)).toEqual(dart.at);
       }
     });
     expect(finished).toBeGreaterThan(20);

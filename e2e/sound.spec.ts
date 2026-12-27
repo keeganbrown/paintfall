@@ -104,7 +104,8 @@ test('what the player does is heard in proportion, and never harshly', async ({ 
     ...(['whistle', 'pop'] as const),
   ]) {
     expect(loudness.warning, `a warning over a ${own}`).toBeGreaterThan(loudness[own] + 2);
-    for (const end of ['crushed', 'swarmed', 'timeUp'] as const) {
+    expect(loudness.timeUp, `the swarm coming over a ${own}`).toBeGreaterThan(loudness[own] + 4);
+    for (const end of ['crushed', 'swarmed'] as const) {
       expect(loudness[end], `${end} over a ${own}`).toBeGreaterThan(loudness[own] + 8);
     }
   }
@@ -247,8 +248,8 @@ test('the swarm hums, louder and higher the fiercer it is, but never loudly', as
 });
 
 test('the swarm at its worst stays clean, and warnings stand out', async ({ page }) => {
-  // Nobody lasts long in it, but the autopilot keeps going in this one.
-  const [seconds, game] = [16, { seed: 5, level: 3, swarm: 170 }];
+  // A world in which the autopilot lasts that long.
+  const [seconds, game] = [16, { seed: 13, level: 3, swarm: 220 }];
   const everything = await record(page, seconds, playGame, game);
   const warnings = await record(page, seconds, playGame, { ...game, only: 'warned' });
   expect(peakOf(everything)).toBeLessThan(0.95);

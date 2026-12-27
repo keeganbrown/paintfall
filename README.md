@@ -8,8 +8,11 @@ Watch the sky: new pieces of the world keep falling out of it, faster, thicker a
 further you get. You will hear them coming. Each casts a shadow exactly where it will land, and if the
 ground turns red, that is you. Gliding is twice as fast as running, so get up high when you can.
 
-Every world is generated from a seed, and each door leads to a longer one. Fall off the world, or get
-landed on, and you are back at level 1.
+The sky runs out in the end, after about four minutes. That is not good news. Keep moving, keep off the
+red marks, and get to the door.
+
+Every world is generated from a seed, and each door leads to a longer one. Fall off the world, get
+landed on, or stay too long, and you are back at level 1.
 
 ## Play
 

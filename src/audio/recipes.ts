@@ -181,10 +181,10 @@ export const POP: Recipe = {
   gap: 0.035,
   echo: 0.16,
   layers: [
-    { volume: 0.85, seconds: 0.05, filter: { type: 'bandpass', from: 2300, to: 700, q: 0.9 } },
-    { volume: 0.55, seconds: 0.09, note: { wave: 'sine', from: 420, to: 95 } },
+    { volume: 0.44, seconds: 0.05, filter: { type: 'bandpass', from: 2300, to: 700, q: 0.9 } },
+    { volume: 0.28, seconds: 0.09, note: { wave: 'sine', from: 420, to: 95 } },
     {
-      ...{ volume: 0.2, seconds: 0.09, attack: 0.01, after: 0.03 },
+      ...{ volume: 0.12, seconds: 0.09, attack: 0.01, after: 0.03 },
       filter: { type: 'bandpass', from: 1100, to: 2100, q: 1.2 },
     },
   ],

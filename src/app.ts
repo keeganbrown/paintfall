@@ -79,7 +79,8 @@ export class App {
   #input: BodyInput = RESTING_INPUT;
   #gait: Gait = STANDING;
   #lastFrameAt = 0;
-  #hasDrawn = false;
+  /** Drawing once behind the cover, when everything is ready to, saves a pause when it lifts. */
+  #isDueRehearsal = false;
 
   constructor(canvas: HTMLCanvasElement, seed: number, levelNumber: number) {
     this.game = new Game(seed, levelNumber);
@@ -105,11 +106,13 @@ export class App {
     this.#scene.add(this.#world.mesh, this.#exit.group);
     this.#introduce(this.game.level);
 
-    // Shaders take a while to compile, and what first appears mid-game must not hold up a frame.
-    this.renderer.compile(this.#scene, this.#camera);
-
     this.#resize();
     window.addEventListener('resize', () => this.#resize());
+
+    // Shaders take a while to compile, and what first appears mid-game must not hold up a frame.
+    void this.renderer.compileAsync(this.#scene, this.#camera).then(() => {
+      this.#isDueRehearsal = true;
+    });
   }
 
   /** The most recent input, from whichever source is driving. */
@@ -163,9 +166,8 @@ export class App {
       }
     }
     if (steps.length === 0) this.#input = this.#readInput(frame, 0);
-    // Even when it is covered, drawing it once gets everything ready for when it is not.
-    if (this.isCovered && this.#hasDrawn) return;
-    this.#hasDrawn = true;
+    if (this.isCovered && !this.#isDueRehearsal) return;
+    this.#isDueRehearsal = false;
     this.#draw(steps.reduce((sum, dt) => sum + dt, 0));
   }
 

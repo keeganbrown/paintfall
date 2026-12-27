@@ -15,6 +15,7 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { clamp, type Vec3 } from '../core/math.ts';
 import {
   CELL_SIZE,
   type DirtyRange,
@@ -22,29 +23,36 @@ import {
   TEXTURE_WIDTH,
 } from '../core/paint/splatStore.ts';
 import type { Level } from '../core/world/level.ts';
-import type { PieceState } from '../core/world/pieces.ts';
+import { type Drop, heightOf, type Skyfall } from '../core/world/skyfall.ts';
 import type { Solid } from '../core/world/solids.ts';
 import { paintFragmentShader, paintVertexShader } from './paintShader.ts';
 import { createPaletteTexture } from './palette.ts';
+import { ShadowUniforms } from './shadowUniforms.ts';
 
-/** Texel for everything that never moves. Pieces come after it. */
+/** Column for what was there from the start. Shapes that fall come after it. */
 const PERMANENT = 0;
+/** Seconds for a piece to fade in high above, and to fade out once it has landed. */
+const APPEAR_TIME = 0.6;
+const SETTLE_TIME = 0.2;
 
 const palette = createPaletteTexture();
 
-/** Draws a level's geometry in a single call, invisible against the white until painted. */
+/** Draws a level's geometry in a single call, invisible against the white unless it is falling. */
 export class WorldView {
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
   readonly #paint: SplatStore;
   readonly #cells: DataTexture;
   readonly #splats: DataTexture;
   readonly #pieces: DataTexture;
+  readonly #shadows = new ShadowUniforms();
+  readonly #exit: Vec3;
 
-  constructor({ solids, pieces }: Level, paint: SplatStore) {
+  constructor({ solids, shapes, exit }: Level, paint: SplatStore) {
     this.#paint = paint;
+    this.#exit = exit;
     this.#cells = createCellTexture(paint);
     this.#splats = createSplatTexture(paint);
-    this.#pieces = createPieceTexture(pieces.length);
+    this.#pieces = createPieceTexture(shapes.length);
     const { gridOrigin, gridSize } = paint;
     const material = new ShaderMaterial({
       glslVersion: GLSL3,
@@ -59,14 +67,17 @@ export class WorldView {
         uGridSize: { value: new Vector3(gridSize.x, gridSize.y, gridSize.z) },
         uCellSize: { value: CELL_SIZE },
         uReveal: { value: 0 },
-        uTime: { value: 0 },
+        uExit: { value: new Vector3(exit.x, exit.y, exit.z) },
+        ...this.#shadows.uniforms,
       },
     });
     const parts = [
       ...solids.map((solid) => toGeometry(solid, PERMANENT)),
-      ...pieces.flatMap((piece, i) => piece.solids.map((solid) => toGeometry(solid, i + 1))),
+      ...shapes.flatMap((shape, i) => shape.map((solid) => toGeometry(solid, i + 1))),
     ];
     this.mesh = new Mesh(mergeGeometries(parts), material);
+    // Shapes are modelled at the origin and placed by the shader, so three.js cannot judge this.
+    this.mesh.frustumCulled = false;
   }
 
   set revealed(on: boolean) {
@@ -74,18 +85,25 @@ export class WorldView {
     if (uReveal) uReveal.value = on ? 1 : 0;
   }
 
-  /** Moves the pieces, and uploads whatever paint has landed since the last frame. */
-  update(pieceStates: readonly PieceState[], time: number): void {
-    const { uTime } = this.mesh.material.uniforms;
-    if (uTime) uTime.value = time;
-    pieceStates.forEach(({ lift, stir, isPresent }, i) => {
-      this.#pieces.image.data?.set([lift, stir, isPresent ? 1 : 0, 0], (i + 1) * 4);
-    });
+  /** Moves the falling pieces, and uploads whatever paint has landed since the last frame. */
+  update({ drops, falling }: Skyfall, time: number): void {
+    for (const drop of drops) this.#place(drop, time);
     this.#pieces.needsUpdate = true;
+    this.#shadows.update(falling, time, this.#exit);
 
     const { splats, cells } = this.#paint.takeDirty();
     markDirty(this.#splats, splats);
     markDirty(this.#cells, cells);
+  }
+
+  #place(drop: Drop, time: number): void {
+    const { at, shape, startedAt, fallTime, paintBefore } = drop;
+    const { data, width } = this.#pieces.image;
+    const fadeIn = (time - startedAt) / APPEAR_TIME;
+    const fadeOut = 1 - (time - startedAt - fallTime) / SETTLE_TIME;
+    const grey = clamp(Math.min(fadeIn, fadeOut), 0, 1);
+    data?.set([at.x, at.y, at.z, heightOf(drop, time)], (shape + 1) * 4);
+    data?.set([grey, paintBefore, 1, 0], (width + shape + 1) * 4);
   }
 
   dispose(): void {
@@ -130,13 +148,15 @@ function createSplatTexture({ splatData }: SplatStore): DataTexture {
   return texture;
 }
 
+/** See `uPieces` in the shader for the layout. */
 function createPieceTexture(count: number): DataTexture {
-  const data = new Float32Array((count + 1) * 4);
-  data.set([0, 0, 1, 0], PERMANENT * 4);
-  return new DataTexture(data, count + 1, 1, RGBAFormat, FloatType);
+  const width = count + 1;
+  const data = new Float32Array(width * 2 * 4);
+  data.set([0, 0, 1, 0], (width + PERMANENT) * 4);
+  return new DataTexture(data, width, 2, RGBAFormat, FloatType);
 }
 
-/** Tags every vertex with the texel that says how it moves. */
+/** Tags every vertex with the column that says where it goes. */
 function toGeometry(solid: Solid, piece: number): BufferGeometry {
   const { x, y, z } = solid.center;
   const geometry = shapeOf(solid).translate(x, y, z);

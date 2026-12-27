@@ -71,14 +71,34 @@ function jumpToTheirDoom(game: Game): GameEvent[] {
   return [...walk, ...play(game, () => IDLE_CONTROLS, 3)];
 }
 
-describe('the later, faster levels', () => {
-  it('never trap or lose track of a player blundering about in them', () => {
-    for (const seed of [1, 2, 3, 4]) {
+describe('the falling sky', () => {
+  it('kills whoever a piece lands on, and says so', () => {
+    const causes = new Set<string>();
+    for (let seed = 0; seed < 12 && !causes.has('crushed'); seed++) {
+      const game = new Game(seed, 9);
+      // Loiter in the middle of the first island.
+      const walk = { ...IDLE_CONTROLS, moveY: 1 };
+      play(game, () => walk, 2.5);
+      for (const event of play(game, () => IDLE_CONTROLS, 90)) {
+        if (event.type !== 'died') continue;
+        causes.add(event.cause);
+        expect(event.level).toBe(9);
+        break;
+      }
+      if (causes.has('crushed')) {
+        expect(game.journey.death).toEqual({ level: 9, cause: 'crushed' });
+        expect(game.level.number).toBe(1);
+      }
+    }
+    expect([...causes]).toEqual(['crushed']);
+  });
+
+  it('never traps or loses track of a player blundering about beneath it', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
       const game = new Game(seed, 9);
       const rng = createRng(seed);
       const pilot = new FlatPilot();
       let controls: FlatControls = IDLE_CONTROLS;
-      let buriedFor = 0;
       for (let frame = 0; frame < 90 / DT; frame++) {
         if (frame % 60 === 0) {
           controls = {
@@ -93,12 +113,8 @@ describe('the later, faster levels', () => {
         }
         const input = pilot.pose(controls, game.player, game.surface, DT);
         game.step(input, DT);
-        const { x, y, z } = game.player.origin;
-        expect(Number.isFinite(x + y + z)).toBe(true);
-        expect(game.surface.isInsidePermanent(headPosition(game.player, input))).toBe(false);
-        const isBuried = game.surface.distance(headPosition(game.player, input)) < 0;
-        buriedFor = isBuried ? buriedFor + DT : 0;
-        expect(buriedFor, `seed ${seed} at ${game.time}`).toBeLessThan(1);
+        const depth = game.surface.distance(headPosition(game.player, input));
+        expect(depth, `seed ${seed} at ${game.time}`).toBeGreaterThan(0);
       }
     }
   });
@@ -115,7 +131,12 @@ describe('falling off the world', () => {
     expect(game.level.number).toBe(1);
     expect(game.paint.total).toBe(0);
     expect(game.player.mode).toBe('grounded');
-    expect(game.journey).toEqual({ cleared: 0, metres: 0, furthest: 3, fellOn: 3 });
+    expect(game.journey).toEqual({
+      cleared: 0,
+      metres: 0,
+      furthest: 3,
+      death: { level: 3, cause: 'fell' },
+    });
   });
 
   it('grows darker the further the player falls, then clears', () => {
@@ -123,10 +144,10 @@ describe('falling off the world', () => {
     expect(game.doom).toBe(0);
     let darkest = 0;
     const pilot = new FlatPilot();
-    while (game.journey.fellOn === null && game.time < 10) {
+    while (game.journey.death === null && game.time < 10) {
       const controls = { ...IDLE_CONTROLS, yaw: Math.PI, moveY: 1 };
       game.step(pilot.pose(controls, game.player, game.surface, DT), DT);
-      if (game.journey.fellOn === null) {
+      if (game.journey.death === null) {
         expect(game.doom).toBeGreaterThanOrEqual(darkest);
         darkest = game.doom;
       }
@@ -137,31 +158,37 @@ describe('falling off the world', () => {
   });
 });
 
+type Attempt = Readonly<{ game: Game; modes: ReadonlySet<string> }>;
+
+/** Lets the autopilot loose on a level after `delay` seconds, until it gets out, dies or gives up. */
+function attempt(seed: number, number: number, delay: number): Attempt {
+  const game = new Game(seed, number);
+  const pilot = new FlatPilot();
+  const autopilot = new Autopilot();
+  const modes = new Set<string>();
+  play(game, () => IDLE_CONTROLS, delay);
+  while (game.level.number === number && game.time < 240) {
+    const input = pilot.pose(autopilot.steer(game, DT), game.player, game.surface, DT);
+    game.step(input, DT);
+    expect(game.surface.distance(headPosition(game.player, input))).toBeGreaterThan(0);
+    modes.add(game.player.mode);
+  }
+  return { game, modes };
+}
+
 describe('finishing levels', () => {
   // Seeds 134 and 159 have slabs overhanging a launch tower, which must be climbed around.
   // Seed 325 has a pillar capped by a slab, which must be let go of.
   const seeds = [...Array.from({ length: 24 }, (_, seed) => seed), 134, 159, 325];
-  const cases = [
-    ...seeds.map((seed) => ({ seed, number: 1 + (seed % 5) })),
-    // A slab sinks onto the player here while they are up against a tower.
-    { seed: 318, number: 9 },
-  ];
+  const cases = seeds.map((seed) => ({ seed, number: 1 + (seed % 5) }));
 
   it.each(cases)('seed $seed level $number can be completed', ({ seed, number }) => {
-    const game = new Game(seed, number);
-    const pilot = new FlatPilot();
-    const autopilot = new Autopilot();
-    const modes = new Set<string>();
-    const limit = 240;
-    while (game.level.number === number && game.time < limit) {
-      const controls = autopilot.steer(game.level, game.player, game.surface, DT);
-      const input = pilot.pose(controls, game.player, game.surface, DT);
-      game.step(input, DT);
-      expect(game.surface.isInsidePermanent(headPosition(game.player, input))).toBe(false);
-      modes.add(game.player.mode);
+    // Being crushed is bad luck, not proof of a dead end, so set off again at another moment.
+    let { game, modes } = attempt(seed, number, 0);
+    for (let delay = 1; delay <= 4 && game.journey.death; delay++) {
+      ({ game, modes } = attempt(seed, number, delay));
     }
-    expect(game.level.number, `stuck at ${JSON.stringify(game.player.origin)}`).toBe(number + 1);
-    expect(game.journey).toMatchObject({ cleared: 1, furthest: number + 1, fellOn: null });
+    expect(game.journey).toMatchObject({ cleared: 1, furthest: number + 1, death: null });
     expect(game.journey.metres).toBeGreaterThan(50);
     expect(modes).toContain('climbing');
     expect(modes).toContain('gliding');

@@ -1,4 +1,4 @@
-import type { Journey } from './levelCard.ts';
+import type { CauseOfDeath, Journey } from './levelCard.ts';
 import {
   add,
   clamp,
@@ -16,14 +16,15 @@ import { type BodyInput, HAND_NAMES, type HandName } from './player/bodyInput.ts
 import { headPosition, type Player, spawnPlayer, stepPlayer, toWorld } from './player/player.ts';
 import { createRng, type Rng } from './rng.ts';
 import { generateLevel, type Level } from './world/level.ts';
-import { Terrain } from './world/surface.ts';
+import { Skyfall } from './world/skyfall.ts';
+import type { Terrain } from './world/surface.ts';
 
 /** Things that happened during a step which the shell may want to show, or make felt. */
 export type GameEvent =
   | Readonly<{ type: 'fired'; hand: HandName }>
   | Readonly<{ type: 'splatted'; position: Vec3 }>
   | Readonly<{ type: 'gripped'; hand: HandName }>
-  | Readonly<{ type: 'died'; level: number }>
+  | Readonly<{ type: 'died'; level: number; cause: CauseOfDeath }>
   | Readonly<{ type: 'levelStarted'; level: Level }>;
 
 const FIRST_LEVEL = 1;
@@ -32,6 +33,8 @@ const FIRE_INTERVAL = 0.14;
 const HUE_STEP = 0.013;
 const MIN_SPLAT_RADIUS = 0.5;
 const SPLAT_RADIUS_SPREAD = 0.3;
+/** Where a falling piece can hit the body, as fractions of eye height. */
+const BODY_HEIGHTS = [0.15, 0.6, 1];
 const EXIT_CENTER_HEIGHT = 1.2;
 const EXIT_RADIUS = 1.4;
 /** Seconds for the darkness to lift after dying. */
@@ -39,13 +42,14 @@ const RECOVERY_TIME = 1;
 
 /**
  * One playthrough: a run of levels, each entered with all paint gone. Falling off the world is
- * death, and starts the run again from level 1.
+ * death, as is being under something that falls from the sky. Death starts the run again from
+ * level 1.
  */
 export class Game {
   readonly #seed: number;
   readonly #rng: Rng;
   #level: Level;
-  #surface: Terrain;
+  #sky: Skyfall;
   #paint: SplatStore;
   #player: Player;
   #balls: readonly Paintball[] = [];
@@ -62,17 +66,21 @@ export class Game {
     this.#rng = createRng(seed);
     this.#hue = this.#rng.next();
     this.#level = generateLevel(seed, levelNumber);
-    this.#surface = new Terrain(this.#level.solids, this.#level.pieces);
+    this.#sky = new Skyfall(this.#level);
     this.#paint = new SplatStore(this.#level.bounds);
     this.#player = spawnPlayer(this.#level.spawn);
-    this.#journey = { cleared: 0, metres: 0, furthest: levelNumber, fellOn: null };
+    this.#journey = { cleared: 0, metres: 0, furthest: levelNumber, death: null };
   }
 
   get level(): Level {
     return this.#level;
   }
+  /** Everything solid enough to stand on. */
   get surface(): Terrain {
-    return this.#surface;
+    return this.#sky.terrain;
+  }
+  get sky(): Skyfall {
+    return this.#sky;
   }
   get paint(): SplatStore {
     return this.#paint;
@@ -101,7 +109,7 @@ export class Game {
   get doom(): number {
     const { bounds, killY } = this.#level;
     const fallen = (bounds.min.y - this.#player.origin.y) / (bounds.min.y - killY);
-    const recovering = this.#journey.fellOn === null ? 0 : 1 - this.levelTime / RECOVERY_TIME;
+    const recovering = this.#journey.death === null ? 0 : 1 - this.levelTime / RECOVERY_TIME;
     return clamp(Math.max(fallen, recovering), 0, 1);
   }
   /** Seconds of simulated play. */
@@ -111,19 +119,31 @@ export class Game {
 
   step(input: BodyInput, dt: number): GameEvent[] {
     this.#time += dt;
-    this.#surface.advance(this.levelTime);
     const events: GameEvent[] = [];
+    this.#sky.advance(this.levelTime, this.#player, this.#paint.total);
+    if (this.#sky.hits(this.#bodyPoints(input))) {
+      this.#die('crushed', events);
+      return events;
+    }
     this.#movePlayer(input, dt, events);
     this.#fireGun(input, dt, events);
     this.#flyBalls(dt, events);
     if (this.#hasReachedExit(input)) this.#clearLevel(events);
-    else if (this.#player.origin.y < this.#level.killY) this.#die(events);
+    else if (this.#player.origin.y < this.#level.killY) this.#die('fell', events);
     return events;
+  }
+
+  /** From just above the feet to the eyes. */
+  #bodyPoints(input: BodyInput): Vec3[] {
+    const head = headPosition(this.#player, input);
+    return BODY_HEIGHTS.map((fraction) =>
+      vec3(head.x, this.#player.origin.y + input.head.position.y * fraction, head.z),
+    );
   }
 
   #movePlayer(input: BodyInput, dt: number, events: GameEvent[]): void {
     const before = this.#player;
-    this.#player = stepPlayer(before, input, this.#surface, dt);
+    this.#player = stepPlayer(before, input, this.surface, dt);
     for (const hand of HAND_NAMES) {
       if (this.#player.gripping[hand] && !before.gripping[hand]) {
         events.push({ type: 'gripped', hand });
@@ -159,11 +179,11 @@ export class Game {
   #flyBalls(dt: number, events: GameEvent[]): void {
     const stillFlying: Paintball[] = [];
     for (const ball of this.#balls) {
-      const flight = flyPaintball(ball, this.#surface, dt);
+      const flight = flyPaintball(ball, this.#sky.targets, dt);
       if (flight.hit) {
         const { position, normal } = flight;
         this.#paint.add({
-          position: this.#surface.toRest(position),
+          position: this.#sky.toRest(position),
           normal,
           radius: ball.splatRadius,
           hue: ball.hue,
@@ -188,21 +208,21 @@ export class Game {
       cleared: cleared + 1,
       metres: metres + distanceBetween(spawn, exit),
       furthest: Math.max(furthest, number + 1),
-      fellOn: null,
+      death: null,
     };
     this.#startLevel(number + 1, events);
   }
 
-  #die(events: GameEvent[]): void {
+  #die(cause: CauseOfDeath, events: GameEvent[]): void {
     const { number } = this.#level;
-    this.#journey = { ...this.#journey, cleared: 0, metres: 0, fellOn: number };
-    events.push({ type: 'died', level: number });
+    this.#journey = { ...this.#journey, cleared: 0, metres: 0, death: { level: number, cause } };
+    events.push({ type: 'died', level: number, cause });
     this.#startLevel(FIRST_LEVEL, events);
   }
 
   #startLevel(number: number, events: GameEvent[]): void {
     this.#level = generateLevel(this.#seed, number);
-    this.#surface = new Terrain(this.#level.solids, this.#level.pieces);
+    this.#sky = new Skyfall(this.#level);
     this.#paint = new SplatStore(this.#level.bounds);
     this.#player = spawnPlayer(this.#level.spawn);
     this.#levelStartedAt = this.#time;

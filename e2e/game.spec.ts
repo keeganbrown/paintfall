@@ -3,8 +3,8 @@ import type { PilotApi, PilotState } from '../src/agent/pilotApi.ts';
 
 /** A seed whose first level is one of the quickest for the autopilot to finish. */
 const SHORT_SEED = 4;
-/** A seed with a sheer wall about 4 m to the left of the start, which stands still for a while. */
-const WALL_SEED = 1308;
+/** A seed with a sheer wall about 4 m to the left of the start. */
+const WALL_SEED = 68;
 
 /** Fails any test whose page logs an error, which is how shader and WebXR faults show up. */
 const test = base.extend<{ failOnPageErrors: undefined }>({
@@ -36,7 +36,7 @@ function drive<T>(page: Page, script: (pilot: PilotApi) => T | Promise<T>): Prom
 const countPaintedPixels = (page: Page): Promise<number> =>
   countPixels(page, (brightest, darkest) => brightest - darkest > 60);
 
-/** Counts pixels as pale as the world is where it is moving. */
+/** Counts pixels as pale as falling pieces and their shadows. */
 const countPaleGreyPixels = (page: Page): Promise<number> =>
   countPixels(page, (brightest, darkest) => darkest > 170 && brightest < 248);
 
@@ -165,7 +165,7 @@ test.describe('in VR', () => {
     expect(falling?.darkness).toBeGreaterThan(0.7);
     expect(restarted?.level).toBe(1);
     expect(restarted?.mode).toBe('grounded');
-    expect(restarted?.journey).toMatchObject({ cleared: 0, fellOn: 2 });
+    expect(restarted?.journey).toMatchObject({ cleared: 0, death: { level: 2, cause: 'fell' } });
   });
 });
 
@@ -186,16 +186,32 @@ test.describe('on a flat screen', () => {
     await expect(page.locator('#level')).toHaveText('2');
   });
 
-  test('the landscape changes, and only what is moving can be seen', async ({ page }) => {
-    await page.goto('/?agent=flat&seed=5&level=8');
+  test('pieces fall from the sky in grey, and cannot be seen once they land', async ({ page }) => {
+    await page.goto('/?agent=flat&seed=21&level=7');
     await page.waitForFunction(() => window.pilot !== undefined);
-    // Wait for the words at the start of the level to go.
-    const before = await drive(page, (pilot) => pilot.run(7.7));
-    expect(before.splats).toBe(0);
-    expect(before.pieces.moving).toBeGreaterThan(0);
-    expect(await countPaleGreyPixels(page)).toBeGreaterThan(5000);
-    const after = await drive(page, (pilot) => pilot.run(20));
-    expect(after.pieces).not.toEqual(before.pieces);
+    // Wait for the words at the start of the level to go, then for something to come down nearby.
+    const drop = await drive(page, async (pilot) => {
+      let { sky, eye } = await pilot.run(7);
+      for (let i = 0; i < 600; i++) {
+        const near = sky.falling.find(
+          ({ height, distance }) => height < 14 && distance > 8 && distance < 20,
+        );
+        if (near) {
+          const { x, z } = near.landsAt;
+          const yaw = (Math.atan2(eye.x - x, eye.z - z) * 180) / Math.PI;
+          pilot.hold({ yaw, pitch: 5 });
+          await pilot.run(near.secondsLeft / 2);
+          return { yaw, landed: sky.landed };
+        }
+        ({ sky, eye } = await pilot.run(0.05));
+      }
+      throw new Error('Nothing fell nearby');
+    });
+    expect(await countPaleGreyPixels(page)).toBeGreaterThan(1500);
+    const after = await drive(page, (pilot) => pilot.run(0.5));
+    expect(after.sky.landed).toBeGreaterThan(drop.landed);
+    expect(after.splats).toBe(0);
+    expect(await countPaleGreyPixels(page)).toBeLessThan(1500);
   });
 
   test('a person can play with mouse and keyboard', async ({ page }) => {

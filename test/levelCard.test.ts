@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { cardOpacity, levelCard } from '../src/core/levelCard.ts';
 
-const start = { cleared: 0, metres: 0, furthest: 1, fellOn: null };
+const start = { cleared: 0, metres: 0, furthest: 1, death: null };
 
 it('points a new player at the door', () => {
   expect(levelCard(1, 96.4, start)).toEqual({
@@ -22,10 +22,15 @@ it('says how far the player has come', () => {
 });
 
 it('says where a fallen player got to', () => {
-  expect(levelCard(1, 96, { ...start, furthest: 5, fellOn: 4 })).toEqual({
+  expect(levelCard(1, 96, { ...start, furthest: 5, death: { level: 4, cause: 'fell' } })).toEqual({
     title: 'You fell on level 4',
     lines: ['Back to level 1', 'Furthest so far: level 5'],
   });
+});
+
+it('says when it was a falling piece that did it', () => {
+  const crushed = { ...start, furthest: 2, death: { level: 2, cause: 'crushed' } } as const;
+  expect(levelCard(1, 96, crushed).title).toBe('You were crushed on level 2');
 });
 
 it('shows for a few seconds and then gets out of the way', () => {

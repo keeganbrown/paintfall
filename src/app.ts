@@ -191,7 +191,7 @@ export class App {
     this.#card.update(this.game.levelTime, head, player.yaw + yawOf(this.#input.head.orientation));
     this.#card.mesh.visible &&= this.isInVr || this.isFlatPlayerPresent;
     this.#veil.update(this.game.doom, head);
-    this.#world.update(this.game.surface.pieceStates, this.game.levelTime);
+    this.#world.update(this.game.sky, this.game.levelTime);
     this.renderer.render(this.#scene, this.#camera);
   }
 

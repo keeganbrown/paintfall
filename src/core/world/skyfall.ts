@@ -1,0 +1,209 @@
+import { addScaled, clamp, type Vec3, vec3 } from '../math.ts';
+import { createRng, type Rng } from '../rng.ts';
+import type { Level } from './level.ts';
+import {
+  findRest,
+  ISLAND_INTERIOR,
+  type Island,
+  keepsWayClear,
+  type Shape,
+  spotOn,
+} from './placement.ts';
+import { moveSolid, type Solid, solidDistance } from './solids.ts';
+import { dropInterval, fallTimeFor } from './storm.ts';
+import { gradient, type Surface, Terrain } from './surface.ts';
+
+/** A piece of the world that has fallen from the sky, or is on its way down. */
+export type Drop = Readonly<{
+  /** Which of the level's shapes it is. */
+  shape: number;
+  /** Where its base comes to rest. */
+  at: Vec3;
+  /** Its parts, where they will be once it has landed. */
+  solids: readonly Solid[];
+  /** Level time when it began to fall. */
+  startedAt: number;
+  fallTime: number;
+  /** How much paint there was before it fell. It covers that paint, rather than wearing it. */
+  paintBefore: number;
+}>;
+
+/** Whoever the pieces are aimed at. */
+export type Quarry = Readonly<{ origin: Vec3; velocity: Vec3 }>;
+
+/** High enough to look up and see it coming. */
+const FALL_HEIGHT = 70;
+const FIRST_DROP_AT = 4;
+
+/** The share of pieces that come down near the player, wherever they are. */
+const AIMED_SHARE = 0.5;
+const AIM_RADIUS = 6;
+/** Spots to try near the player before settling for anywhere. */
+const AIMED_ATTEMPTS = 20;
+/** How far a player may be below an island's top and still count as on it. */
+const ISLAND_REACH = 3;
+/** Nothing comes to rest with its base higher than this above the island. */
+const MAX_PILE = 12;
+
+/** Close enough to a falling piece to be hit by it. */
+const HIT_MARGIN = 0.1;
+const SWEEP_STEP = 0.2;
+
+const SHADOW_HEIGHT = 35;
+const MAX_SHADOW = 0.35;
+
+/** How far a piece still has to fall. It picks up speed on the way, and ends at exactly zero. */
+export function heightOf({ startedAt, fallTime }: Drop, time: number): number {
+  const t = clamp((time - startedAt) / fallTime, 0, 1);
+  return FALL_HEIGHT * (1 - (t + t * t) / 2);
+}
+
+/** How much light a falling piece takes from what is beneath it: a little, growing as it nears. */
+export const shadowStrength = (height: number): number =>
+  MAX_SHADOW * clamp(1 - height / SHADOW_HEIGHT, 0, 1);
+
+/** Drops a level's shapes from the sky, some of them close to the player, to stay where they land. */
+export class Skyfall {
+  /** Everything that is standing still. */
+  readonly terrain: Terrain;
+  /** Everything that paint can hit, which includes pieces still falling. */
+  readonly targets: Surface;
+  readonly #level: Level;
+  readonly #rng: Rng;
+  /** The terrain as it will be once everything in the air has landed. */
+  readonly #settled: Terrain;
+  readonly #drops: Drop[] = [];
+  #falling: readonly Drop[] = [];
+  /** Pieces that moved during the last step, including any that landed. */
+  #moved: readonly Drop[] = [];
+  #time = 0;
+  #lastTime = 0;
+  #nextShape = 0;
+  #nextDropAt = FIRST_DROP_AT;
+  #aimedAttemptsLeft = 0;
+
+  constructor(level: Level) {
+    this.#level = level;
+    this.#rng = createRng(level.seed * 104729 + level.number);
+    this.terrain = new Terrain(level.solids);
+    this.#settled = new Terrain(level.solids);
+    const distance = (p: Vec3): number => Math.min(this.terrain.distance(p), this.#nearest(p).gap);
+    this.targets = { distance, normal: (p) => gradient(distance, p) };
+  }
+
+  /** Every piece so far, in the order they fell. */
+  get drops(): readonly Drop[] {
+    return this.#drops;
+  }
+  get falling(): readonly Drop[] {
+    return this.#falling;
+  }
+
+  /** Moves on to `time`, in seconds since the level began. */
+  advance(time: number, quarry: Quarry, paintSoFar: number): void {
+    this.#lastTime = this.#time;
+    this.#time = time;
+    if (time >= this.#nextDropAt) this.#release(quarry, paintSoFar);
+    this.#moved = this.#falling;
+    this.#falling = this.#moved.filter((drop) => time < drop.startedAt + drop.fallTime);
+    for (const drop of this.#moved) {
+      if (!this.#falling.includes(drop)) this.terrain.add(drop.solids);
+    }
+  }
+
+  /** Whether a piece passed through any of these points during the last step. */
+  hits(points: readonly Vec3[]): boolean {
+    return this.#moved.some((drop) => {
+      const highest = heightOf(drop, this.#lastTime);
+      for (let height = heightOf(drop, this.#time); height <= highest; height += SWEEP_STEP) {
+        if (points.some((p) => gapTo(drop, height, p) < HIT_MARGIN)) return true;
+      }
+      return false;
+    });
+  }
+
+  /** Where the bit of surface nearest `p` will be once it has landed. */
+  toRest(p: Vec3): Vec3 {
+    const { gap, drop } = this.#nearest(p);
+    if (!drop || gap > this.terrain.distance(p)) return p;
+    return vec3(p.x, p.y - heightOf(drop, this.#time), p.z);
+  }
+
+  #nearest(p: Vec3): { gap: number; drop: Drop | null } {
+    let nearest: { gap: number; drop: Drop | null } = { gap: Number.POSITIVE_INFINITY, drop: null };
+    for (const drop of this.#falling) {
+      const gap = gapTo(drop, heightOf(drop, this.#time), p);
+      if (gap < nearest.gap) nearest = { gap, drop };
+    }
+    return nearest;
+  }
+
+  /**
+   * Lets the next piece go, if a suitable spot turns up. Only one spot is tried per step, because
+   * checking what is under it takes a while.
+   */
+  #release(quarry: Quarry, paintBefore: number): void {
+    const { shapes, number } = this.#level;
+    const shape = shapes[this.#nextShape];
+    if (!shape) return;
+    const { island, x, z } = this.#pickSpot(quarry);
+    // Whether it is in the way depends only on where it is on the map, not how high up.
+    if (!keepsWayClear(moveAll(shape, vec3(x, 0, z)), this.#level)) return;
+    const rest = findRest(shape, x, z, this.#settled);
+    if (!rest?.isSteady || rest.height > island.center.y + MAX_PILE) return;
+
+    const at = vec3(x, rest.height, z);
+    const drop: Drop = {
+      shape: this.#nextShape,
+      at,
+      solids: moveAll(shape, at),
+      startedAt: this.#time,
+      fallTime: fallTimeFor(number),
+      paintBefore,
+    };
+    this.#settled.add(drop.solids);
+    this.#drops.push(drop);
+    this.#falling = [...this.#falling, drop];
+    this.#nextShape++;
+    this.#aimedAttemptsLeft = this.#rng.next() < AIMED_SHARE ? AIMED_ATTEMPTS : 0;
+    this.#nextDropAt = this.#time + dropInterval(number) * this.#rng.range(0.7, 1.3);
+  }
+
+  #pickSpot({ origin, velocity }: Quarry): { island: Island; x: number; z: number } {
+    const { islands } = this.#level;
+    // Anywhere from where the player is to where they will be when it lands, if they keep going.
+    const lead = this.#rng.next() * fallTimeFor(this.#level.number);
+    const target = addScaled(origin, velocity, lead);
+    const beneath = islands.find((island) => isOver(island, origin));
+    if (!beneath || this.#aimedAttemptsLeft === 0) {
+      const island = this.#rng.pick(islands);
+      const { x, z } = spotOn(this.#rng, island);
+      return { island, x, z };
+    }
+    this.#aimedAttemptsLeft--;
+    const angle = this.#rng.range(0, 2 * Math.PI);
+    const distance = AIM_RADIUS * Math.sqrt(this.#rng.next());
+    const { center } = beneath;
+    const halfWidth = beneath.halfWidth * ISLAND_INTERIOR;
+    const halfLength = beneath.halfLength * ISLAND_INTERIOR;
+    return {
+      island: beneath,
+      x: clamp(target.x + distance * Math.cos(angle), center.x - halfWidth, center.x + halfWidth),
+      z: clamp(target.z + distance * Math.sin(angle), center.z - halfLength, center.z + halfLength),
+    };
+  }
+}
+
+const moveAll = (shape: Shape, by: Vec3): Shape => shape.map((solid) => moveSolid(solid, by));
+
+const isOver = ({ center, halfWidth, halfLength }: Island, p: Vec3): boolean =>
+  Math.abs(p.x - center.x) < halfWidth &&
+  Math.abs(p.z - center.z) < halfLength &&
+  p.y > center.y - ISLAND_REACH;
+
+function gapTo({ solids }: Drop, height: number, p: Vec3): number {
+  const atRest = vec3(p.x, p.y - height, p.z);
+  let gap = Number.POSITIVE_INFINITY;
+  for (const solid of solids) gap = Math.min(gap, solidDistance(solid, atRest));
+  return gap;
+}

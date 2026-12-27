@@ -1,4 +1,4 @@
-import { rotateY, sub, type Vec3, vec3 } from '../math.ts';
+import { add, rotateY, sub, type Vec3, vec3 } from '../math.ts';
 
 /** The building blocks of the world. Each has an exact signed distance function. */
 export type Box = Readonly<{ kind: 'box'; center: Vec3; half: Vec3; yaw: number }>;
@@ -32,6 +32,40 @@ export function solidDistance(solid: Solid, p: Vec3): number {
     }
     case 'sphere':
       return Math.hypot(local.x, local.y, local.z) - solid.radius;
+  }
+}
+
+export const moveSolid = (solid: Solid, by: Vec3): Solid => ({
+  ...solid,
+  center: add(solid.center, by),
+});
+
+/** Height of the solid's upper surface at (x, z), or null if it does not reach there. */
+export function solidTop(solid: Solid, x: number, z: number): number | null {
+  const half = halfHeightAt(solid, x, z);
+  return half === null ? null : solid.center.y + half;
+}
+
+/** Height of the solid's underside at (x, z), or null if it does not reach there. */
+export function solidBottom(solid: Solid, x: number, z: number): number | null {
+  const half = halfHeightAt(solid, x, z);
+  return half === null ? null : solid.center.y - half;
+}
+
+function halfHeightAt(solid: Solid, x: number, z: number): number | null {
+  const local = vec3(x - solid.center.x, 0, z - solid.center.z);
+  switch (solid.kind) {
+    case 'box': {
+      const { x: across, z: along } = rotateY(local, -solid.yaw);
+      const isWithin = Math.abs(across) <= solid.half.x && Math.abs(along) <= solid.half.z;
+      return isWithin ? solid.half.y : null;
+    }
+    case 'cylinder':
+      return Math.hypot(local.x, local.z) <= solid.radius ? solid.halfHeight : null;
+    case 'sphere': {
+      const squared = solid.radius ** 2 - local.x ** 2 - local.z ** 2;
+      return squared >= 0 ? Math.sqrt(squared) : null;
+    }
   }
 }
 

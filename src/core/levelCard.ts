@@ -1,15 +1,17 @@
 import { clamp } from './math.ts';
 
+export type CauseOfDeath = 'fell' | 'crushed';
+
 /** How far the player has come since they last started from the beginning. */
 export type Journey = Readonly<{
   /** Doors reached. */
   cleared: number;
   /** Straight-line distance covered by the cleared levels. */
   metres: number;
-  /** The highest level reached, which survives falling. */
+  /** The highest level reached, which survives dying. */
   furthest: number;
-  /** The level the player has just fallen from, until they clear another. */
-  fellOn: number | null;
+  /** How the last run ended, until the player clears a level of this one. */
+  death: Readonly<{ level: number; cause: CauseOfDeath }> | null;
 }>;
 
 /** The words shown at the start of a level. */
@@ -21,10 +23,11 @@ const FADE = 0.5;
 const HOLD = 5;
 
 export function levelCard(level: number, metresToExit: number, journey: Journey): LevelCard {
-  const { cleared, metres, furthest, fellOn } = journey;
-  if (fellOn !== null) {
+  const { cleared, metres, furthest, death } = journey;
+  if (death) {
+    const fate = death.cause === 'crushed' ? 'were crushed' : 'fell';
     return {
-      title: `You fell on level ${fellOn}`,
+      title: `You ${fate} on level ${death.level}`,
       lines: [`Back to level ${level}`, `Furthest so far: level ${furthest}`],
     };
   }

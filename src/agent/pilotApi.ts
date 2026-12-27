@@ -23,6 +23,7 @@ import {
   RESTING_INPUT,
 } from '../core/player/bodyInput.ts';
 import { headPosition, toWorld } from '../core/player/player.ts';
+import { heightOf } from '../core/world/skyfall.ts';
 import { raycast } from '../core/world/surface.ts';
 import type { EmulatedHeadset } from './emulatedHeadset.ts';
 
@@ -189,8 +190,7 @@ export class PilotApi {
 
   state() {
     const { game, input, isInVr } = this.#app;
-    const { player, level, surface } = game;
-    const pieces = surface.pieceStates;
+    const { player, level, surface, sky, levelTime } = game;
     const eye = headPosition(player, input);
     const toExit = rotateY(sub(level.exit, eye), -(player.yaw + yawOf(input.head.orientation)));
     const hand = (name: HandName) => {
@@ -206,7 +206,7 @@ export class PilotApi {
       seed: level.seed,
       level: level.number,
       journey: game.journey,
-      /** Rises to 1 as the player falls to their death. */
+      /** Rises to 1 as the player falls to their death, and lifts at the start of the next run. */
       darkness: round(game.doom),
       time: round(game.time),
       mode: player.mode,
@@ -216,11 +216,16 @@ export class PilotApi {
       hands: { left: hand('left'), right: hand('right') },
       gunHand: game.gunHand,
       splats: game.paint.total,
-      /** How many parts of the landscape are standing still, on the move, and underground. */
-      pieces: {
-        still: pieces.filter(({ isPresent, motion }) => isPresent && motion === 0).length,
-        moving: pieces.filter(({ motion }) => motion !== 0).length,
-        gone: pieces.filter(({ isPresent }) => !isPresent).length,
+      sky: {
+        landed: sky.drops.length - sky.falling.length,
+        stillToCome: level.shapes.length - sky.drops.length,
+        falling: sky.falling.map((drop) => ({
+          landsAt: roundVec(drop.at),
+          height: round(heightOf(drop, levelTime)),
+          secondsLeft: round(drop.startedAt + drop.fallTime - levelTime),
+          /** Metres across the ground from the player to its middle. */
+          distance: round(Math.hypot(drop.at.x - eye.x, drop.at.z - eye.z)),
+        })),
       },
       exit: {
         position: roundVec(level.exit),
@@ -243,7 +248,7 @@ export class PilotApi {
   #beforeStep(dt: number): void {
     const { game, isInVr } = this.#app;
     if (this.#isOnAutopilot) {
-      const controls = this.#autopilot.steer(game.level, game.player, game.surface, dt);
+      const controls = this.#autopilot.steer(game, dt);
       if (isInVr) this.#setVr(this.#puppeteer.pose(controls, game.player, game.surface, dt));
       else this.#flat = controls;
     } else if (this.#tween) {

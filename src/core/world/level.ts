@@ -1,53 +1,38 @@
-import {
-  add,
-  addScaled,
-  distanceBetween,
-  lerp,
-  normalize,
-  rotateY,
-  sub,
-  type Vec3,
-  vec3,
-} from '../math.ts';
+import { add, lerp, rotateY, sub, type Vec3, vec3, ZERO } from '../math.ts';
 import { GLIDE_RATIO } from '../player/tuning.ts';
 import { createRng, type Rng } from '../rng.ts';
-import { createSchedule, type Piece } from './pieces.ts';
-import { type Bounds, mergeBounds, type Solid, solidBounds, solidDistance } from './solids.ts';
+import {
+  findRest,
+  type Island,
+  keepsExitInView,
+  keepsWayClear,
+  type Shape,
+  spotOn,
+  viewOfExit,
+  type Way,
+} from './placement.ts';
+import { type Bounds, mergeBounds, moveSolid, type Solid, solidBounds } from './solids.ts';
+import { dropCount } from './storm.ts';
+import { Terrain } from './surface.ts';
 
 /**
  * A level is a chain of islands running toward -Z, separated by bottomless chasms. Each chasm has
  * a launch tower on its near side tall enough to glide across from. The exit stands on a summit
  * on the last island and is always in view from the spawn point.
  */
-export interface Level {
+export interface Level extends Way {
   readonly seed: number;
   /** 1 for the first level; later levels are longer with wider chasms. */
   readonly number: number;
-  /** The permanent parts: islands, launch towers and the summit, so there is always a way out. */
+  /** What is there from the start. */
   readonly solids: readonly Solid[];
-  /** Everything else, which comes and goes. */
-  readonly pieces: readonly Piece[];
-  readonly spawn: Vec3;
-  /** Floor position of the exit door. */
-  readonly exit: Vec3;
-  /** Points that lead from spawn to exit: each launch tower top, then the exit. */
-  readonly route: readonly Vec3[];
+  /** What will fall from the sky, in order, each with its base at the origin. */
+  readonly shapes: readonly Shape[];
+  readonly islands: readonly [Island, ...Island[]];
   readonly bounds: Bounds;
   /** Falling below this height kills the player. */
   readonly killY: number;
 }
-
-interface Island {
-  readonly center: Vec3;
-  readonly halfWidth: number;
-  readonly halfLength: number;
-}
-
-/** Solids that belong together, so that removing one never leaves the others floating oddly. */
-type Structure = readonly Solid[];
-
-export const SPAWN_EYE_HEIGHT = 1.6;
-const EXIT_EYE_LINE = 1.2;
 
 const ISLAND_THICKNESS = 14;
 /** A short enough drop that dying is quick, but long enough to see it coming. */
@@ -56,63 +41,50 @@ const MAX_ISLANDS = 6;
 const MAX_CHASM = 26;
 /** Fraction of the ideal glide a player needs to make it across. */
 const GLIDE_MARGIN = 0.55;
-/** Kept clear around the spawn point and around the line of sight to the exit. */
-const SPAWN_CLEARANCE = 4;
-const SIGHT_CLEARANCE = 1;
 const LAUNCH_TOWER_OFFSET = 7;
-/** Pieces stop this far below the ground when they sink. */
-const BURIAL = 0.1;
+/** Room for paint on whatever piles up above the original skyline. */
+const PILE_HEADROOM = 12;
 
 export function generateLevel(seed: number, number = 1): Level {
   const rng = createRng(seed * 7919 + number);
   const chasm = Math.min(11 + 2 * number, MAX_CHASM);
   const islands = layOutIslands(rng, Math.min(2 + number, MAX_ISLANDS), chasm);
-  const first = islands[0] as Island;
+  const first = islands[0];
   const last = islands[islands.length - 1] as Island;
 
   const spawn = vec3(first.center.x, first.center.y, first.center.z + first.halfLength - 4);
   const summit = buildSummit(rng, last);
   const exit = summit.top;
-  const eye = add(spawn, vec3(0, SPAWN_EYE_HEIGHT, 0));
-  const door = add(exit, vec3(0, EXIT_EYE_LINE, 0));
+  const { eye, door } = viewOfExit(spawn, exit);
 
   const launchTowers = islands.slice(0, -1).map((island, i) => {
     const next = islands[i + 1] as Island;
     return buildLaunchTower(rng, island, next, chasm, sightLineX(eye, door, farEdge(island)));
   });
 
-  const isClear = ({ solids, depth }: Piece): boolean =>
-    solids
-      .map((solid) => sweepDown(solid, depth))
-      .every(
-        (swept) =>
-          solidDistance(swept, eye) > SPAWN_CLEARANCE &&
-          !blocksSegment(swept, eye, door, SIGHT_CLEARANCE),
-      );
-  const pieces = islands.flatMap((island) => scatterPieces(rng, island, number)).filter(isClear);
-
-  const solids = [
+  const route = [...launchTowers.map((tower) => tower.top), exit];
+  const permanent = [
     ...islands.map(islandSolid),
     ...summit.structure,
     ...launchTowers.flatMap((tower) => tower.structure),
   ];
-  const bounds = mergeBounds(
-    [...solids, ...pieces.flatMap((piece) => piece.solids)].map(solidBounds),
-  );
+  const solids = [...permanent, ...scatter(rng, islands, permanent, { spawn, exit, route })];
+  const bounds = mergeBounds(solids.map(solidBounds));
   return {
     seed,
     number,
     solids,
-    pieces,
+    shapes: Array.from({ length: dropCount(number) }, () => buildShape(rng)),
+    islands,
     spawn,
     exit,
-    route: [...launchTowers.map((tower) => tower.top), exit],
-    bounds,
+    route,
+    bounds: { ...bounds, max: add(bounds.max, vec3(0, PILE_HEADROOM, 0)) },
     killY: bounds.min.y - KILL_DEPTH,
   };
 }
 
-function layOutIslands(rng: Rng, count: number, chasm: number): Island[] {
+function layOutIslands(rng: Rng, count: number, chasm: number): [Island, ...Island[]] {
   const islands: Island[] = [];
   let nearEdgeZ = 0;
   let x = 0;
@@ -127,7 +99,7 @@ function layOutIslands(rng: Rng, count: number, chasm: number): Island[] {
     nearEdgeZ -= 2 * halfLength + chasm;
     x += rng.range(-6, 6);
   }
-  return islands;
+  return islands as [Island, ...Island[]];
 }
 
 const farEdge = (island: Island): number => island.center.z - island.halfLength;
@@ -151,7 +123,7 @@ const boxOn = (bottom: Vec3, half: Vec3, yaw = 0): Solid => ({
 });
 
 interface Tower {
-  readonly structure: Structure;
+  readonly structure: Shape;
   readonly top: Vec3;
 }
 
@@ -194,26 +166,29 @@ function buildLaunchTower(
   return buildTower(rng, base, height, 2, 1.8);
 }
 
-/** Pieces spend about a third of their lives underground, so there are more than there is room for. */
-function scatterPieces(rng: Rng, island: Island, levelNumber: number): Piece[] {
-  const count = rng.int(14, 21);
-  return Array.from({ length: count }, () => {
-    const spot = add(
-      island.center,
-      vec3(
-        rng.range(-0.85, 0.85) * island.halfWidth,
-        0,
-        rng.range(-0.85, 0.85) * island.halfLength,
-      ),
-    );
-    const solids = rng.pick(STRUCTURE_BUILDERS)(rng, spot);
-    const top = mergeBounds(solids.map(solidBounds)).max.y;
-    const depth = top - island.center.y + BURIAL;
-    return { solids, depth, schedule: createSchedule(rng, levelNumber, depth) };
-  });
+/** What has already fallen by the time the player arrives. */
+function scatter(rng: Rng, islands: readonly Island[], permanent: Shape, way: Way): Solid[] {
+  const terrain = new Terrain(permanent);
+  const scattered: Solid[] = [];
+  for (const island of islands) {
+    const count = rng.int(8, 12);
+    for (let i = 0; i < count; i++) {
+      const shape = buildShape(rng);
+      const { x, z } = spotOn(rng, island);
+      const rest = findRest(shape, x, z, terrain);
+      if (!rest?.isSteady) continue;
+      const solids = shape.map((solid) => moveSolid(solid, vec3(x, rest.height, z)));
+      if (!keepsWayClear(solids, way) || !keepsExitInView(solids, way)) continue;
+      terrain.add(solids);
+      scattered.push(...solids);
+    }
+  }
+  return scattered;
 }
 
-type StructureBuilder = (rng: Rng, spot: Vec3) => Structure;
+const buildShape = (rng: Rng): Shape => rng.pick(STRUCTURE_BUILDERS)(rng, ZERO);
+
+type StructureBuilder = (rng: Rng, spot: Vec3) => Shape;
 
 const STRUCTURE_BUILDERS: readonly [StructureBuilder, ...StructureBuilder[]] = [
   function tower(rng, spot) {
@@ -251,35 +226,8 @@ const STRUCTURE_BUILDERS: readonly [StructureBuilder, ...StructureBuilder[]] = [
       boxOn(add(spot, rotateY(vec3(0, 0, -i * 0.6), yaw)), vec3(1.2, 0.15 * (i + 1), 0.3), yaw),
     );
   },
-  function floatingSlab(rng, spot) {
-    const half = vec3(rng.range(1.5, 3), 0.25, rng.range(1.5, 3));
-    return [boxOn(add(spot, vec3(0, rng.range(3, 8), 0)), half, rng.range(0, Math.PI))];
+  function slab(rng, spot) {
+    const half = vec3(rng.range(1.5, 3), rng.range(0.25, 0.7), rng.range(1.5, 3));
+    return [boxOn(spot, half, rng.range(0, Math.PI))];
   },
 ];
-
-/** Everywhere a solid passes through while sinking by `depth`. */
-function sweepDown(solid: Solid, depth: number): Solid {
-  const center = sub(solid.center, vec3(0, depth / 2, 0));
-  switch (solid.kind) {
-    case 'box':
-      return { ...solid, center, half: add(solid.half, vec3(0, depth / 2, 0)) };
-    case 'cylinder':
-      return { ...solid, center, halfHeight: solid.halfHeight + depth / 2 };
-    case 'sphere':
-      // Domes sit on the ground, so what sinks below their widest point is out of sight.
-      return solid;
-  }
-}
-
-/** Sphere-marches one solid's distance field along a segment. */
-function blocksSegment(solid: Solid, from: Vec3, to: Vec3, clearance: number): boolean {
-  const direction = normalize(sub(to, from));
-  const total = distanceBetween(from, to);
-  const minStep = 0.05;
-  for (let t = 0; t < total; ) {
-    const gap = solidDistance(solid, addScaled(from, direction, t)) - clearance;
-    if (gap <= 0) return true;
-    t += Math.max(gap, minStep);
-  }
-  return false;
-}

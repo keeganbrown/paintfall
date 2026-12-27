@@ -30,14 +30,16 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
 - **The world is a distance field** (`core/world/surface.ts`). Walking, climbing, paintballs and
   hand contact all ask it the same question. A new shape needs a `solidDistance` and `solidBounds`
   case and a mesh in `render/worldView.ts`, and is then climbable and paintable.
-- **The landscape changes.** A level has permanent `solids` (islands, launch towers, summit) and
-  `pieces` (all other scenery) that sink and rise. `core/world/pieces.ts` gives a piece's state as a
-  pure function of level time; `Terrain` answers distance queries for that moment. The route uses
-  permanent solids only, so a level can always be finished. Pieces must only move vertically
-  (lookup is by column) and slower than `RISE_SPEED` (so they can carry a player).
-- **Nothing may push the player into a permanent solid**: there is no way out. See `preventBurial`.
+- **Pieces fall from the sky** (`core/world/skyfall.ts`) and stay where they land, on the ground or on
+  each other. `Skyfall.terrain` holds only what is standing still, and is what players walk on and
+  climb; `Skyfall.targets` adds what is falling, for paint to hit. How often and how fast is in
+  `storm.ts`; where they may land is in `placement.ts`, which keeps the start, launch tower tops and
+  exit clear so that a level can always be finished.
+- **Falling pieces are the only thing that casts shadows.** The paint shader traces each pixel toward
+  the light, against the few pieces near the ground (`render/shadowUniforms.ts`). The light direction
+  is worked out in both `core/world/light.ts` and the shader; they must agree.
 - **Paint** (`core/paint/splatStore.ts`, `render/paintShader.ts`): splats are listed per 2 m cell in
-  a texture, at the position they have when their piece is fully risen, so paint moves with it; each pixel checks the splats in its own cell. The store's array layout and the shader's
+  a texture, at the position they have once their piece has landed, so paint falls with it; each pixel checks the splats in its own cell. The store's array layout and the shader's
   indexing must change together.
 - **Movement feel** lives in `core/player/tuning.ts`. The level generator uses the glide numbers
   from there to keep chasms crossable.
@@ -66,17 +68,17 @@ npm run pilot -- --vr --seed 3 \
   `grip: true`, then move that hand down.
 - **Flat:** `pilot.hold({ moveY: 1, yaw: 30, climb: true, fire: true, glide: true })`, then `run`.
 - **You cannot see white on white either.** `pilot.reveal()` shades unpainted surfaces,
-  `pilot.probe(yaw, pitch)` measures distances, and `state().surroundings` has the basics. `state().pieces`
-  counts what is still, moving and gone; moving pieces show grey.
-- Falling off the world is death: the game goes back to level 1. `state().journey` says how far the
-  run has got and where the last one ended (`fellOn`).
+  `pilot.probe(yaw, pitch)` measures distances, and `state().surroundings` has the basics. `state().sky`
+  lists what is falling, where it will land and when.
+- Falling off the world is death, and so is being landed on: the game goes back to level 1.
+  `state().journey` says how far the run has got and how the last one ended (`death`).
 - `pilot.autopilot()` plays toward the exit by itself in either mode. It is good for reaching a
-  later point quickly. It finishes over 99% of levels but can get lost under overhangs, so its
-  failing does not prove that a level is impossible.
+  later point quickly. It dodges what it can, but is still crushed in a few percent of early levels
+  and about one in ten late ones, so its failing does not prove that a level is impossible.
 
 ## Testing
 
-- Movement or generation changes: `test/game.test.ts` plays 28 generated levels from start to exit.
+- Movement or generation changes: `test/game.test.ts` plays 27 generated levels from start to exit.
 - Anything visual: take a screenshot and look at it. Unit tests cannot see the shader.
 - Emulated VR does not cover comfort, frame rate on the headset, or how controllers feel. Say so
   when reporting VR work as tested.

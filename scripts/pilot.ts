@@ -59,8 +59,14 @@ async function saveStrip(page: Page, path: string, seconds: number, frames: numb
     await page.evaluate((s) => window.pilot?.run(s), seconds / frames);
     images.push((await page.screenshot()).toString('base64'));
   }
+  const columns = Math.min(STRIP_COLUMNS, frames);
+  const rows = Math.ceil(frames / columns);
+  // The window has to fit the whole sheet from the start; growing it for the picture garbles it.
   const sheet = await browser.newPage({
-    viewport: { width: STRIP_FRAME_WIDTH * Math.min(STRIP_COLUMNS, frames), height: 100 },
+    viewport: {
+      width: STRIP_FRAME_WIDTH * columns,
+      height: Math.ceil((rows * STRIP_FRAME_WIDTH * height) / width),
+    },
   });
   const pictures = images.map((data) => `<img src="data:image/png;base64,${data}">`).join('');
   await sheet.setContent(

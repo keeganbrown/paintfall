@@ -1,4 +1,4 @@
-import { Color, Group, Mesh, type Vector3 } from 'three';
+import { Color, Group, type Vector3 } from 'three';
 import type { GameEvent } from '../core/game.ts';
 import {
   add,
@@ -6,12 +6,10 @@ import {
   conjugate,
   cross,
   FORWARD,
-  facing,
   fromYawPitch,
   length,
   lerp,
   multiply,
-  normalize,
   pitchBy,
   type Quat,
   rotate,
@@ -57,9 +55,8 @@ import { landHard, STILL, type Sway, stepSway } from '../core/show/sway.ts';
 import type { Surface } from '../core/world/surface.ts';
 import { GunView, MUZZLE } from './gunView.ts';
 import { HandView } from './handView.ts';
-import { InkMaterial } from './inkMaterial.ts';
 import { paintColor } from './palette.ts';
-import { ring, tube } from './tube.ts';
+import { SleevesView } from './sleevesView.ts';
 import { WingsView } from './wingsView.ts';
 
 /** What the player's own body is drawn from. */
@@ -104,12 +101,10 @@ const FLAT_HIP = vec3(0.02, -0.5, -0.5);
 const WRIST = vec3(0, 0.028, 0.1);
 
 /** Where sleeves disappear to, from the eyes, on a flat screen. x is outward. */
-const ELBOW = vec3(0.31, -0.46, 0.12);
+const ELBOW = vec3(0.31, -0.42, 0.16);
 const ELBOW_IN_GLIDE = vec3(0.3, -0.29, 0.12);
 /** Per second: how quickly it moves from one to the other. */
 const ELBOW_RATE = 10;
-
-const SLEEVE = new Color(0x1d1c23);
 
 type HandState = {
   pose: string;
@@ -129,11 +124,7 @@ export class BodyView {
     left: new HandView('left'),
     right: new HandView('right'),
   };
-  readonly #sleeveMaterial = new InkMaterial({ color: SLEEVE, gloss: 0.05 });
-  readonly #sleeves: Record<HandName, Mesh> = {
-    left: createSleeve(this.#sleeveMaterial),
-    right: createSleeve(this.#sleeveMaterial),
-  };
+  readonly #sleeves = new SleevesView();
   readonly #gun = new GunView();
   readonly #wings = new WingsView();
   readonly #paint = new Color();
@@ -152,8 +143,7 @@ export class BodyView {
     this.group.add(
       this.#hands.left.group,
       this.#hands.right.group,
-      this.#sleeves.left,
-      this.#sleeves.right,
+      this.#sleeves.mesh,
       this.#gun.group,
       this.#wings.mesh,
     );
@@ -180,8 +170,8 @@ export class BodyView {
     this.#updateWings(scene);
     this.#gun.isInFront = !scene.isInVr;
     this.#gun.danger = scene.danger;
-    this.#sleeveMaterial.isInFront = !scene.isInVr;
-    this.#sleeveMaterial.danger = scene.danger;
+    this.#sleeves.mesh.visible = !scene.isInVr;
+    this.#sleeves.danger = scene.danger;
   }
 
   #stepMotion(scene: BodyScene, dt: number): void {
@@ -238,7 +228,7 @@ export class BodyView {
     material.dipped = state.dip;
     material.danger = danger;
     material.isInFront = !isInVr;
-    this.#updateSleeve(name, scene, placement, dt);
+    if (!isInVr) this.#updateSleeve(name, scene, placement, dt);
   }
 
   /** On a flat screen, moves a hand between the poses it is given, rather than jumping. */
@@ -273,18 +263,11 @@ export class BodyView {
   }
 
   #updateSleeve(name: HandName, scene: BodyScene, hand: HandPlacement, dt: number): void {
-    const sleeve = this.#sleeves[name];
-    sleeve.visible = !scene.isInVr;
-    if (scene.isInVr) return;
     const state = this.#states[name];
     const { position: eye, orientation: look } = scene.input.head;
     const wanted = outward(scene.player.mode === 'gliding' ? ELBOW_IN_GLIDE : ELBOW, name);
     state.elbow = lerp(state.elbow, wanted, 1 - ease(1, 0, ELBOW_RATE, dt));
-    const elbow = add(eye, rotate(look, state.elbow));
-    const wrist = add(hand.position, rotate(hand.glove, WRIST));
-    const forearm = sub(wrist, elbow);
-    put(sleeve, wrist, facing(normalize(forearm), UP));
-    sleeve.scale.z = length(forearm);
+    this.#sleeves.reach(name, hand, add(eye, rotate(look, state.elbow)));
   }
 
   #updateGun({ player, isInVr, rise }: BodyScene, dt: number): void {
@@ -357,30 +340,11 @@ function flatPoseOf({ gripping, mode }: Player, hand: HandName, hasGun: boolean)
   return mode === 'gliding' ? 'gliding' : 'resting';
 }
 
-function put(object: Group | Mesh, p: Vec3, q: Quat): void {
+function put(object: Group, p: Vec3, q: Quat): void {
   object.position.set(p.x, p.y, p.z);
   object.quaternion.set(q.x, q.y, q.z, q.w);
 }
 
 const setVector = (vector: Vector3, { x, y, z }: Vec3): void => {
   vector.set(x, y, z);
-};
-
-/** One metre long, to be stretched from wrist to elbow. Loose enough to tuck a cuff into. */
-const createSleeve = (material: InkMaterial): Mesh => {
-  const geometry = tube(
-    [
-      ring(1, 0.046),
-      ring(0.5, 0.037, 0.034),
-      ring(0.03, 0.0325, 0.029),
-      ring(0.008, 0.033, 0.0295),
-      ring(0, 0.0322, 0.0287),
-      ring(-0.004, 0.0305, 0.027),
-      ring(0.02, 0.0285, 0.025),
-    ],
-    24,
-  );
-  const sleeve = new Mesh(geometry, material);
-  sleeve.frustumCulled = false;
-  return sleeve;
 };

@@ -24,6 +24,7 @@ import {
   ZERO,
 } from '../math.ts';
 import type { BodyInput, HandInput, HandName } from '../player/bodyInput.ts';
+import { softLimit } from './spring.ts';
 import { armSwing, type Sway, shownLag } from './sway.ts';
 
 /** Where to draw a hand, in tracking space. */
@@ -77,6 +78,17 @@ export type FlatPose = 'resting' | 'ready' | 'holding' | 'gliding';
 /** The surface under a hand, in tracking space. */
 export type Hold = Readonly<{ normal: Vec3; heading: Vec3 }>;
 
+/** The rules may aim a gun well off to one side to hit something close. It is not shown past this. */
+const MOST_TURNED = 13 * DEGREES;
+
+/** How far the gun is turned from straight ahead, going by where the rules have it aimed. */
+function gunTurn(look: Quat, aim: Quat): Quat {
+  const turn = multiply(conjugate(look), aim);
+  const angle = 2 * Math.acos(clamp(Math.abs(turn.w), 0, 1));
+  if (angle < 1e-4) return turn;
+  return blendQuat(rollBy(0), turn, softLimit(angle, MOST_TURNED) / angle);
+}
+
 /** Positions are relative to the eyes and turn with them. x is outward. */
 const EMPTY_AT = vec3(0.22, -0.265, -0.44);
 const GUN_AT = vec3(0.175, -0.212, -0.41);
@@ -120,7 +132,8 @@ export function placeOnFlat(
   const { position: eye, orientation: look } = input.head;
   const yawLag = shownLag(sway.yawLag, halfWidth);
   const lag = fromYawPitch(yawLag, shownLag(sway.pitchLag, halfWidth));
-  const aim = multiply(multiply(look, lag), rollBy(-TURN_ROLL * yawLag));
+  const ahead = multiply(multiply(look, lag), rollBy(-TURN_ROLL * yawLag));
+  const aim = hasGun ? multiply(ahead, gunTurn(look, input.hands[name].aim)) : ahead;
   if (pose === 'holding') {
     return { position: input.hands[name].position, aim, glove: palmOn(hold, side) };
   }

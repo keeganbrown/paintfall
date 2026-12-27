@@ -174,6 +174,11 @@ export class PilotApi {
     if (!on) this.release();
   }
 
+  /** Stops drawing, which makes long stretches far quicker, or starts again. The game goes on. */
+  draw(on: boolean): void {
+    this.#app.isCovered = !on;
+  }
+
   /** Shades unpainted surfaces, to see what the player cannot. */
   reveal(on = true): void {
     this.#app.revealed = on;

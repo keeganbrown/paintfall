@@ -5,8 +5,9 @@ import type { PilotApi, PilotState } from '../src/agent/pilotApi.ts';
 const SHORT_SEED = 4;
 /** A seed with a sheer wall about 4 m to the left of the start. */
 const WALL_SEED = 2931;
-/** For long tests that never look at the picture: without a GPU, pixels are what takes the time. */
-const SMALL_VIEW = { width: 320, height: 180 };
+
+/** A phone's own pixels are too many to draw where there is no GPU. */
+const drawnCheaply = process.env.CI ? { deviceScaleFactor: 0.5 } : {};
 
 /** Fails any test whose page logs an error, which is how shader and WebXR faults show up. */
 const test = base.extend<{ failOnPageErrors: undefined }>({
@@ -49,7 +50,7 @@ type Clip = Readonly<{ x: number; y: number; width: number; height: number }>;
 type PixelTest = (brightest: number, darkest: number) => boolean;
 
 async function countPixels(page: Page, test: PixelTest, clip?: Clip): Promise<number> {
-  const png = (await page.screenshot(clip && { clip })).toString('base64');
+  const png = (await page.screenshot({ ...(clip && { clip }), scale: 'css' })).toString('base64');
   const script = async (data: string, matches: PixelTest): Promise<number> => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;
@@ -177,13 +178,16 @@ test.describe('in VR', () => {
   });
 
   test('a whole level can be played through WebXR', async ({ page }) => {
-    await page.setViewportSize(SMALL_VIEW);
     await open(page, 'vr', SHORT_SEED);
     const state = await drive(page, async (pilot) => {
       pilot.autopilot();
       let state = pilot.state();
+      // Drawing takes far longer than playing, so draw only the start, and the change of level.
+      await pilot.run(0.5);
+      pilot.draw(false);
       while (state.level === 1 && state.time < 90) state = await pilot.run(2);
-      return state;
+      pilot.draw(true);
+      return pilot.run(0.2);
     });
     expect(state.inVr).toBe(true);
     expect(state.level).toBe(2);
@@ -198,10 +202,12 @@ test.describe('in VR', () => {
       await pilot.move({ walk: { y: -1 } }, 1.5);
       let falling = await pilot.move({ walk: { y: 0 } });
       let state = falling;
+      pilot.draw(false);
       while (!state.journey.death && state.time < 20) {
         falling = state;
         state = await pilot.run(0.1);
       }
+      pilot.draw(true);
       return [falling, state] as PilotState[];
     });
     expect(falling?.darkness).toBeGreaterThan(0.7);
@@ -213,15 +219,18 @@ test.describe('in VR', () => {
 
 test.describe('on a flat screen', () => {
   test('a whole level can be played, and the next starts unpainted', async ({ page }) => {
-    await page.setViewportSize(SMALL_VIEW);
     await open(page, 'flat', SHORT_SEED);
     const state = await drive(page, async (pilot) => {
       pilot.hold({ fire: true, pitch: -30 });
       await pilot.run(1);
       pilot.autopilot();
       let state = pilot.state();
+      // Drawing takes far longer than playing, so draw only the start, and the change of level.
+      await pilot.run(0.5);
+      pilot.draw(false);
       while (state.level === 1 && state.time < 90) state = await pilot.run(2);
-      return state;
+      pilot.draw(true);
+      return pilot.run(0.2);
     });
     expect(state.inVr).toBe(false);
     expect(state.level).toBe(2);
@@ -259,7 +268,7 @@ test.describe('on a flat screen', () => {
   });
 
   test('falling pieces are louder the closer they are, and land with a thump', async ({ page }) => {
-    await page.goto('/?agent=flat&seed=3');
+    await page.goto('/e2e/quiet.html');
     /** Loudness of the fall and of the landing, for a listener this many metres away. */
     const listen = (metres: number): Promise<{ falling: number; landing: number }> =>
       page.evaluate(async (metres) => {
@@ -310,7 +319,7 @@ test.describe('on a flat screen', () => {
     await page.goto('/?seed=3');
     await expect(page.getByRole('heading', { name: 'Whiteout' })).toBeVisible();
     // The title is white on white until paint lands on it.
-    await expect.poll(() => countPaintedPixels(page), { timeout: 30_000 }).toBeGreaterThan(10_000);
+    await expect.poll(() => countPaintedPixels(page)).toBeGreaterThan(10_000);
 
     await page.getByRole('button', { name: 'Play here' }).click();
     await expect(page.locator('#menu')).toBeHidden();
@@ -318,9 +327,8 @@ test.describe('on a flat screen', () => {
     // Look down at the ground: the mouse is held, so only how far it moves from the button counts.
     await page.mouse.move(480, 700, { steps: 5 });
     await page.mouse.down();
-    await page.waitForTimeout(1000);
+    await expect.poll(() => countPaintedPixels(page)).toBeGreaterThan(before + 1000);
     await page.mouse.up();
-    expect(await countPaintedPixels(page)).toBeGreaterThan(before + 1000);
 
     await page.evaluate(() => document.exitPointerLock());
     await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
@@ -333,7 +341,7 @@ test.describe('on a flat screen', () => {
     baseURL,
   }) => {
     const { defaultBrowserType: _, ...phone } = devices['iPhone 15'];
-    const context = await browser.newContext({ ...phone, baseURL });
+    const context = await browser.newContext({ ...phone, ...drawnCheaply, baseURL });
     const page = await context.newPage();
     await page.goto('/?seed=3');
     await expect(page.getByRole('heading', { name: 'Whiteout' })).toBeVisible();
@@ -409,7 +417,7 @@ test.describe('on a flat screen', () => {
 
   test('a person can play with a touchscreen', async ({ browser, baseURL }) => {
     const { defaultBrowserType: _, ...phone } = devices['iPhone 15 landscape'];
-    const context = await browser.newContext({ ...phone, baseURL });
+    const context = await browser.newContext({ ...phone, ...drawnCheaply, baseURL });
     const page = await context.newPage();
     await page.goto('/?seed=3');
     await page.getByRole('button', { name: 'Play here' }).tap();
@@ -428,9 +436,8 @@ test.describe('on a flat screen', () => {
     ) => browserTouch.send('Input.dispatchTouchEvent', { type, touchPoints: points });
     await touch('touchStart', [{ x, y }]);
     await touch('touchMove', [{ x, y: y + 80 }]);
-    await page.waitForTimeout(1000);
+    await expect.poll(() => countPaintedPixels(page)).toBeGreaterThan(before + 5000);
     await touch('touchEnd', []);
-    expect(await countPaintedPixels(page)).toBeGreaterThan(before + 5000);
 
     await page.getByRole('button', { name: 'Pause' }).tap();
     await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
@@ -532,7 +539,7 @@ test.describe('on a flat screen', () => {
     // Once the darkness lifts, a small patch of ink is left straight ahead of the left eye: the door.
     const ahead = { x: 225, y: 180, width: 50, height: 70 };
     const inkAhead = () => countPixels(page, (brightest) => brightest < 60, ahead);
-    await expect.poll(inkAhead, { timeout: 20_000 }).toBeLessThan(500);
+    await expect.poll(inkAhead).toBeLessThan(500);
     expect(await inkAhead()).toBeGreaterThan(10);
   });
 
@@ -598,7 +605,7 @@ test.describe('on a flat screen', () => {
 
     await page.goto('/?seed=3');
     await page.getByRole('button', { name: 'Enter VR' }).click();
-    await expect.poll(inkCount, { timeout: 20_000 }).toBeLessThan(100_000);
+    await expect.poll(inkCount).toBeLessThan(100_000);
     await setVisibility('visible-blurred');
     await page.waitForTimeout(500);
     const atFirst = await page.screenshot();

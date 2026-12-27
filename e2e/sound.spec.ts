@@ -15,7 +15,7 @@ import {
   record,
 } from './listening.ts';
 
-test.beforeEach(({ page }) => page.goto('/?agent=flat&seed=3').then(() => {}));
+test.beforeEach(({ page }) => page.goto('/e2e/quiet.html').then(() => {}));
 
 const FAR_AWAY = 500;
 type Scene = Partial<{ exit: number; airspeed: number; doom: number }>;

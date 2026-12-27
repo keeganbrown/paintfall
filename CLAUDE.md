@@ -138,6 +138,7 @@ npm run pilot -- --vr --seed 3 \
 ```
 
 - **To see motion**, `strip:<name>:<seconds>:<frames>` lets time pass and saves the frames side by side.
+- `pilot.draw(false)` stops drawing until `pilot.draw(true)`, to get through a long stretch quickly.
 - **Time only passes while you run it.** `pilot.run(seconds)` and `pilot.move(command, seconds)`
   advance the game and return its state. Between calls it is frozen, so take as long as you like.
 - `?agent=vr` emulates a Quest 3 with IWER, so the real WebXR code runs. Call `pilot.enterVr()`
@@ -162,6 +163,8 @@ npm run pilot -- --vr --seed 3 \
 
 ## Testing
 
+- GitHub draws without a GPU, where the paint shader's quick way out for plain white saves nothing. So
+  its tests draw at half resolution, and long tests that do not look at the picture must not draw it.
 - When testing several checkouts at once, give each its own `E2E_PORT`, or they test each other's code.
 - Movement or generation changes: `test/finishing.test.ts` plays 20 generated levels from start to exit.
 - Anything visual: take a screenshot and look at it. Unit tests cannot see the shader.

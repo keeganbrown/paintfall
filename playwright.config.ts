@@ -11,10 +11,13 @@ export default defineConfig({
   // Several GPU-rendered pages at once starve each other of frames.
   workers: 3,
   timeout: onCi ? 400_000 : 240_000,
+  expect: { timeout: onCi ? 120_000 : 20_000 },
   reporter: 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,
     viewport: { width: 960, height: 540 },
+    // Without a GPU, time goes on pixels: this draws a quarter of them. Tests measure in CSS pixels.
+    deviceScaleFactor: onCi ? 0.5 : 1,
     channel: 'chromium',
     launchOptions: { args: ['--enable-gpu', '--ignore-gpu-blocklist'] },
   },

@@ -65,7 +65,7 @@ export class WorldView {
   readonly #cells: DataTexture;
   readonly #splats: DataTexture;
   readonly #pieces: DataTexture;
-  /** How many of the pieces, which all take as long to fall, have nothing more to show. */
+  /** How many of the earliest pieces are as they will stay. Placing each of hundreds takes a while. */
   #settled = 0;
 
   constructor({ solids, shapes }: Level, paint: SplatStore) {
@@ -102,7 +102,8 @@ export class WorldView {
     for (let i = this.#settled; i < drops.length; i++) {
       const drop = drops[i] as Drop;
       this.#place(drop, time);
-      if (time > drop.startedAt + drop.fallTime + SETTLE_TIME) this.#settled = i + 1;
+      const isSettled = time > drop.startedAt + drop.fallTime + SETTLE_TIME;
+      if (isSettled && i === this.#settled) this.#settled++;
       this.#pieces.needsUpdate = true;
     }
     shadows.update(falling, time, threat);

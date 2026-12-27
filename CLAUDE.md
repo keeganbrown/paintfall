@@ -8,7 +8,7 @@ way by shooting paint at it, climbing it, and gliding over it. Also playable on 
 |                                       |                                                  |
 | ------------------------------------- | ------------------------------------------------ |
 | Install                               | `npm install && npx playwright install chromium` |
-| Unit tests (~6 s)                     | `npm test`                                       |
+| Unit tests (~10 s)                    | `npm test`                                       |
 | End-to-end tests (~1 min)             | `npm run test:e2e`                               |
 | Lint, types, all tests                | `npm run verify`                                 |
 | Fix formatting                        | `npm run lint:fix`                               |

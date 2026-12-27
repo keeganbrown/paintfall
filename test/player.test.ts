@@ -79,6 +79,36 @@ describe('a step with no headroom above it', () => {
   });
 });
 
+describe('a player who has leaned in under something low, over a step', () => {
+  const step = slabAt(vec3(0, 0, 0), 1.2, RISER, 1.2);
+  const cap = slabAt(vec3(0, 1.75, 0), 1.2, 0.4, 1.2);
+  const surface = createSurface([floor, step, cap]);
+  /** Their feet stay on the floor beside the step while their head goes in over it. */
+  const leaning = (lean: number): BodyInput => ({
+    ...RESTING_INPUT,
+    head: { ...RESTING_INPUT.head, position: vec3(0, 1.48, -lean) },
+  });
+  let player = spawnPlayer(vec3(0, 0, 1.7));
+  for (let i = 0; i < 60; i++) {
+    player = stepPlayer(player, leaning(0.9 * Math.min(1, i / 40)), surface, DT);
+  }
+
+  it.each([
+    ['back', 0, -1],
+    ['left', -1, 0],
+    ['right', 1, 0],
+  ])('can still walk %s', (_, x, y) => {
+    let after = player;
+    for (let t = 0; t < 1; t += DT) {
+      after = stepPlayer(after, { ...leaning(0.9), move: { x, y } }, surface, DT);
+    }
+    const { origin } = after;
+    expect(Math.hypot(origin.x - player.origin.x, origin.z - player.origin.z)).toBeGreaterThan(
+      0.9 * WALK_SPEED,
+    );
+  });
+});
+
 describe('walking', () => {
   it.each([1 / 120, 1 / 72, 1 / 20])('covers ground at walk speed with dt %f', (dt) => {
     const end = simulate(spawnPlayer(vec3(0, 0, 10)), 2, [floor], walking, dt);

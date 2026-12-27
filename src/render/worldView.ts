@@ -116,6 +116,14 @@ export class WorldView {
     markDirty(this.#cells, cells);
   }
 
+  /** Sends all the paint to the GPU afresh, after it has forgotten everything. */
+  sendAgain(): void {
+    for (const texture of [this.#cells, this.#splats]) {
+      texture.clearUpdateRanges();
+      texture.needsUpdate = true;
+    }
+  }
+
   #place(drop: Drop, time: number): void {
     const { at, number, shape, startedAt, fallTime } = drop;
     const { data, width } = this.#pieces.image;

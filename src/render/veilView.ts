@@ -28,11 +28,19 @@ export class VeilView {
   readonly mesh: Mesh<SphereGeometry, ShaderMaterial>;
 
   constructor(renderer: WebGLRenderer) {
-    // The fingers are far too slow to work out for a whole view, but they never change.
-    const fingers = paintAllRound(renderer, FINGERS_SIZE, fingersShader);
-    this.mesh = new Mesh(new SphereGeometry(RADIUS, 48, 32), createMaterial(fingers));
+    this.mesh = new Mesh(new SphereGeometry(RADIUS, 48, 32), createMaterial());
+    this.drawFingers(renderer);
     this.mesh.renderOrder = RENDER_ORDER;
     this.mesh.frustumCulled = false;
+  }
+
+  /**
+   * The fingers are far too slow to work out for a whole view, but they never change. This is needed
+   * once, and again if the GPU forgets everything.
+   */
+  drawFingers(renderer: WebGLRenderer): void {
+    const { uFingers } = this.mesh.material.uniforms;
+    if (uFingers) uFingers.value = paintAllRound(renderer, FINGERS_SIZE, fingersShader);
   }
 
   update({ closed, light, slit }: Veil, head: Vec3): void {
@@ -74,7 +82,7 @@ float shadeAt(vec3 p) {
 }
 `;
 
-function createMaterial(fingers: CubeTexture): ShaderMaterial {
+function createMaterial(): ShaderMaterial {
   return new ShaderMaterial({
     glslVersion: GLSL3,
     side: BackSide,
@@ -88,7 +96,7 @@ function createMaterial(fingers: CubeTexture): ShaderMaterial {
       uClosed: { value: 0 },
       uLight: { value: new Vector3(0, 1, 0) },
       uSlit: { value: 0 },
-      uFingers: { value: fingers },
+      uFingers: { value: null as CubeTexture | null },
     },
     vertexShader: /* glsl */ `
       out vec3 vDirection;

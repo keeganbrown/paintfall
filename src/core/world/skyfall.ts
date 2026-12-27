@@ -1,6 +1,7 @@
-import { addScaled, clamp, UP, type Vec3, vec3 } from '../math.ts';
+import { add, addScaled, clamp, horizontal, length, sub, UP, type Vec3, vec3 } from '../math.ts';
 import { type Layer, onFalling, onStanding } from '../paint/layers.ts';
 import type { Player } from '../player/player.ts';
+import { GRAVITY } from '../player/tuning.ts';
 import { createRng, type Rng } from '../rng.ts';
 import { footprintDistance, footprintsOf } from './footprint.ts';
 import type { Level } from './level.ts';
@@ -113,6 +114,10 @@ type Mover = Pick<Player, 'mode' | 'velocity'>;
 /** How far ahead to look for someone in flight, in seconds. They rarely hold a course for longer. */
 const FORESIGHT = 1.5;
 const FORESIGHT_STEP = 1 / 30;
+/** Someone gliding faster than this is only passing over what is below them. */
+const PASSING_SPEED = 5;
+/** Metres that someone off the ground can rise in one pull, too quickly to heed a warning by then. */
+const ONE_PULL = 0.75;
 /** Where a flying body can be hit, in metres below the eyes. */
 const LOWEST_REACH = 1.3;
 const BODY_BELOW_EYES = [0, 0.6, LOWEST_REACH];
@@ -207,21 +212,25 @@ export class Skyfall {
   }
 
   /**
-   * What someone should be warned of: whatever will land where they are, or if they are flying,
-   * whatever they will meet on the way.
+   * What someone should be warned of: whatever will land where they are, or could reach before it does,
+   * or if they are flying, whatever they will meet on the way.
    */
   warningTo(head: Vec3, { mode, velocity }: Mover): Threat | null {
-    const below = this.threatTo(head);
+    const headSoon = mode === 'grounded' ? head : add(head, vec3(0, ONE_PULL, 0));
+    // In a glide, whatever is underneath will have been left behind long before anything lands there.
+    const isPassing = mode === 'gliding' && length(horizontal(velocity)) > PASSING_SPEED;
+    const below = isPassing ? null : this.threatTo(headSoon);
     if (mode !== 'airborne' && mode !== 'gliding') return below;
-    const ahead = this.#collisionAhead(head, velocity);
+    const ahead = this.#collisionAhead(head, velocity, mode === 'airborne' ? GRAVITY : 0);
     return below && (!ahead || below.secondsLeft < ahead.secondsLeft) ? below : ahead;
   }
 
-  /** The first piece that someone flying at a steady `velocity` will meet in the air. */
-  #collisionAhead(head: Vec3, velocity: Vec3): Threat | null {
+  /** The first piece that someone flying at `velocity` will meet in the air, if they do not steer. */
+  #collisionAhead(head: Vec3, velocity: Vec3, gravity: number): Threat | null {
     const visible = this.#falling.filter((drop) => heightOf(drop, this.#time) < SHADOW_HEIGHT);
     for (let ahead = FORESIGHT_STEP; ahead <= FORESIGHT; ahead += FORESIGHT_STEP) {
-      const there = addScaled(head, velocity, ahead);
+      const fallen = vec3(0, (gravity * ahead ** 2) / 2, 0);
+      const there = sub(addScaled(head, velocity, ahead), fallen);
       const time = this.#time + ahead;
       const drop = visible.find((candidate) => this.#meets(candidate, there, time));
       if (!drop) continue;

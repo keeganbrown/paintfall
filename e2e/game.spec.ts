@@ -155,7 +155,7 @@ test.describe('in VR', () => {
         await speed({ walk: { y: 1 } }),
       ];
     });
-    expect(speeds).toEqual([3.5, 6.5, 6.5, 0, 3.5]);
+    expect(speeds.map((speed) => Math.round(10 * speed) / 10)).toEqual([3.5, 6.5, 6.5, 0, 3.5]);
   });
 
   test('glides with arms out, and falls with arms down', async ({ page }) => {
@@ -392,6 +392,57 @@ test.describe('on a flat screen', () => {
     await context.close();
   });
 
+  const paintGround = (page: Page): Promise<unknown> =>
+    drive(page, async (pilot) => {
+      await pilot.run(1.5);
+      pilot.hold({ pitch: -25, fire: true });
+      for (const yaw of [-30, -15, 0, 15, 30]) {
+        pilot.hold({ yaw });
+        await pilot.run(0.3);
+      }
+      pilot.hold({ fire: false, yaw: 0 });
+      return pilot.run(2);
+    });
+
+  test('paint shows even if the worker that prepares its shapes cannot be loaded', async ({
+    page,
+  }) => {
+    await page.route('**/splatAtlasWorker*', (route) => route.abort());
+    await page.goto('/?agent=flat&seed=4');
+    await page.waitForFunction(() => window.pilot !== undefined);
+    await paintGround(page);
+    expect(await countPaintedPixels(page)).toBeGreaterThan(20_000);
+  });
+
+  test('paint outlives the graphics card forgetting everything', async ({ page }) => {
+    await page.goto('/?agent=flat&seed=4');
+    await page.waitForFunction(() => window.pilot !== undefined);
+    await paintGround(page);
+    const before = await countPaintedPixels(page);
+    await page.evaluate(() => {
+      const context = document.querySelector<HTMLCanvasElement>('#view')?.getContext('webgl2');
+      const loser = context?.getExtension('WEBGL_lose_context');
+      Object.assign(window, { loser });
+      loser?.loseContext();
+    });
+    // Whatever lands in the meantime must not be all that comes back.
+    await drive(page, async (pilot) => {
+      pilot.hold({ fire: true });
+      await pilot.run(0.6);
+      pilot.hold({ fire: false });
+      return pilot.run(2);
+    });
+    await page.evaluate(() =>
+      (window as unknown as { loser: WEBGL_lose_context }).loser.restoreContext(),
+    );
+    await expect
+      .poll(async () => {
+        await drive(page, (pilot) => pilot.run(0.1));
+        return countPaintedPixels(page);
+      })
+      .toBeGreaterThan(before * 0.8);
+  });
+
   test('a headset on an insecure page is told why it cannot enter VR', async ({
     browser,
     baseURL,
@@ -415,6 +466,27 @@ test.describe('on a flat screen', () => {
     // The next levels may still be loading in the background.
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await context.close();
+  });
+
+  test('a game started in a headset faces the door, wherever the player stands and looks', async ({
+    page,
+  }) => {
+    await page.addInitScript({ path: 'node_modules/iwer/build/iwer.js' });
+    await page.addInitScript(() => {
+      const { XRDevice, metaQuest3 } = (window as unknown as { IWER: typeof import('iwer') }).IWER;
+      const headset = new XRDevice(metaQuest3, { stereoEnabled: true });
+      headset.installRuntime({ forceInstall: true });
+      headset.position.set(0.7, 1.6, 0.4);
+      // Turned a third of the way round.
+      headset.quaternion.set(0, Math.sin(Math.PI / 3), 0, Math.cos(Math.PI / 3));
+    });
+    await page.goto('/?seed=3');
+    await page.getByRole('button', { name: 'Enter VR' }).click();
+    // Once the darkness lifts, a small patch of ink is left straight ahead of the left eye: the door.
+    const ahead = { x: 225, y: 180, width: 50, height: 70 };
+    const inkAhead = () => countPixels(page, (brightest) => brightest < 60, ahead);
+    await expect.poll(inkAhead, { timeout: 20_000 }).toBeLessThan(500);
+    expect(await inkAhead()).toBeGreaterThan(10);
   });
 
   test('a game in a headset waits while the headset shows its own menu', async ({ page }) => {

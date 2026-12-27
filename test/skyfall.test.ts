@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { add, distanceBetween, UP, type Vec3, vec3, ZERO } from '../src/core/math.ts';
+import { add, distanceBetween, sub, UP, type Vec3, vec3, ZERO } from '../src/core/math.ts';
 import { solidBottom } from '../src/core/world/heights.ts';
 import { generateLevel, type Level } from '../src/core/world/level.ts';
 import { findRest } from '../src/core/world/placement.ts';
@@ -258,6 +258,34 @@ describe('the warning a player gets', () => {
       const early = add(start, vec3(0, 0, -20));
       expect(inTheAir.warningTo(early, FLYING)).toBeNull();
       expect(inTheAir.warningTo(start, { ...FLYING, mode: 'grounded' })).toBeNull();
+    });
+  });
+
+  describe('while climbing toward where something will land', () => {
+    const overhead = new Skyfall(level);
+    let now = 0;
+    while (!overhead.falling[0] || heightOf(overhead.falling[0], now) > 30) {
+      now += DT;
+      overhead.advance(now, quarry);
+    }
+    const [falling] = overhead.falling as [Drop];
+    const eyesBelow = (gap: number): Vec3 => sub(beneath(falling, 0), vec3(0, gap, 0));
+    const climbing = { mode: 'climbing', velocity: ZERO } as const;
+
+    it('comes while it is still a pull away', () => {
+      expect(overhead.warningTo(eyesBelow(0.6), climbing)?.drop).toBe(falling);
+      // Between holds they bob up and down, and the warning must not come and go with that.
+      const lettingGo = { ...climbing, mode: 'airborne' } as const;
+      expect(overhead.warningTo(eyesBelow(0.6), lettingGo)?.drop).toBe(falling);
+      expect(overhead.warningTo(eyesBelow(1.5), climbing)).toBeNull();
+      expect(overhead.warningTo(eyesBelow(0.6), { ...climbing, mode: 'grounded' })).toBeNull();
+    });
+
+    it('does not come to someone gliding across long before it lands', () => {
+      const head = add(beneath(falling, 0), vec3(0, 1.6, 0));
+      expect(overhead.threatTo(head)).not.toBeNull();
+      const velocity = vec3(0, -1.8, -13);
+      expect(overhead.warningTo(head, { mode: 'gliding', velocity })).toBeNull();
     });
   });
 

@@ -127,6 +127,11 @@ export class App {
     // The window may have changed while the headset had the picture.
     this.renderer.xr.addEventListener('sessionend', () => this.#resize());
 
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.#world.sendAgain();
+      this.#veil.drawFingers(this.renderer);
+    });
+
     // Shaders take a while to compile, and what first appears mid-game must not hold up a frame.
     void this.renderer.compileAsync(this.#scene, this.#camera).then(() => {
       this.#isDueRehearsal = true;
@@ -184,6 +189,7 @@ export class App {
     for (const dt of steps) {
       this.beforeStep(dt);
       this.#input = this.#readInput(frame, dt);
+      if (this.isInVr) this.game.settleIn(this.#input);
       const { player: before, level } = this.game;
       for (const event of this.game.step(this.#input, dt)) this.#show(event);
       this.#gait = stepGait(this.#gait, this.#groundSpeed(before.origin, dt), dt);

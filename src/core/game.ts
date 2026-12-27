@@ -135,6 +135,11 @@ export class Game {
     return this.#time;
   }
 
+  /** Turns a player who has only just arrived toward the exit, once it is known how they stand. */
+  settleIn(input: BodyInput): void {
+    if (this.#time === 0) this.#player = spawnFacingExit(this.#level, input);
+  }
+
   step(input: BodyInput, dt: number): GameEvent[] {
     this.#time += dt;
     const events: GameEvent[] = [];

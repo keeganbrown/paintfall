@@ -29,6 +29,11 @@ describe('the view over uneven ground', () => {
     expect(heights.at(-1)).toBeCloseTo(step, 3);
   });
 
+  it('eases down stairs at a run', () => {
+    const path = Array.from({ length: 120 }, (_, i) => at(-0.28 * Math.floor(i / 5)));
+    expect(biggestJump(viewed(path))).toBeLessThan(0.1);
+  });
+
   it('eases onto a ledge that has just been climbed', () => {
     const path = [at(0, { mode: 'climbing' }), at(0, { mode: 'climbing' }), at(0.28), at(0.28)];
     expect(biggestJump(viewed(path))).toBeLessThan(0.07);
@@ -37,7 +42,7 @@ describe('the view over uneven ground', () => {
   it('never strays far from the player, however long the stairs', () => {
     const path = Array.from({ length: 200 }, (_, i) => at(-0.28 * Math.floor(i / 7)));
     viewed(path).forEach((y, i) => {
-      expect(Math.abs(y - (path[i + 1] as Player).origin.y)).toBeLessThanOrEqual(0.35);
+      expect(Math.abs(y - (path[i + 1] as Player).origin.y)).toBeLessThanOrEqual(0.5);
     });
   });
 

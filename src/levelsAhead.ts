@@ -19,6 +19,9 @@ export class LevelsAhead {
   readonly #seed: number;
   readonly #request: (seed: number, number: number) => Promise<BuiltLevel>;
   readonly #ready = new Map<number, BuiltLevel>();
+  readonly #requested = new Set<number>();
+  /** The level the player is in. */
+  #current = START_OF_RUN;
   readonly #meshes = new WeakMap<Level, LevelMesh>();
 
   /** `request` builds a level somewhere that holds nothing up. */
@@ -30,7 +33,9 @@ export class LevelsAhead {
   /** Hands over a level, and sets about building whatever could follow it. */
   take(number: number): Level {
     const { level, mesh } = this.#ready.get(number) ?? buildLevel(this.#seed, number);
+    this.#current = number;
     this.#ready.delete(number);
+    this.#forgetUnneeded();
     this.#meshes.set(level, mesh);
     void this.#prepare(START_OF_RUN);
     void this.#prepare(number + 1);
@@ -42,7 +47,18 @@ export class LevelsAhead {
   }
 
   async #prepare(number: number): Promise<void> {
-    if (this.#ready.has(number)) return;
-    this.#ready.set(number, await this.#request(this.#seed, number));
+    if (this.#ready.has(number) || this.#requested.has(number)) return;
+    this.#requested.add(number);
+    const built = await this.#request(this.#seed, number);
+    this.#requested.delete(number);
+    this.#ready.set(number, built);
+    this.#forgetUnneeded();
+  }
+
+  /** Each takes megabytes, so only those that could come next are worth keeping. */
+  #forgetUnneeded(): void {
+    for (const number of this.#ready.keys()) {
+      if (number !== START_OF_RUN && number !== this.#current + 1) this.#ready.delete(number);
+    }
   }
 }

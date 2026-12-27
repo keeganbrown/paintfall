@@ -44,3 +44,21 @@ it('does not ask again for a level that is still unused', async () => {
   levels.take(3);
   expect(build.mock.calls.filter(([, number]) => number === 1)).toHaveLength(1);
 });
+
+it('asks for each level once, however quickly the player gets through them', () => {
+  const build = elsewhere();
+  const levels = new LevelsAhead(SEED, build);
+  for (const number of [1, 1, 1, 2, 3]) levels.take(number);
+  expect(build.mock.calls.map(([, number]) => number)).toEqual([1, 2, 3, 4]);
+});
+
+it('forgets levels that the player has gone past', async () => {
+  const build = elsewhere();
+  const levels = new LevelsAhead(SEED, build);
+  levels.take(1);
+  levels.take(2);
+  await settled();
+  const late = (await build.mock.results[1]?.value) as BuiltLevel;
+  expect(late.level.number).toBe(2);
+  expect(levels.take(2)).not.toBe(late.level);
+});

@@ -3,9 +3,11 @@ import {
   addScaled,
   approach,
   approachVec,
+  dot,
   horizontal,
   length,
   lerp,
+  normalize,
   rotateY,
   scale,
   sub,
@@ -259,12 +261,36 @@ function moveBody(
     return drop === null ? null : head.y - drop;
   };
 
-  /** Whether whatever is above a step would only push the player back off it. */
-  const lacksHeadroom = (above: Vec3): boolean => {
+  /**
+   * If the ground at `at` is a step up, which way whatever is above would push the player back off it.
+   * Null if they can step up there, or need not.
+   */
+  const lowCeilingAt = (at: Vec3): Vec3 | null => {
+    const ground = groundBelow(at);
+    if (ground === null || ground <= at.y || ground - at.y > STEP_HEIGHT) return null;
+    const above = vec3(at.x, ground, at.z);
     const push = pushOut(add(above, headOffset), surface);
-    if (length(push) < TOUCHING) return false;
-    const ground = groundBelow(add(above, push));
-    return push.y < -TOUCHING || ground === null || ground < above.y - TOUCHING;
+    if (length(push) < TOUCHING) return null;
+    const groundAfter = groundBelow(add(above, push));
+    const isPushedOff = groundAfter === null || groundAfter < ground - TOUCHING;
+    return isPushedOff || push.y < -TOUCHING ? push : null;
+  };
+
+  const advance = (from: Vec3, by: Vec3): Vec3 => {
+    const to = add(from, by);
+    return add(to, pushOut(add(to, headOffset), surface));
+  };
+
+  /** Where a stride along the ground leads, given that not every step up has room above it. */
+  const strideFrom = (start: Vec3, by: Vec3): Vec3 => {
+    const ahead = advance(start, by);
+    const push = lowCeilingAt(ahead);
+    if (!push) return ahead;
+    // In a headset, a player can lean in where they could not walk. They must be able to walk out.
+    if (lowCeilingAt(start)) return vec3(ahead.x, start.y, ahead.z);
+    const away = normalize(horizontal(push), ZERO);
+    const aside = advance(start, addScaled(by, away, Math.max(0, -dot(by, away))));
+    return lowCeilingAt(aside) ? start : aside;
   };
 
   let origin = player.origin;
@@ -273,17 +299,12 @@ function moveBody(
   const stride = scale(move, 1 / steps);
   const maxRise = (RISE_SPEED * dt) / steps;
   for (let i = 0; i < steps; i++) {
-    const start = origin;
-    origin = add(origin, grounded ? horizontal(stride) : stride);
-    origin = add(origin, pushOut(add(origin, headOffset), surface));
+    origin = grounded ? strideFrom(origin, horizontal(stride)) : advance(origin, stride);
+    // Still under something too low to stand up beneath, so there is no rising to the step either.
+    if (grounded && lowCeilingAt(origin)) continue;
 
     const ground = groundBelow(origin);
     const hoistingOntoLedge = ground !== null && ground - origin.y > STEP_HEIGHT;
-    const isSteppingUp = grounded && !hoistingOntoLedge && ground !== null && ground > origin.y;
-    if (isSteppingUp && lacksHeadroom(vec3(origin.x, ground, origin.z))) {
-      origin = start;
-      continue;
-    }
     if (!hoistingOntoLedge) origin = add(origin, pushOut(add(origin, legOffset), surface));
 
     const reach = grounded ? GROUND_STICK : 0;

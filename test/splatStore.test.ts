@@ -106,6 +106,42 @@ it('leaves no gaps in ground that has been painted over and over', () => {
   expect(spots.filter((spot) => !isPainted(spot))).toEqual([]);
 });
 
+it('keeps paint that is hidden where it is flat, if part of it may fold onto something else', () => {
+  const store = new SplatStore(bounds);
+  const corner = store.gridOrigin.x + 5 * CELL_SIZE;
+  // Hidden in the next cell along, where there might be a step for the rest of it to fold onto.
+  store.add(splat(corner - 0.1, corner + 1, { radius: 0.8, hue: 0.5 }));
+  for (let i = 1; i < 12; i++) {
+    store.add(splat(corner + 0.75, corner + 0.4 + i * 0.1, { radius: 0.8, hue: 0, at: i }));
+  }
+  const next = store.marksNear(vec3(corner + 0.5, 0, corner + 1));
+  expect(next.some((mark) => mark.hue === 0.5)).toBe(true);
+});
+
+it('forgets paint once all of it is hidden, unless what hides it is on fewer pieces', () => {
+  const paintOver = (layer: number): number[] => {
+    const store = new SplatStore(bounds);
+    store.add(splat(0, 0, { hue: 0.5, radius: 0.3 }));
+    for (let i = 1; i < 30; i++) {
+      const angle = i * 2.4;
+      const [x, z] = [0.25 * Math.cos(angle), 0.25 * Math.sin(angle)];
+      store.add(splat(x, z, { hue: 0, radius: 0.8, at: i, layer }));
+    }
+    store.settle(40);
+    return store.marksNear(vec3(0, 0, 0)).map((mark) => mark.hue);
+  };
+  expect(paintOver(1)).not.toContain(0.5);
+  expect(paintOver(-1)).toContain(0.5);
+});
+
+it('never pools paint on a falling piece with paint on the ground beneath it', () => {
+  const store = new SplatStore(bounds);
+  store.add(splat(0, 0, { layer: 0 }));
+  store.add(splat(0, 0, { layer: -1 }));
+  store.add(splat(0, 0, { layer: 1 }));
+  expect(store.marksNear(vec3(0, 0, 0)).map((mark) => mark.layer)).toEqual([1, -1, 0]);
+});
+
 it('survives more splats than it can store, and paint outside its bounds', () => {
   const store = new SplatStore({ min: vec3(-50, 0, -25), max: vec3(50, 2, 25) });
   for (let i = 0; i < MAX_SPLATS + 10; i++) {

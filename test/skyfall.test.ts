@@ -297,7 +297,7 @@ describe('paint that hits', () => {
 
   it('the ground is on whatever has landed, and a falling piece on that piece alone', () => {
     waitFor(() => heightOf(first, t) < 20);
-    expect(sky.hitAt(ground)).toEqual({ position: ground, layer: 0 });
+    expect(sky.hitAt(ground)).toMatchObject({ position: ground, layer: 0 });
     const early = sky.hitAt(sideOf(first));
     expect(early.layer).toBe(-numberOf(first));
     expect(distanceBetween(early.position, beneath(first, 0))).toBeCloseTo(0);

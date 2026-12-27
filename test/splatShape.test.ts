@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { dot, length, normalize, UP, vec3 } from '../src/core/math.ts';
+import {
+  distanceBetween,
+  dot,
+  length,
+  normalize,
+  scale,
+  UP,
+  type Vec3,
+  vec3,
+} from '../src/core/math.ts';
 import { ATLAS_SIZE, bakeSplatShapes, SHAPE_COUNT } from '../src/core/paint/splatRelief.ts';
 import {
   BODY_RADIUS,
@@ -9,7 +18,9 @@ import {
   reachOf,
   SHAPE_REACH,
   smearAxis,
+  unfold,
 } from '../src/core/paint/splatShape.ts';
+import { createRng } from '../src/core/rng.ts';
 
 const SEEDS = [0, 1, 2, 3, 4, 5, 6, 7];
 const ANGLES = Array.from({ length: 180 }, (_, i) => (i / 90) * Math.PI);
@@ -93,5 +104,33 @@ describe('smearing', () => {
     expect(isCovered(BODY_RADIUS * 1.2, 0)).toBe(true);
     expect(isCovered(0, BODY_RADIUS * 0.9)).toBe(false);
     expect(reachOf(axis)).toBeGreaterThan(SHAPE_REACH);
+  });
+});
+
+describe('unfolding paint that has folded over an edge', () => {
+  const OUT = vec3(1, 0, 0);
+
+  it('lays the far side of the edge flat, whether it drops away or stands up', () => {
+    // The edge is 1 m from the middle, and the paint is 0.5 m past it.
+    const past = vec3(1.5, 0, 0.2);
+    expect(distanceBetween(unfold(vec3(1, -0.5, 0.2), UP, OUT), past)).toBeCloseTo(0);
+    expect(distanceBetween(unfold(vec3(1, 0.5, 0.2), UP, scale(OUT, -1)), past)).toBeCloseTo(0);
+  });
+
+  it('changes nothing on the flat', () => {
+    const offset = vec3(0.3, 0, -0.4);
+    expect(distanceBetween(unfold(offset, UP, UP), offset)).toBeCloseTo(0);
+  });
+
+  it('never brings anything nearer to the middle, so that nothing is cut off at its reach', () => {
+    const rng = createRng(5);
+    const any = (): Vec3 => vec3(rng.range(-1, 1), rng.range(-1, 1), rng.range(-1, 1));
+    for (let i = 0; i < 2000; i++) {
+      const offset = any();
+      const facing = normalize(any());
+      const normal = normalize(any());
+      if (dot(facing, normal) > 0.99) continue;
+      expect(length(unfold(offset, facing, normal))).toBeGreaterThan(length(offset) - 1e-6);
+    }
   });
 });

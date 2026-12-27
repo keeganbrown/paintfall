@@ -1,4 +1,4 @@
-import { addScaled, clamp, type Vec3, vec3 } from '../math.ts';
+import { addScaled, clamp, UP, type Vec3, vec3 } from '../math.ts';
 import { type Layer, onFalling, onStanding } from '../paint/layers.ts';
 import { createRng, type Rng } from '../rng.ts';
 import { footprintDistance, footprintsOf } from './footprint.ts';
@@ -14,7 +14,15 @@ import {
 } from './placement.ts';
 import { moveSolid, type Solid } from './solids.ts';
 import { type Storm, stormOf } from './storm.ts';
-import { Cluster, gradient, MAX_DISTANCE, type Surface, Terrain } from './surface.ts';
+import {
+  broadNormal,
+  Cluster,
+  gradient,
+  MAX_DISTANCE,
+  nearestOf,
+  type Surface,
+  Terrain,
+} from './surface.ts';
 
 /** A piece of the world that has fallen from the sky, or is on its way down. */
 export type Drop = Readonly<{
@@ -34,8 +42,11 @@ type Spot = Readonly<{ island: Island; x: number; z: number }>;
 /** Pieces are numbered from one, in the order they fall and land. */
 export const numberOf = ({ shape }: Drop): number => shape + 1;
 
-/** Where paint is recorded: where what it hit will come to rest, and which pieces it is on. */
-export type Hit = Readonly<{ position: Vec3; layer: Layer }>;
+/**
+ * How paint is recorded: where what it hit will come to rest, which way that faces as a whole, and which
+ * pieces the paint is on.
+ */
+export type Hit = Readonly<{ position: Vec3; normal: Vec3; layer: Layer }>;
 
 /** Whoever the pieces are aimed at. */
 export type Quarry = Readonly<{ origin: Vec3; velocity: Vec3 }>;
@@ -180,10 +191,12 @@ export class Skyfall {
   hitAt(p: Vec3): Hit {
     const { gap, drop } = this.#nearest(p);
     if (!drop || gap > this.terrain.distance(p)) {
-      return { position: p, layer: onStanding(this.#lastLanded) };
+      const normal = facingAt(this.terrain.solidsNear(p), p);
+      return { position: p, normal, layer: onStanding(this.#lastLanded) };
     }
     const position = vec3(p.x, p.y - heightOf(drop, this.#time), p.z);
-    return { position, layer: onFalling(numberOf(drop)) };
+    const normal = facingAt(drop.solids, position);
+    return { position, normal, layer: onFalling(numberOf(drop)) };
   }
 
   #nearest(p: Vec3): { gap: number; drop: Drop | null } {
@@ -284,6 +297,11 @@ export class Skyfall {
       z: clamp(target.z + distance * Math.sin(angle), center.z - halfLength, center.z + halfLength),
     };
   }
+}
+
+function facingAt(solids: readonly Solid[], p: Vec3): Vec3 {
+  const nearest = nearestOf(solids, p);
+  return nearest ? broadNormal(nearest, p) : UP;
 }
 
 const moveAll = (shape: Shape, by: Vec3): Shape => shape.map((solid) => moveSolid(solid, by));

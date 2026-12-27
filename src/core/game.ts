@@ -207,7 +207,7 @@ export class Game {
         const { splatRadius: radius, hue } = ball;
         const direction = normalize(ball.velocity);
         const at = this.levelTime;
-        this.#paint.add({ ...this.#sky.hitAt(position), normal, direction, radius, hue, at });
+        this.#paint.add({ ...this.#sky.hitAt(position), direction, radius, hue, at });
         events.push({ type: 'splatted', position, normal, radius, hue });
       } else if (flight.ball.position.y > this.#level.killY) {
         stillFlying.push(flight.ball);

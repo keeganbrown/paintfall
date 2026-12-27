@@ -82,6 +82,13 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   it. Each pixel goes down the list for its own cell until it is covered, so short lists are fast
   lists: the store forgets paint that is hidden under newer paint. The store's array layout and the
   shader's indexing must change together.
+- **The next level is built ahead**, with its mesh, by a worker (`src/levelsAhead.ts`), because building
+  one takes many frames. A level must therefore survive being copied: keep it plain data.
+- **Starting and first times must not stutter.** Materials are kept from level to level, every shader is
+  compiled as the page opens, and whatever is slow and never changes is worked out once and looked up
+  (`render/paintAllRound.ts`, `render/noiseTexture.ts`). Nothing is drawn behind the title page.
+- **Drawing order matters.** Most pixels are plain white, which the paint shader settles first. Hands and
+  door are drawn before the world, and the world from the top down, so that little is drawn twice.
 - **What a splat looks like** is worked out once, by a worker as the page opens, for a small texture
   array (`core/paint/splatShape.ts` for the outline, `splatRelief.ts` for its thickness and slope).
   The shader only looks it up, folds it over edges, adds drips on walls and lights it. Splats spread

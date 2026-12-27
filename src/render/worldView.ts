@@ -19,17 +19,14 @@ import {
   type SplatStore,
   TEXTURE_WIDTH,
 } from '../core/paint/splatStore.ts';
-import type { Level } from '../core/world/level.ts';
 import { type Drop, heightOf, type Skyfall } from '../core/world/skyfall.ts';
-import { type Solid, solidBounds } from '../core/world/solids.ts';
+import { type LevelMesh, PERMANENT } from './levelMesh.ts';
 import { paintFragmentShader, paintVertexShader } from './paintShader.ts';
 import { createPaletteTexture } from './palette.ts';
 import { ShadowUniforms } from './shadowUniforms.ts';
-import { MeshBuilder, type MeshData } from './solidMesh.ts';
+import type { MeshData } from './solidMesh.ts';
 import { splatAtlas } from './splatAtlas.ts';
 
-/** Column for what was there from the start. Shapes that fall come after it. */
-const PERMANENT = 0;
 /** Seconds for a piece to fade in high above, and to fade out once it has landed. */
 const APPEAR_TIME = 0.6;
 const SETTLE_TIME = 0.3;
@@ -65,28 +62,21 @@ export class WorldView {
   readonly #pieces: DataTexture;
   /** How many of the earliest pieces are as they will stay. Placing each of hundreds takes a while. */
   #settled = 0;
-  /** Per column of the pieces' texture: where in the mesh that piece ends. */
-  readonly #drawnUpTo: number[];
+  readonly #drawnUpTo: readonly number[];
 
-  constructor({ solids, shapes }: Level, paint: SplatStore) {
+  constructor(mesh: LevelMesh, paint: SplatStore) {
     this.#paint = paint;
     this.#cells = createCellTexture(paint);
     this.#splats = createSplatTexture(paint);
-    this.#pieces = createPieceTexture(shapes.length);
+    this.#pieces = createPieceTexture(mesh.drawnUpTo.length);
     uniforms.uCells.value = this.#cells;
     uniforms.uSplats.value = this.#splats;
     uniforms.uPieces.value = this.#pieces;
     const { gridOrigin, gridSize } = paint;
     uniforms.uGridOrigin.value.set(gridOrigin.x, gridOrigin.y, gridOrigin.z);
     uniforms.uGridSize.value.set(gridSize.x, gridSize.y, gridSize.z);
-    const builder = new MeshBuilder();
-    for (const solid of highestFirst(solids)) builder.add(solid, PERMANENT);
-    this.#drawnUpTo = [builder.indexCount];
-    shapes.forEach((shape, i) => {
-      for (const solid of shape) builder.add(solid, i + 1);
-      this.#drawnUpTo.push(builder.indexCount);
-    });
-    this.mesh = new Mesh(toGeometry(builder.finish()), material);
+    this.#drawnUpTo = mesh.drawnUpTo;
+    this.mesh = new Mesh(toGeometry(mesh.data), material);
     // Hands, gun and door go first, so that nothing is spent on what is behind them.
     this.mesh.renderOrder = 1;
     // Three.js works this out from every corner, only to sort by it.
@@ -140,15 +130,6 @@ export class WorldView {
   }
 }
 
-/**
- * What stands on an island hides a lot of it, and an island hides its own underside. Drawing in this
- * order, whatever is hidden costs next to nothing.
- */
-const highestFirst = (solids: readonly Solid[]): readonly Solid[] => {
-  const topOf = new Map(solids.map((solid) => [solid, solidBounds(solid).max.y]));
-  return [...solids].sort((a, b) => (topOf.get(b) as number) - (topOf.get(a) as number));
-};
-
 function markDirty(texture: DataTexture, ranges: readonly DirtyRange[]): void {
   if (ranges.length === 0) return;
   for (const { start, count } of ranges) texture.addUpdateRange(start, count);
@@ -186,8 +167,7 @@ function createSplatTexture({ splatData }: SplatStore): DataTexture {
 }
 
 /** See `uPieces` in the shader for the layout. */
-function createPieceTexture(count: number): DataTexture {
-  const width = count + 1;
+function createPieceTexture(width: number): DataTexture {
   const data = new Float32Array(width * 2 * 4);
   data.set([0, 0, 1, 0], (width + PERMANENT) * 4);
   const texture = new DataTexture(data, width, 2, RGBAFormat, FloatType);

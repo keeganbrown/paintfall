@@ -23,6 +23,8 @@ import type { Level } from './core/world/level.ts';
 import { shadowStrength } from './core/world/skyfall.ts';
 import { Haptics } from './input/haptics.ts';
 import { VrInput } from './input/vrInput.ts';
+import { createLevelBuilder } from './levelBuilder.ts';
+import { LevelsAhead } from './levelsAhead.ts';
 import { BodyView } from './render/bodyView.ts';
 import { CardView } from './render/cardView.ts';
 import { EffectsView } from './render/effectsView.ts';
@@ -72,6 +74,7 @@ export class App {
   readonly #veil: VeilView;
   readonly #flatPilot = new FlatPilot();
   readonly #vrInput = new VrInput();
+  readonly #levels: LevelsAhead;
   #world: WorldView;
   #exit: ExitView;
   readonly #senses = new Senses();
@@ -83,7 +86,8 @@ export class App {
   #isDueRehearsal = false;
 
   constructor(canvas: HTMLCanvasElement, seed: number, levelNumber: number) {
-    this.game = new Game(seed, levelNumber);
+    this.#levels = new LevelsAhead(seed, createLevelBuilder());
+    this.game = new Game(seed, levelNumber, (number) => this.#levels.take(number));
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
     this.renderer.xr.enabled = true;
@@ -101,7 +105,7 @@ export class App {
       this.#sign.mesh,
       this.#veil.mesh,
     );
-    this.#world = new WorldView(this.game.level, this.game.paint);
+    this.#world = this.#viewOf(this.game.level);
     this.#exit = new ExitView(this.game.level.exit, this.game.level.number);
     this.#scene.add(this.#world.mesh, this.#exit.group);
     this.#introduce(this.game.level);
@@ -209,10 +213,14 @@ export class App {
     this.#scene.remove(this.#world.mesh, this.#exit.group);
     this.#world.dispose();
     this.#exit.dispose();
-    this.#world = new WorldView(level, this.game.paint);
+    this.#world = this.#viewOf(level);
     this.#exit = new ExitView(level.exit, level.number);
     this.#scene.add(this.#world.mesh, this.#exit.group);
     this.#introduce(level);
+  }
+
+  #viewOf(level: Level): WorldView {
+    return new WorldView(this.#levels.meshOf(level), this.game.paint);
   }
 
   #introduce({ number, spawn, exit }: Level): void {

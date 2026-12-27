@@ -38,14 +38,18 @@ function drive<T>(page: Page, script: (pilot: PilotApi) => T | Promise<T>): Prom
 const countPaintedPixels = (page: Page): Promise<number> =>
   countPixels(page, (brightest, darkest) => brightest - darkest > 60);
 
-/** Counts pixels as pale as falling pieces and their shadows. */
-const countPaleGreyPixels = (page: Page): Promise<number> =>
-  countPixels(page, (brightest, darkest) => darkest > 170 && brightest < 248);
+/** The middle of a 960 by 540 window, clear of the player's hands. */
+const STRAIGHT_AHEAD = { x: 350, y: 60, width: 220, height: 280 };
 
+/** Counts pixels straight ahead as pale as falling pieces and their shadows. */
+const countPaleGreyAhead = (page: Page): Promise<number> =>
+  countPixels(page, (brightest, darkest) => darkest > 170 && brightest < 248, STRAIGHT_AHEAD);
+
+type Clip = Readonly<{ x: number; y: number; width: number; height: number }>;
 type PixelTest = (brightest: number, darkest: number) => boolean;
 
-async function countPixels(page: Page, test: PixelTest): Promise<number> {
-  const png = (await page.screenshot()).toString('base64');
+async function countPixels(page: Page, test: PixelTest, clip?: Clip): Promise<number> {
+  const png = (await page.screenshot(clip && { clip })).toString('base64');
   const script = async (data: string, matches: PixelTest): Promise<number> => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;
@@ -211,11 +215,11 @@ test.describe('on a flat screen', () => {
       }
       throw new Error('Nothing fell nearby');
     });
-    expect(await countPaleGreyPixels(page)).toBeGreaterThan(1500);
+    expect(await countPaleGreyAhead(page)).toBeGreaterThan(1500);
     const after = await drive(page, (pilot) => pilot.run(1));
     expect(after.sky.landed).toBeGreaterThan(drop.landed);
     expect(after.splats).toBe(0);
-    expect(await countPaleGreyPixels(page)).toBeLessThan(1500);
+    expect(await countPaleGreyAhead(page)).toBeLessThan(100);
   });
 
   test('falling pieces are louder the closer they are, and land with a thump', async ({ page }) => {

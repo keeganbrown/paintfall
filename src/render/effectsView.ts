@@ -28,7 +28,7 @@ export class EffectsView {
   readonly group = new Group();
   readonly #rng = createRng(SEED);
   readonly #droplets = new Particles({ capacity: 160, gravity: GRAVITY, drag: 1 });
-  readonly #dust = new Particles({ capacity: 110, gravity: 0, drag: 3.2 });
+  readonly #dust = new Particles({ capacity: 140, gravity: 0, drag: 3.2 });
   readonly #blobsView = new BlobsView();
   readonly #dustView = new DustView(this.#dust);
   /** Colours of shots fired since the last frame, whose droplets wait to know where the gun is. */

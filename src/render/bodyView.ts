@@ -44,6 +44,7 @@ import {
   type Handover,
   type HandPlacement,
   type Hold,
+  liftOff,
   NO_HANDOVER,
   placeInVr,
   placeOnFlat,
@@ -84,6 +85,8 @@ export type Muzzle = Readonly<{ position: Vec3; aim: Quat }>;
 
 /** Per second: how quickly the gun appears in a hand, or is put away to climb. */
 const DRAW_RATE = 18;
+/** Per second: how quickly a hand is lifted off what it has sunk into. */
+const LIFT_RATE = 22;
 const RECOIL_BACK = 0.02;
 const RECOIL_PITCH = 0.13;
 /** Less in a headset, where the player knows exactly where their hand is. */
@@ -103,6 +106,8 @@ const WRIST = vec3(0, 0.028, 0.1);
 /** Where sleeves disappear to, from the eyes, on a flat screen. x is outward. */
 const ELBOW = vec3(0.31, -0.46, 0.12);
 const ELBOW_IN_GLIDE = vec3(0.3, -0.29, 0.12);
+/** Per second: how quickly it moves from one to the other. */
+const ELBOW_RATE = 10;
 
 const SLEEVE = new Color(0x1d1c23);
 
@@ -113,6 +118,8 @@ type HandState = {
   fingers: Fingers;
   dip: number;
   elbow: Vec3;
+  /** Where a headset player's hand is drawn, from where it is. */
+  lift: Vec3;
 };
 
 /** The player's own hands, gun and wings. Lives inside the rig, in tracking space. */
@@ -210,9 +217,18 @@ export class BodyView {
     };
     state.fingers = flexFingers(state.fingers, fingersFor(situation), dt);
     state.dip = stepDip(state.dip, situation, dt);
-    state.shown = isInVr
-      ? placeInVr(input.hands[name], name)
-      : this.#carry(name, hasGun, scene, at, dt);
+    const hold: Hold = {
+      normal: rotateY(surface.normal(at), -player.yaw),
+      heading: rotateY(FORWARD, yawOf(input.head.orientation)),
+    };
+    if (isInVr) {
+      const lift = liftOff(situation.surfaceDistance, hold.normal);
+      state.lift = lerp(state.lift, lift, 1 - ease(1, 0, LIFT_RATE, dt));
+      const placed = placeInVr(input.hands[name], name);
+      state.shown = { ...placed, position: add(placed.position, state.lift) };
+    } else {
+      state.shown = this.#carry(name, hasGun, scene, hold, dt);
+    }
 
     const placement = hasGun ? this.#kicked(state.shown, isInVr) : state.shown;
     const { group, material } = this.#hands[name];
@@ -226,11 +242,11 @@ export class BodyView {
   }
 
   /** On a flat screen, moves a hand between the poses it is given, rather than jumping. */
-  #carry(name: HandName, hasGun: boolean, scene: BodyScene, at: Vec3, dt: number): HandPlacement {
-    const { input, player, surface, halfWidth } = scene;
+  #carry(name: HandName, hasGun: boolean, scene: BodyScene, hold: Hold, dt: number): HandPlacement {
+    const { input, player, halfWidth } = scene;
     const state = this.#states[name];
-    const flatPose = flatPoseOf(player, name);
-    const target = placeOnFlat(name, flatPose, hasGun, holdAt(surface, player, input, at), {
+    const flatPose = flatPoseOf(player, name, hasGun);
+    const target = placeOnFlat(name, flatPose, hasGun, hold, {
       input,
       sway: this.#sway,
       halfWidth,
@@ -263,7 +279,7 @@ export class BodyView {
     const state = this.#states[name];
     const { position: eye, orientation: look } = scene.input.head;
     const wanted = outward(scene.player.mode === 'gliding' ? ELBOW_IN_GLIDE : ELBOW, name);
-    state.elbow = lerp(state.elbow, wanted, 1 - ease(1, 0, 10, dt));
+    state.elbow = lerp(state.elbow, wanted, 1 - ease(1, 0, ELBOW_RATE, dt));
     const elbow = add(eye, rotate(look, state.elbow));
     const wrist = add(hand.position, rotate(hand.glove, WRIST));
     const forearm = sub(wrist, elbow);
@@ -318,6 +334,7 @@ const atEase = (name: HandName): HandState => ({
   fingers: RELAXED,
   dip: 0,
   elbow: outward(ELBOW, name),
+  lift: ZERO,
 });
 
 const outward = ({ x, y, z }: Vec3, hand: HandName): Vec3 => vec3(sideOf(hand) * x, y, z);
@@ -334,17 +351,10 @@ function squareTo(left: Vec3, right: Vec3): Quat {
   return fromYawPitch(Math.atan2(-ahead.x, -ahead.z), 0);
 }
 
-function flatPoseOf({ gripping, mode }: Player, hand: HandName): FlatPose {
+function flatPoseOf({ gripping, mode }: Player, hand: HandName, hasGun: boolean): FlatPose {
   if (gripping[hand]) return 'holding';
-  if (mode === 'climbing') return 'ready';
+  if (mode === 'climbing') return hasGun ? 'resting' : 'ready';
   return mode === 'gliding' ? 'gliding' : 'resting';
-}
-
-function holdAt(surface: Surface, player: Player, input: BodyInput, at: Vec3): Hold {
-  return {
-    normal: rotateY(surface.normal(at), -player.yaw),
-    heading: rotateY(FORWARD, yawOf(input.head.orientation)),
-  };
 }
 
 function put(object: Group | Mesh, p: Vec3, q: Quat): void {

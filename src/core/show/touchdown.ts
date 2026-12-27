@@ -6,9 +6,9 @@ import type { Particle } from './particles.ts';
 
 /** Parts whose underside is within this of the piece's base are what met the ground. */
 const BASE_DEPTH = 0.4;
-const PUFFS_PER_METRE = 1.1;
+const PUFFS_PER_METRE = 1.5;
 const MIN_PUFFS = 8;
-const MAX_PUFFS = 34;
+const MAX_PUFFS = 44;
 /** Metres round the base of a piece that counts as big. */
 const BIG = 24;
 /** Beyond this nobody would notice. */
@@ -32,19 +32,16 @@ export function dustRing(drop: Drop, strength: number, rng: Rng): Particle[] {
   const base = baseOf(drop);
   const total = base.reduce((sum, solid) => sum + girth(solid), 0);
   const count = clamp(Math.round(total * PUFFS_PER_METRE), MIN_PUFFS, MAX_PUFFS);
-  const scaleUp = 0.6 + 0.4 * heft(drop);
+  const scaleUp = 0.45 + 0.55 * heft(drop);
   return base.flatMap((solid) => {
     const share = Math.max(3, Math.round((count * girth(solid)) / total));
     return Array.from({ length: share }, (_, i) => {
       const { position, outward } = edgeAt(solid, (i + rng.range(0, 0.8)) / share);
       return {
         position: vec3(position.x, drop.at.y, position.z),
-        velocity: add(
-          scale(outward, rng.range(2.2, 4.4) * scaleUp),
-          vec3(0, rng.range(0, 0.35), 0),
-        ),
-        size: rng.range(0.7, 1.3) * scaleUp,
-        life: rng.range(0.55, 0.95),
+        velocity: add(scale(outward, rng.range(3, 6.5) * scaleUp), vec3(0, rng.range(0, 0.35), 0)),
+        size: rng.range(1.3, 2.6) * scaleUp,
+        life: rng.range(0.6, 1.05),
         strength,
       };
     });

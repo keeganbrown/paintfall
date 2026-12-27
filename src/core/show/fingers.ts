@@ -71,7 +71,7 @@ function blendFingers(
 }
 
 /** How much of a glove is dipped in paint, as a share of each finger's length. */
-const DIPPED_WHEN_IN_REACH = 0.36;
+const DIPPED_WHEN_IN_REACH = 0.42;
 const DIPPED_WHEN_GRIPPING = 0.72;
 const DIP_QUICKNESS = 16;
 

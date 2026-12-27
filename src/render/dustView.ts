@@ -23,8 +23,8 @@ void main() {
   // Bursts out, then hangs and thins.
   float grown = size * (0.35 + 0.65 * sqrt(age));
   vec4 view = viewMatrix * vec4(place, 1.0);
-  view.xy += position.xy * grown * vec2(1.0, 0.62);
-  vHeight = position.y * grown;
+  view.xy += position.xy * grown * vec2(1.5, 0.75);
+  vHeight = position.y * grown * 0.75;
   vStrength = strength * smoothstep(0.0, 0.08, age) * (1.0 - age) * (1.0 - age);
   gl_Position = projectionMatrix * view;
 }
@@ -36,10 +36,10 @@ varying float vStrength;
 varying float vHeight;
 
 void main() {
-  float puff = 1.0 - smoothstep(0.0, 1.0, length(vAt));
+  float puff = pow(max(0.0, 1.0 - dot(vAt, vAt)), 2.0);
   // Gone by the time it meets the ground, or the cut would draw the ground's own shape.
-  float clear = smoothstep(-0.02, 0.2, vHeight);
-  gl_FragColor = vec4(vec3(0.42), 0.34 * puff * clear * vStrength);
+  float clear = smoothstep(0.0, 0.16, vHeight);
+  gl_FragColor = vec4(vec3(0.36), 0.4 * puff * clear * vStrength);
   #include <colorspace_fragment>
 }
 `;

@@ -23,6 +23,9 @@ const MAX_STRETCH = 4.2;
 const DROPLET_STRETCH = 0.3;
 /** Metres over which a ball drawn leaving the muzzle joins the path it is really on. */
 const JOINS_PATH_WITHIN = 5;
+/** It leaves the narrow muzzle at this share of its full size, and has filled out after this far. */
+const SQUEEZED = 0.3;
+const FILLS_OUT_WITHIN = 1.6;
 
 const vertexShader = /* glsl */ `
 attribute vec4 place;
@@ -104,12 +107,14 @@ export class BlobsView {
   update(balls: readonly Paintball[], droplets: Particles, source: Vec3, muzzle: Vec3): void {
     this.#count = 0;
     for (const { position, velocity, hue } of balls) {
-      const off = 1 - smoothstep(0, JOINS_PATH_WITHIN, distanceBetween(position, source));
+      const flown = distanceBetween(position, source);
+      const off = 1 - smoothstep(0, JOINS_PATH_WITHIN, flown);
+      const full = SQUEEZED + (1 - SQUEEZED) * smoothstep(0, FILLS_OUT_WITHIN, flown);
       this.#add(
         position.x + (muzzle.x - source.x) * off,
         position.y + (muzzle.y - source.y) * off,
         position.z + (muzzle.z - source.z) * off,
-        BALL_RADIUS,
+        BALL_RADIUS * full,
         velocity,
         STRETCH,
         hue,

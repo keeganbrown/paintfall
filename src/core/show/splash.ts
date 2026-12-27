@@ -48,7 +48,7 @@ export function splash(
       ),
       velocity: thrown,
       // Mostly specks, and one or two fat drops.
-      size: radius * (0.035 + 0.1 * rng.next() ** 3),
+      size: radius * (0.02 + 0.055 * rng.next() ** 3),
       life: rng.range(0.28, 0.5),
       hue,
     };

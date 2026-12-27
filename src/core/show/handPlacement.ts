@@ -53,12 +53,24 @@ const DEGREES = Math.PI / 180;
 export const FIST_PITCH = -25 * DEGREES;
 const FIST = multiply(pitchBy(FIST_PITCH), rollBy(-82 * DEGREES));
 
-/** In a headset, a hand is exactly where the player's own hand is. */
+/** In a headset, a hand is exactly where the player's own hand is, unless that is inside something. */
 export const placeInVr = ({ position, aim }: HandInput, name: HandName): HandPlacement => ({
   position,
   aim,
   glove: multiply(aim, forSide(FIST, sideOf(name))),
 });
+
+/** Room for the fingers in front of a hand. */
+const FINGER_ROOM = 0.09;
+/** Any more than this and it would no longer feel like the player's own hand. */
+const MOST_LIFTED = 0.12;
+
+/**
+ * How far to lift a hand off a surface so that its fingers rest on it. Sunk into a white wall, they
+ * would vanish just when they had something to show.
+ */
+export const liftOff = (surfaceDistance: number, normal: Vec3): Vec3 =>
+  scale(normal, clamp(FINGER_ROOM - surfaceDistance, 0, MOST_LIFTED));
 
 export type FlatPose = 'resting' | 'ready' | 'holding' | 'gliding';
 
@@ -75,6 +87,9 @@ const GLIDING_AT = vec3(0.52, -0.18, -0.5);
 /** Narrow windows bring the hands in, to stay this far inside the edge (1 is at the edge). */
 const NARROWEST_REST = 0.62;
 const NARROWEST_WING = 0.8;
+
+/** They are also held further off, so as not to fill it. */
+const SHRINK = 0.45;
 
 const EMPTY = multiply(fromYawPitch(16 * DEGREES, 2 * DEGREES), rollBy(14 * DEGREES));
 const READY = multiply(fromYawPitch(6 * DEGREES, 50 * DEGREES), rollBy(-12 * DEGREES));
@@ -110,9 +125,10 @@ export function placeOnFlat(
     return { position: input.hands[name].position, aim, glove: palmOn(hold, side) };
   }
 
+  const away = 1 + SHRINK * (1 - Math.min(1, halfWidth));
   const place = (at: Vec3, turned: Quat, narrowest: number): HandPlacement => {
     const x = side * Math.min(at.x, -at.z * halfWidth * narrowest);
-    const offset = add(vec3(x, at.y, at.z), swayOf(sway, side, hasGun));
+    const offset = scale(add(vec3(x, at.y, at.z), swayOf(sway, side, hasGun)), away);
     return {
       position: add(eye, rotate(multiply(look, lag), offset)),
       aim,

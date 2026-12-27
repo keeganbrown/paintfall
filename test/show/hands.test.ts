@@ -27,6 +27,7 @@ import {
   beginHandover,
   type FlatPose,
   type FlatView,
+  liftOff,
   placeInVr,
   placeOnFlat,
 } from '../../src/core/show/handPlacement.ts';
@@ -98,6 +99,14 @@ describe('hands in a headset', () => {
       expect(dot(backOfHand, rotate(aim, vec3(outward, 0, 0)))).toBeGreaterThan(0.95);
       expect(dot(rotate(glove, FORWARD), rotate(aim, FORWARD))).toBeGreaterThan(0.85);
     }
+  });
+});
+
+describe('a hand near a surface', () => {
+  it('is only lifted off what its fingers would sink into, and only so far', () => {
+    expect(liftOff(0.5, UP)).toEqual(ZERO);
+    expect(liftOff(0.02, UP).y).toBeGreaterThan(0.05);
+    expect(liftOff(-2, UP).y).toBeLessThan(0.15);
   });
 });
 

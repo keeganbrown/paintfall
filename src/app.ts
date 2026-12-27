@@ -31,7 +31,7 @@ import { pulseHand, VrInput } from './input/vrInput.ts';
 import { BallsView } from './render/ballsView.ts';
 import { BodyView } from './render/bodyView.ts';
 import { CardView } from './render/cardView.ts';
-import { createExitView } from './render/exitView.ts';
+import { ExitView } from './render/exitView.ts';
 import { createSignView } from './render/signView.ts';
 import { VeilView } from './render/veilView.ts';
 import { WindView } from './render/windView.ts';
@@ -75,7 +75,7 @@ export class App {
   readonly #flatPilot = new FlatPilot();
   readonly #vrInput = new VrInput();
   #world: WorldView;
-  #exit: Group;
+  #exit: ExitView;
   #sign: Mesh | null = null;
   #input: BodyInput = RESTING_INPUT;
   #gait: Gait = STANDING;
@@ -101,8 +101,8 @@ export class App {
       new HemisphereLight(0xffffff, 0x777788, 3),
     );
     this.#world = new WorldView(this.game.level, this.game.paint);
-    this.#exit = createExitView(this.game.level.exit);
-    this.#scene.add(this.#world.mesh, this.#exit);
+    this.#exit = new ExitView(this.game.level.exit);
+    this.#scene.add(this.#world.mesh, this.#exit.group);
     this.#introduce(this.game.level);
 
     this.#resize();
@@ -189,14 +189,15 @@ export class App {
   }
 
   #replaceLevel(level: Level): void {
-    this.#scene.remove(this.#world.mesh, this.#exit);
+    this.#scene.remove(this.#world.mesh, this.#exit.group);
     this.#world.dispose();
+    this.#exit.dispose();
     if (this.#sign) this.#scene.remove(this.#sign);
     this.#sign = null;
     this.#world = new WorldView(level, this.game.paint);
     this.#world.revealed = this.#isRevealed;
-    this.#exit = createExitView(level.exit);
-    this.#scene.add(this.#world.mesh, this.#exit);
+    this.#exit = new ExitView(level.exit);
+    this.#scene.add(this.#world.mesh, this.#exit.group);
     this.#introduce(level);
   }
 
@@ -229,6 +230,7 @@ export class App {
     this.#card.update(levelTime, head, player.yaw + yawOf(this.#input.head.orientation));
     this.#card.mesh.visible &&= this.isInVr || this.isFlatPlayerPresent;
     this.#veil.update(this.game.doom, head);
+    this.#exit.update(this.game.time, head);
     this.#world.update(sky, levelTime, threat?.drop ?? null);
     const facing = multiply(fromYawPitch(player.yaw, 0), this.#input.head.orientation);
     this.sound.update(sky, levelTime, head, facing);

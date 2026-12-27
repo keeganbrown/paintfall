@@ -31,6 +31,12 @@ export const normalize = (a: Vec3, fallback: Vec3 = ZERO): Vec3 => {
 export const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
 
+/** Eases from 0 to 1 as `value` goes from `start` to `end`. */
+export const smoothstep = (start: number, end: number, value: number): number => {
+  const t = clamp((value - start) / (end - start), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+
 /** Steps `value` toward `target` by at most `maxStep`. */
 export const approach = (value: number, target: number, maxStep: number): number =>
   value + clamp(target - value, -maxStep, maxStep);

@@ -1,57 +1,109 @@
 import {
   BoxGeometry,
-  CylinderGeometry,
+  type BufferGeometry,
+  Color,
   DoubleSide,
   Float32BufferAttribute,
+  GLSL3,
   Group,
   Mesh,
   MeshBasicMaterial,
+  PlaneGeometry,
+  ShaderMaterial,
 } from 'three';
-import type { Vec3 } from '../core/math.ts';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { doorScale, visibilityBeyond, whiteBeyond } from '../core/doorway.ts';
+import { distanceBetween, type Vec3 } from '../core/math.ts';
 import { INK } from './palette.ts';
+import { portalFragmentShader, portalVertexShader } from './portalShader.ts';
+import { SmokeView } from './smokeView.ts';
 
-const DOOR = { width: 1.5, height: 2.6, frame: 0.18 };
-const BEAM = { radius: 0.45, height: 70, opacity: 0.55 };
+/** The way through, in metres. */
+const OPENING = { width: 1.3, height: 2.95 };
+/** Deep enough to have a side, so that it stands in the room rather than being drawn on it. */
+const FRAME = { thickness: 0.13, depth: 0.42 };
+/** Ink on a face turned away from the player: just enough lighter to give the frame a shape. */
+const INK_IN_PROFILE = new Color(0x2f2d39);
 
-/** The one thing visible in the white: an ink-black doorway under a column of smoke. */
-export function createExitView(floor: Vec3): Group {
-  const ink = new MeshBasicMaterial({ color: INK });
-  const post = new BoxGeometry(DOOR.frame, DOOR.height, 0.5);
-  const lintel = new BoxGeometry(DOOR.width + DOOR.frame, DOOR.frame, 0.5);
-  const doorway = new BoxGeometry(DOOR.width, DOOR.height, 0.06);
+const FULL_HEIGHT = OPENING.height + FRAME.thickness;
 
-  const left = new Mesh(post, ink);
-  left.position.set(-DOOR.width / 2, DOOR.height / 2, 0);
-  const right = new Mesh(post, ink);
-  right.position.set(DOOR.width / 2, DOOR.height / 2, 0);
-  const top = new Mesh(lintel, ink);
-  top.position.set(0, DOOR.height, 0);
-  const portal = new Mesh(doorway, ink);
-  portal.position.set(0, DOOR.height / 2, 0);
+/** The one thing visible in the white: a doorway full of ink, under a thread of its smoke. */
+export class ExitView {
+  readonly group = new Group();
+  readonly #floor: Vec3;
+  readonly #door = new Group();
+  readonly #frame = createFrame();
+  readonly #portal = createPortal();
+  readonly #smoke = new SmokeView();
 
-  const group = new Group();
-  group.add(left, right, top, portal, createBeam());
-  group.position.set(floor.x, floor.y, floor.z);
-  return group;
+  constructor(floor: Vec3) {
+    this.#floor = floor;
+    this.#door.add(this.#frame, this.#portal);
+    this.group.add(this.#door, this.#smoke.mesh);
+    this.group.position.set(floor.x, floor.y, floor.z);
+  }
+
+  /** `time` is game time in seconds. */
+  update(time: number, head: Vec3): void {
+    const distance = distanceBetween(head, this.#floor);
+    const scale = doorScale(distance);
+    this.#door.scale.setScalar(scale);
+    this.#smoke.mesh.position.y = FULL_HEIGHT * scale;
+    this.#smoke.update(time);
+
+    const { uTime, uShare, uVisibility } = this.#portal.material.uniforms;
+    if (uTime) uTime.value = time;
+    if (uShare) uShare.value = whiteBeyond(distance);
+    if (uVisibility) uVisibility.value = visibilityBeyond(distance);
+  }
+
+  dispose(): void {
+    for (const { geometry, material } of [this.#frame, this.#portal]) {
+      geometry.dispose();
+      material.dispose();
+    }
+    this.#smoke.dispose();
+  }
 }
 
-function createBeam(): Mesh {
-  const geometry = new CylinderGeometry(BEAM.radius, BEAM.radius, BEAM.height, 16, 1, true);
-  const heights = geometry.getAttribute('position');
+function createFrame(): Mesh<BufferGeometry, MeshBasicMaterial> {
+  const { width, height } = OPENING;
+  const { thickness, depth } = FRAME;
+  const post = (side: -1 | 1): BufferGeometry =>
+    new BoxGeometry(thickness, FULL_HEIGHT, depth).translate(
+      (side * (width + thickness)) / 2,
+      FULL_HEIGHT / 2,
+      0,
+    );
+  const lintel = new BoxGeometry(width, thickness, depth).translate(0, height + thickness / 2, 0);
+  const geometry = mergeGeometries([post(-1), post(1), lintel]);
+
+  const normals = geometry.getAttribute('normal');
   const colors: number[] = [];
-  for (let i = 0; i < heights.count; i++) {
-    const isBase = heights.getY(i) < 0;
-    colors.push(1, 1, 1, isBase ? BEAM.opacity : 0);
+  for (let i = 0; i < normals.count; i++) {
+    const { r, g, b } = Math.abs(normals.getZ(i)) > 0.5 ? INK : INK_IN_PROFILE;
+    colors.push(r, g, b);
   }
-  geometry.setAttribute('color', new Float32BufferAttribute(colors, 4));
-  const material = new MeshBasicMaterial({
-    color: INK,
-    vertexColors: true,
-    transparent: true,
-    depthWrite: false,
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  return new Mesh(geometry, new MeshBasicMaterial({ vertexColors: true }));
+}
+
+function createPortal(): Mesh<PlaneGeometry, ShaderMaterial> {
+  const material = new ShaderMaterial({
+    glslVersion: GLSL3,
+    vertexShader: portalVertexShader,
+    fragmentShader: portalFragmentShader,
     side: DoubleSide,
+    uniforms: {
+      uInk: { value: INK },
+      uSheen: { value: INK_IN_PROFILE },
+      uHalfWidth: { value: OPENING.width / 2 },
+      uHeight: { value: OPENING.height },
+      uTime: { value: 0 },
+      uShare: { value: 0 },
+      uVisibility: { value: 0 },
+    },
   });
-  const beam = new Mesh(geometry, material);
-  beam.position.y = DOOR.height + BEAM.height / 2;
-  return beam;
+  const { width, height } = OPENING;
+  return new Mesh(new PlaneGeometry(width, height).translate(0, height / 2, 0), material);
 }

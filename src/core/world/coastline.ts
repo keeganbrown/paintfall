@@ -72,9 +72,16 @@ function ragged(rng: Rng, extent: Extent, ruin: number, keepsSides: boolean): Lo
     const { cut, across, along } = chance(rng, ruin) ? shaping() : planned;
     return cutCorner(CORNERS[i] as Corner, extent, cut, across, along);
   }) as [Point[], Point[], Point[], Point[]];
-  const bay = (side: 1 | -1): Point[] =>
-    !keepsSides && chance(rng, 0.35 + 0.5 * ruin) ? biteSide(rng, extent, side, ruin) : [];
-  return [...nearLeft, ...bay(-1), ...farLeft, ...farRight, ...bay(1), ...nearRight];
+  const bay = (side: 1 | -1, corners: Point[]): Point[] => {
+    if (keepsSides || !chance(rng, 0.35 + 0.5 * ruin)) return [];
+    const along = corners.filter(({ x }) => x === side * extent.halfWidth).map(({ z }) => z);
+    const near = along.filter((z) => z > 0).reduce((a, b) => Math.min(a, b), extent.halfLength);
+    const far = along.filter((z) => z < 0).reduce((a, b) => Math.max(a, b), -extent.halfLength);
+    return biteSide(rng, extent.halfWidth, side, { near, far }, ruin);
+  };
+  const left = bay(-1, [...nearLeft, ...farLeft]);
+  const right = bay(1, [...farRight, ...nearRight]);
+  return [...nearLeft, ...left, ...farLeft, ...farRight, ...right, ...nearRight];
 }
 
 const CURVE_FACETS = 6;
@@ -118,16 +125,22 @@ const curve = (from: Point, to: Point, middle: Point): Point[] =>
     };
   });
 
+/** Straight side to leave on either side of a bay. */
+const BAY_SHOULDER = 2.5;
+
 /** A bay in the left (-1) or right side: square, round, or going in by steps. */
 function biteSide(
   rng: Rng,
-  { halfWidth, halfLength }: Extent,
+  halfWidth: number,
   side: 1 | -1,
+  { near, far }: { near: number; far: number },
   ruin: number,
 ): Point[] {
-  const half = rng.range(1.5, 2.5 + 2 * ruin);
-  const depth = rng.range(1.5, 3.5 + 3 * ruin);
-  const middle = rng.range(-0.3, 0.3) * halfLength;
+  const widest = (near - far) / 2 - BAY_SHOULDER;
+  if (widest < 1.8) return [];
+  const half = Math.min(widest, rng.range(1.8, 2.8 + 2 * ruin));
+  const depth = rng.range(2, 3.5 + 3 * ruin);
+  const middle = rng.range(far + BAY_SHOULDER + half, near - BAY_SHOULDER - half);
   // The left side is followed away from the viewer, and the right side back again.
   const point = (along: number, inward: number): Point => ({
     x: side * (halfWidth - inward * depth),

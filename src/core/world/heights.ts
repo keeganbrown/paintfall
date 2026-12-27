@@ -1,5 +1,5 @@
 import { vec3 } from '../math.ts';
-import { type Loop, loopsDistance, type Point, type Sector, sectorDistance } from './outlines.ts';
+import { type Loop, loopsContain, type Point, type Sector, sectorDistance } from './outlines.ts';
 import { type Shell, type Solid, STANDING, solidBounds, solidDistance } from './solids.ts';
 
 /** Height of a solid's upper surface at (x, z), or null if it does not reach there. */
@@ -63,7 +63,7 @@ function localHeight(solid: Solid, x: number, z: number, side: Side): number | n
     case 'prism': {
       const { loops, halfHeight, taper = 1 } = solid;
       if (taper !== 1) return UNKNOWN;
-      if (pitch === 0) return loopsDistance(x, z, loops) > 0 ? null : side * halfHeight;
+      if (pitch === 0) return loopsContain(x, z, loops) ? side * halfHeight : null;
       if (pitch !== STANDING) return UNKNOWN;
       return Math.abs(z) > halfHeight ? null : furthestCrossing(loops, x, side);
     }

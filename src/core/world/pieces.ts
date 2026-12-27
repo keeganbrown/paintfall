@@ -16,7 +16,8 @@ export const FAMILIES = { ...columns, ...walls, ...heaps, ...shelters } satisfie
   (rng: Rng, size: number) => Shape
 >;
 
-type Kind = keyof typeof FAMILIES;
+export type Kind = keyof typeof FAMILIES;
+export const KINDS = Object.keys(FAMILIES) as Kind[];
 
 /**
  * How often each kind turns up, and how big it is compared to what it is modelled at. Slender things
@@ -48,9 +49,10 @@ const MIX: Readonly<Record<Kind, Readonly<{ share: number; scale: number }>>> = 
   lattice: { share: 1, scale: 1.3 },
   cofferedSlab: { share: 3, scale: 1.25 },
 };
-const DECK = (Object.keys(MIX) as Kind[]).flatMap((kind) =>
-  Array.from({ length: MIX[kind].share }, () => kind),
-) as [Kind, ...Kind[]];
+const DECK = KINDS.flatMap((kind) => Array.from({ length: MIX[kind].share }, () => kind)) as [
+  Kind,
+  ...Kind[],
+];
 
 const SIZES = { smallest: 0.72, largest: 1.4 };
 /** Now and then, something enormous. */
@@ -64,6 +66,9 @@ function pickSize(rng: Rng): number {
 
 export function buildPiece(rng: Rng): Shape {
   const kind = rng.pick(DECK);
-  const size = pickSize(rng) * MIX[kind].scale;
-  return turned(FAMILIES[kind](rng, size), rng.range(0, 2 * Math.PI));
+  return buildKind(rng, kind, pickSize(rng));
 }
+
+/** A piece of a chosen kind. `size` is 1 for a middling one. */
+export const buildKind = (rng: Rng, kind: Kind, size: number): Shape =>
+  turned(FAMILIES[kind](rng, size * MIX[kind].scale), rng.range(0, 2 * Math.PI));

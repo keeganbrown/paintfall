@@ -47,18 +47,21 @@ function stagedTower(height: number, stages: number, crown: number, isRound: boo
   });
 }
 
+const FOUNDATION = 0.8;
 const LAUNCH = { stages: 2, crown: 1.8, prow: 2 };
 /** Space a launch tower needs around it. */
 export const LAUNCH_TOWER_REACH = 3.6;
 
 /** A tower to glide from. A stone prow at the top points the way to go. */
-export function buildLaunchTower(rng: Rng, base: Vec3, height: number, heading: number): Landmark {
+export function buildLaunchTower(rng: Rng, spot: Vec3, height: number, heading: number): Landmark {
   const isRound = chance(rng, 0.4);
   const { stages, crown, prow } = LAUNCH;
   const footing = (crown + LEDGE) / BATTER + 0.35;
+  // Goes down past the steps at the edge of the island, as its corners reach out over them.
+  const base = vec3(0, -FOUNDATION, 0);
   const plinth = isRound
-    ? drum(vec3(0, 0, 0), footing, RISER)
-    : block(vec3(0, 0, 0), footing, RISER, footing);
+    ? drum(base, footing, FOUNDATION + RISER)
+    : block(base, footing, FOUNDATION + RISER, footing);
   // Shorter underneath than on top, like the bow of a ship.
   const beam = upTo(3).map((i) => {
     const length = prow - 0.75 * i;
@@ -72,7 +75,7 @@ export function buildLaunchTower(rng: Rng, base: Vec3, height: number, heading: 
     );
   });
   const tower = [plinth, ...stagedTower(height, stages, crown, isRound), ...beam];
-  return { structure: moved(turned(tower, heading), base), top: { ...base, y: base.y + height } };
+  return { structure: moved(turned(tower, heading), spot), top: { ...spot, y: spot.y + height } };
 }
 
 const SUMMIT = { stages: 4, crown: 2.4 };

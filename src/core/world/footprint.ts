@@ -1,13 +1,14 @@
 import { add, rotateY, type Vec3, vec3 } from '../math.ts';
 import { furthestCrossing, standingSectorHeight } from './heights.ts';
 import { rectDistance, type Sector, sectorDistance } from './outlines.ts';
-import { type Solid, STANDING, solidBounds } from './solids.ts';
+import { type Shell, type Solid, STANDING, solidBounds } from './solids.ts';
 
 /**
  * A patch of the map that part of a shape covers, and the height of its underside there. Whoever is in
  * the patch, and not entirely below that height, is hit when the shape comes down.
  */
-export type Footprint = Readonly<{ x: number; z: number; yaw: number; bottom: number }> & Outline;
+export type Footprint = Spot & Outline;
+type Spot = Readonly<{ x: number; z: number; yaw: number; bottom: number }>;
 type Outline =
   | Readonly<{ kind: 'rect'; halfX: number; halfZ: number }>
   | Readonly<{ kind: 'disc'; radius: number }>
@@ -115,7 +116,9 @@ function patchesUnder(solid: Solid): Footprint[] {
       return [{ ...upright, kind: 'disc', radius: solid.radius }];
     case 'shell':
       if (pitch !== 0 && pitch !== Math.PI) break;
-      return [{ ...upright, kind: 'disc', radius: (max.x - min.x) / 2 }];
+      return pitch === 0
+        ? [{ ...upright, kind: 'disc', radius: (max.x - min.x) / 2 }]
+        : discsUnderBowl(solid, upright);
     case 'cylinder':
       if (pitch !== 0) return strips(solid, solid.radius, solid.halfHeight, solid.radius);
       return [{ ...upright, kind: 'disc', radius: solid.radius * Math.max(1, solid.taper ?? 1) }];
@@ -156,6 +159,20 @@ function patchesUnder(solid: Solid): Footprint[] {
 
 /** Metres that an underside may rise by before a new patch is worthwhile. */
 const PATCH_RISE = 0.9;
+/** Undersides that rise a long way are cut into no more than this many heights. */
+const MAX_HEIGHTS = 3;
+
+/** The foot of a bowl, and then all of it, which is further up. */
+function discsUnderBowl({ radius, halfThickness, halfAngle }: Shell, upright: Spot): Footprint[] {
+  const outer = radius + halfThickness;
+  const foot = Math.sqrt(outer ** 2 - Math.max(0, outer - PATCH_RISE) ** 2);
+  const rim = radius * Math.sin(halfAngle) + halfThickness;
+  if (foot >= rim) return [{ ...upright, kind: 'disc', radius: rim }];
+  return [
+    { ...upright, kind: 'disc', radius: foot },
+    { ...upright, kind: 'disc', radius: rim, bottom: upright.bottom + PATCH_RISE },
+  ];
+}
 
 /** Cuts something leaning into lengths, each with its own patch, so that what is overhead is known. */
 function strips(solid: Solid, halfX: number, halfY: number, halfZ: number): Footprint[] {
@@ -195,35 +212,32 @@ function patchesAlong(
   const { min, max } = solidBounds({ ...solid, center: vec3(0, 0, 0), yaw: 0 });
   const steps = Math.ceil((max.x - min.x) / LOOK_STEP);
   const width = (max.x - min.x) / steps;
+  // Just inside each end of every step, and at its middle.
+  const undersides = Array.from({ length: steps }, (_, i) =>
+    [0.02, 0.5, 0.98].flatMap((t) => undersideAt(min.x + (i + t) * width) ?? []),
+  );
+  const all = undersides.flat();
+  const rise = Math.max(PATCH_RISE, (Math.max(...all) - Math.min(...all)) / MAX_HEIGHTS);
+
   const patches: Footprint[] = [];
   let from = 0;
-  let lowest = Number.POSITIVE_INFINITY;
-  let highest = Number.NEGATIVE_INFINITY;
+  let heights: number[] = [];
   const finish = (to: number): void => {
-    if (lowest < Number.POSITIVE_INFINITY) {
+    if (heights.length > 0) {
       const halfX = ((to - from) * width) / 2;
-      const across = min.x + from * width + halfX;
-      const { x, z } = add(center, rotateY(vec3(across, 0, 0), yaw));
-      const bottom = center.y + lowest;
+      const { x, z } = add(center, rotateY(vec3(min.x + from * width + halfX, 0, 0), yaw));
+      const bottom = center.y + Math.min(...heights);
       patches.push({ kind: 'rect', x, z, yaw, bottom, halfX, halfZ: halfHeight });
     }
     from = to;
-    lowest = Number.POSITIVE_INFINITY;
-    highest = Number.NEGATIVE_INFINITY;
+    heights = [];
   };
-  for (let i = 0; i < steps; i++) {
-    const left = min.x + i * width;
-    // Just inside each end of the step, and its middle.
-    const heights = [0.02, 0.5, 0.98].flatMap((t) => undersideAt(left + t * width) ?? []);
-    const low = Math.min(...heights);
-    const high = Math.max(...heights);
-    const isBreak =
-      heights.length === 0 || Math.max(high, highest) - Math.min(low, lowest) > PATCH_RISE;
-    if (isBreak) finish(i);
-    lowest = Math.min(lowest, low);
-    highest = Math.max(highest, high);
-    if (heights.length === 0) finish(i + 1);
-  }
+  undersides.forEach((next, i) => {
+    const together = [...heights, ...next];
+    if (next.length === 0 || Math.max(...together) - Math.min(...together) > rise) finish(i);
+    if (next.length === 0) from = i + 1;
+    heights.push(...next);
+  });
   finish(steps);
   return patches;
 }

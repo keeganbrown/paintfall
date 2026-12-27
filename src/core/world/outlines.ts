@@ -77,6 +77,22 @@ export function loopsDistance(x: number, z: number, loops: readonly Loop[]): num
   return isInside ? -Math.sqrt(nearest) : Math.sqrt(nearest);
 }
 
+/** Whether a point is inside the first loop, and not in a hole. */
+export function loopsContain(x: number, z: number, loops: readonly Loop[]): boolean {
+  let isInside = false;
+  for (const loop of loops) {
+    let from = loop[loop.length - 1] as Point;
+    for (const to of loop) {
+      const isLevel = to.z > z === from.z > z;
+      if (!isLevel && x < to.x + ((from.x - to.x) * (z - to.z)) / (from.z - to.z)) {
+        isInside = !isInside;
+      }
+      from = to;
+    }
+  }
+  return isInside;
+}
+
 /** Moves every edge of a loop inward by `by`. Only for loops without edges shorter than that. */
 export function inset(loop: Loop, by: number): Loop {
   const inward = (signedArea(loop) > 0 ? 1 : -1) * by;

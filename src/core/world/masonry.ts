@@ -80,7 +80,7 @@ export const turned = (shape: Shape, yaw: number): Shape =>
 /** Metres around a column from one flute to the next. */
 const FLUTE_SPACING = 0.3;
 export const flutesFor = (radius: number): number =>
-  Math.min(20, Math.max(10, Math.round((2 * Math.PI * radius) / FLUTE_SPACING)));
+  Math.min(36, Math.max(10, Math.round((2 * Math.PI * radius) / FLUTE_SPACING)));
 
 const ARCH_FACETS = 12;
 

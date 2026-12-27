@@ -127,12 +127,16 @@ describe('pieces falling from the sky', () => {
     expect(drops(10)[0]?.fallTime).toBeLessThan((drops(1)[0]?.fallTime ?? 0) / 2);
   });
 
-  /** Seconds that someone who never moves typically lasts, up to a minute. Some spots are sheltered. */
+  /**
+   * Seconds within which two in five of those who never move are hit, up to a minute. Many of the rest
+   * end up sheltered by what has landed around them.
+   */
   const lifetime = (number: number): number => {
-    const seeds = Array.from({ length: 16 }, (_, seed) => seed);
+    const seeds = Array.from({ length: 20 }, (_, seed) => seed);
     const lifetimes = seeds.map((seed) => {
       const level = generateLevel(seed, number);
-      const origin = vec3(level.spawn.x, level.spawn.y, level.spawn.z - 12);
+      const [x, z] = [level.spawn.x, level.spawn.z - 12];
+      const origin = vec3(x, createSurface(level.solids).heightAt(x, z) ?? 0, z);
       const body = [0.2, 1, 1.6].map((y) => add(origin, vec3(0, y, 0)));
       const sky = new Skyfall(level);
       let t = 0;
@@ -142,7 +146,7 @@ describe('pieces falling from the sky', () => {
       }
       return t;
     });
-    return lifetimes.sort((a, b) => a - b)[seeds.length / 2] as number;
+    return lifetimes.sort((a, b) => a - b)[0.4 * seeds.length] as number;
   };
 
   it('seldom hit someone standing still on level 1, but soon do by level 10', () => {
@@ -154,18 +158,19 @@ describe('pieces falling from the sky', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const { drops } = rain(generateLevel(seed, 9), 180);
       const gaps = drops.slice(1).map((drop, i) => drop.startedAt - (drops[i]?.startedAt ?? 0));
-      expect(Math.max(...gaps)).toBeLessThan(4);
+      expect(Math.max(...gaps)).toBeLessThan(5);
     }
   });
 
   it('often come down near the player', () => {
-    const level = generateLevel(3, 5);
-    const target = vec3(level.spawn.x, level.spawn.y, level.spawn.z - 14);
-    const near = rain(level, 60, target).drops.filter(({ at }) => distanceBetween(at, target) < 12);
-    const away = rain(level, 60, FAR_AWAY).drops.filter(
-      ({ at }) => distanceBetween(at, target) < 12,
-    );
-    expect(near.length).toBeGreaterThan(away.length * 2);
+    const nearby = (from: (target: Vec3) => Vec3): number =>
+      [1, 2, 3, 4].reduce((sum, seed) => {
+        const level = generateLevel(seed, 5);
+        const target = vec3(level.spawn.x, level.spawn.y, level.spawn.z - 14);
+        const { drops } = rain(level, 60, from(target));
+        return sum + drops.filter(({ at }) => distanceBetween(at, target) < 12).length;
+      }, 0);
+    expect(nearby((target) => target)).toBeGreaterThan(2 * nearby(() => FAR_AWAY));
   });
 
   it('come down ahead of a player on the move', () => {

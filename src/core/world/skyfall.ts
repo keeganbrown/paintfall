@@ -40,7 +40,7 @@ const FALL_HEIGHT = 70;
 const FIRST_DROP_AT = 4;
 
 /** Spots to try near the player before settling for anywhere. */
-const AIMED_ATTEMPTS = 20;
+const AIMED_ATTEMPTS = 40;
 /** Spots to try in all before giving up on a piece, so that an awkward one cannot hold up the rest. */
 const MAX_ATTEMPTS = 60;
 const GLANCES_PER_STEP = 5;

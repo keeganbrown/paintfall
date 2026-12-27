@@ -19,6 +19,7 @@ const splat = (x: number, z: number, extra: Partial<Splat> = {}): Splat => ({
   radius: 0.5,
   hue: 0.25,
   at: 0,
+  layer: 0,
   ...extra,
 });
 

@@ -19,7 +19,7 @@ import {
   type SplatStore,
   TEXTURE_WIDTH,
 } from '../core/paint/splatStore.ts';
-import { type Drop, heightOf, type Skyfall } from '../core/world/skyfall.ts';
+import { type Drop, heightOf, numberOf, type Skyfall } from '../core/world/skyfall.ts';
 import { type LevelMesh, PERMANENT } from './levelMesh.ts';
 import { paintFragmentShader, paintVertexShader } from './paintShader.ts';
 import { createPaletteTexture } from './palette.ts';
@@ -102,7 +102,8 @@ export class WorldView {
       this.#pieces.needsUpdate = true;
     }
     // Pieces fall in order, so whatever comes after the last one need not be drawn at all.
-    const lastColumn = (drops.at(-1)?.shape ?? PERMANENT - 1) + 1;
+    const last = drops.at(-1);
+    const lastColumn = last ? numberOf(last) : PERMANENT;
     this.mesh.geometry.setDrawRange(0, this.#drawnUpTo[lastColumn] ?? 0);
     shadows.update(falling, time, threat);
     uniforms.uTime.value = time;
@@ -113,13 +114,14 @@ export class WorldView {
   }
 
   #place(drop: Drop, time: number): void {
-    const { at, shape, startedAt, fallTime, paintBefore } = drop;
+    const { at, startedAt, fallTime } = drop;
     const { data, width } = this.#pieces.image;
     const fadeIn = (time - startedAt) / APPEAR_TIME;
     const fadeOut = 1 - (time - startedAt - fallTime) / SETTLE_TIME;
     const grey = MathUtils.smoothstep(Math.min(fadeIn, fadeOut), 0, 1);
-    data?.set([at.x, at.y, at.z, heightOf(drop, time)], (shape + 1) * 4);
-    data?.set([grey, paintBefore, 1, 0], (width + shape + 1) * 4);
+    const column = numberOf(drop);
+    data?.set([at.x, at.y, at.z, heightOf(drop, time)], column * 4);
+    data?.set([grey, 1, 0, 0], (width + column) * 4);
   }
 
   dispose(): void {
@@ -169,7 +171,7 @@ function createSplatTexture({ splatData }: SplatStore): DataTexture {
 /** See `uPieces` in the shader for the layout. */
 function createPieceTexture(width: number): DataTexture {
   const data = new Float32Array(width * 2 * 4);
-  data.set([0, 0, 1, 0], (width + PERMANENT) * 4);
+  data.set([0, 1, 0, 0], (width + PERMANENT) * 4);
   const texture = new DataTexture(data, width, 2, RGBAFormat, FloatType);
   texture.needsUpdate = true;
   return texture;

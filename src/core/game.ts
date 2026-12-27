@@ -138,7 +138,7 @@ export class Game {
   step(input: BodyInput, dt: number): GameEvent[] {
     this.#time += dt;
     const events: GameEvent[] = [];
-    this.#sky.advance(this.levelTime, this.#player, this.#paint.total);
+    this.#sky.advance(this.levelTime, this.#player);
     for (const drop of this.#sky.landed) events.push({ type: 'pieceLanded', drop });
     if (this.#sky.hits(this.#bodyPoints(input))) {
       this.#die('crushed', input, events);
@@ -146,6 +146,7 @@ export class Game {
     }
     this.#movePlayer(input, dt, events);
     this.#fireGun(input, dt, events);
+    this.#paint.settle(this.levelTime);
     this.#flyBalls(dt, events);
     if (this.#hasReachedExit(input)) this.#clearLevel(input, events);
     else if (this.#player.origin.y < this.#level.killY) this.#die('fell', input, events);
@@ -206,8 +207,7 @@ export class Game {
         const { splatRadius: radius, hue } = ball;
         const direction = normalize(ball.velocity);
         const at = this.levelTime;
-        const rest = this.#sky.toRest(position);
-        this.#paint.add({ position: rest, normal, direction, radius, hue, at });
+        this.#paint.add({ ...this.#sky.hitAt(position), normal, direction, radius, hue, at });
         events.push({ type: 'splatted', position, normal, radius, hue });
       } else if (flight.ball.position.y > this.#level.killY) {
         stillFlying.push(flight.ball);

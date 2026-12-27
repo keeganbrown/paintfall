@@ -7,7 +7,7 @@ import type { Drop } from '../src/core/world/skyfall.ts';
 import { ShadowUniforms } from '../src/render/shadowUniforms.ts';
 
 const dropOf = (kind: Kind, seed: number): Drop => ({
-  ...{ shape: seed, at: vec3(0, 0, 0), startedAt: 0, fallTime: 2, paintBefore: 0 },
+  ...{ shape: seed, at: vec3(0, 0, 0), startedAt: 0, fallTime: 2 },
   solids: buildKind(createRng(seed), kind, 1),
 });
 

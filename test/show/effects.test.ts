@@ -38,7 +38,6 @@ describe('dust from a landing', () => {
     solids,
     startedAt: 0,
     fallTime: 1,
-    paintBefore: 0,
   });
   const ring = (...solids: Solid[]): Particle[] => dustRing(landing(...solids), 1, createRng(2));
 

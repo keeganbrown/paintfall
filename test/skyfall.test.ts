@@ -7,6 +7,7 @@ import {
   type Drop,
   endangers,
   heightOf,
+  numberOf,
   Skyfall,
   shadowStrength,
 } from '../src/core/world/skyfall.ts';
@@ -71,7 +72,7 @@ function beneath({ solids, at }: Drop, up: number): Vec3 {
 /** Runs the sky over a level with someone standing at `target`. */
 function rain(level: Level, seconds: number, target: Vec3 = level.spawn): Skyfall {
   const sky = new Skyfall(level);
-  for (let t = DT; t < seconds; t += DT) sky.advance(t, { origin: target, velocity: ZERO }, 0);
+  for (let t = DT; t < seconds; t += DT) sky.advance(t, { origin: target, velocity: ZERO });
   return sky;
 }
 
@@ -82,7 +83,7 @@ describe('pieces falling from the sky', () => {
     let t = DT;
     while (sky.drops.length === 0) {
       t += DT;
-      sky.advance(t, { origin: level.spawn, velocity: ZERO }, 0);
+      sky.advance(t, { origin: level.spawn, velocity: ZERO });
     }
     const [drop] = sky.drops;
     if (!drop) throw new Error('nothing fell');
@@ -90,7 +91,7 @@ describe('pieces falling from the sky', () => {
     expect(last).toBeGreaterThan(50);
     while (sky.falling.includes(drop)) {
       t += DT;
-      sky.advance(t, { origin: level.spawn, velocity: ZERO }, 0);
+      sky.advance(t, { origin: level.spawn, velocity: ZERO });
       expect(heightOf(drop, t)).toBeLessThanOrEqual(last);
       last = heightOf(drop, t);
     }
@@ -142,7 +143,7 @@ describe('pieces falling from the sky', () => {
       let t = 0;
       while (t < 60 && !sky.hits(body)) {
         t += DT;
-        sky.advance(t, { origin, velocity: ZERO }, 0);
+        sky.advance(t, { origin, velocity: ZERO });
       }
       return t;
     });
@@ -178,7 +179,7 @@ describe('pieces falling from the sky', () => {
     const origin = vec3(level.spawn.x, level.spawn.y, level.spawn.z - 8);
     const meanZ = (velocity: Vec3): number => {
       const sky = new Skyfall(level);
-      for (let t = DT; t < 40; t += DT) sky.advance(t, { origin, velocity }, 0);
+      for (let t = DT; t < 40; t += DT) sky.advance(t, { origin, velocity });
       const near = sky.drops.filter(({ at }) => at.z > level.spawn.z - 26);
       return near.reduce((sum, { at }) => sum + at.z, 0) / near.length;
     };
@@ -206,7 +207,7 @@ describe('being under a falling piece', () => {
     let t = 0;
     while (sky.drops.length === 0) {
       t += DT;
-      sky.advance(t, { origin: FAR_AWAY, velocity: ZERO }, 0);
+      sky.advance(t, { origin: FAR_AWAY, velocity: ZERO });
     }
     const drop = sky.drops[0];
     if (!drop) throw new Error('nothing fell');
@@ -214,7 +215,7 @@ describe('being under a falling piece', () => {
     while (sky.falling.includes(drop)) {
       // Coarse steps, so that thin pieces would pass through anyone if only end points were checked.
       t += 1 / 20;
-      sky.advance(t, { origin: FAR_AWAY, velocity: ZERO }, 0);
+      sky.advance(t, { origin: FAR_AWAY, velocity: ZERO });
       wasHit ||= sky.hits([addUp(feet, 0.2), addUp(feet, 1), addUp(feet, 1.6)]);
     }
     return wasHit;
@@ -233,7 +234,7 @@ describe('the warning a player gets', () => {
   let t = 0;
   while (sky.drops.length === 0) {
     t += DT;
-    sky.advance(t, quarry, 0);
+    sky.advance(t, quarry);
   }
   const drop = sky.drops[0];
   if (!drop) throw new Error('nothing fell');
@@ -249,7 +250,7 @@ describe('the warning a player gets', () => {
       expect(threat?.drop ?? drop).toBe(drop);
       expect(sky.threatTo(beside)).toBeNull();
       t += DT;
-      sky.advance(t, quarry, 0);
+      sky.advance(t, quarry);
     }
     expect(warnedAt).toBeGreaterThan(3);
     expect(sky.threatTo(under)).toBeNull();
@@ -276,4 +277,42 @@ it('shadows darken all the way down', () => {
 
 it('moveSolid shifts a solid without changing its shape', () => {
   expect(moveSolid(slab, vec3(1, 2, 3))).toEqual({ ...slab, center: vec3(1, 2.5, 3) });
+});
+
+describe('paint that hits', () => {
+  const level = generateLevel(3, 1);
+  const quarry = { origin: FAR_AWAY, velocity: ZERO };
+  const sky = new Skyfall(level);
+  let t = 0;
+  const waitFor = (isTime: () => boolean): void => {
+    while (!isTime()) {
+      t += DT;
+      sky.advance(t, quarry);
+    }
+  };
+  waitFor(() => sky.drops.length === 2);
+  const [first, second] = sky.drops as [Drop, Drop];
+  const ground = level.spawn;
+  const sideOf = (drop: Drop): Vec3 => add(beneath(drop, 0), vec3(0, heightOf(drop, t), 0));
+
+  it('the ground is on whatever has landed, and a falling piece on that piece alone', () => {
+    waitFor(() => heightOf(first, t) < 20);
+    expect(sky.hitAt(ground)).toEqual({ position: ground, layer: 0 });
+    const early = sky.hitAt(sideOf(first));
+    expect(early.layer).toBe(-numberOf(first));
+    expect(distanceBetween(early.position, beneath(first, 0))).toBeCloseTo(0);
+
+    waitFor(() => !sky.falling.includes(first));
+    expect(sky.hitAt(ground).layer).toBe(numberOf(first));
+    expect(sky.hitAt(sideOf(second)).layer).toBe(-numberOf(second));
+    waitFor(() => !sky.falling.includes(second));
+    expect(sky.hitAt(sideOf(first)).layer).toBe(numberOf(second));
+  });
+
+  it('is on pieces in the order they land, which is the order they fall', () => {
+    const { drops } = rain(generateLevel(3, 9), 60);
+    const landings = drops.map(({ startedAt, fallTime }) => startedAt + fallTime);
+    expect(landings).toEqual([...landings].sort((a, b) => a - b));
+    expect(drops.map(numberOf)).toEqual(drops.map(numberOf).sort((a, b) => a - b));
+  });
 });

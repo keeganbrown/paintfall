@@ -223,11 +223,13 @@ test.describe('on a flat screen', () => {
     /** Loudness of the fall and of the landing, for a listener this many metres away. */
     const listen = (metres: number): Promise<{ falling: number; landing: number }> =>
       page.evaluate(async (metres) => {
-        const path = '/src/audio/skySound.ts';
-        const { SkySound } = (await import(path)) as typeof import('../src/audio/skySound.ts');
+        const [stagePath, skyPath] = ['/src/audio/stage.ts', '/src/audio/skySound.ts'];
+        const { Stage } = (await import(stagePath)) as typeof import('../src/audio/stage.ts');
+        const { SkySound } = (await import(skyPath)) as typeof import('../src/audio/skySound.ts');
         const [fallTime, seconds, rate] = [3, 5, 24000];
         const context = new OfflineAudioContext(2, seconds * rate, rate);
-        const sound = new SkySound(context);
+        const stage = new Stage(context);
+        const sound = new SkySound(stage);
         const half = { x: 1, y: 2, z: 1 };
         const drop = {
           ...{ shape: 0, at: { x: 0, y: 0, z: 0 }, startedAt: 0, fallTime, paintBefore: 0 },
@@ -238,7 +240,8 @@ test.describe('on a flat screen', () => {
         const facing = { x: 0, y: 0, z: 0, w: 1 };
         const update = (time: number) => {
           if (time >= fallTime) sky.falling = [];
-          sound.update(sky, time, head, facing);
+          stage.listenFrom(head, facing);
+          sound.update(sky, time);
         };
         update(0);
         for (let time = 0.05; time < seconds; time += 0.05) {

@@ -25,9 +25,11 @@ import { type FlatControls, FlatPilot, IDLE_CONTROLS } from './core/pilot/flatPi
 import { type BodyInput, RESTING_INPUT } from './core/player/bodyInput.ts';
 import { eyeRise, type Gait, STANDING, stepGait } from './core/player/gait.ts';
 import { headPosition } from './core/player/player.ts';
+import { type Cue, Senses } from './core/player/senses.ts';
 import type { Level } from './core/world/level.ts';
 import { shadowStrength } from './core/world/skyfall.ts';
-import { pulseHand, VrInput } from './input/vrInput.ts';
+import { Haptics } from './input/haptics.ts';
+import { VrInput } from './input/vrInput.ts';
 import { BallsView } from './render/ballsView.ts';
 import { BodyView } from './render/bodyView.ts';
 import { CardView } from './render/cardView.ts';
@@ -45,9 +47,6 @@ const FOVEATION = 0.5;
 
 /** Steps are felt more strongly in a headset, so the view moves less there. */
 const VR_STEP_SHARE = 0.5;
-
-const FIRE_HAPTIC = { strength: 0.25, ms: 20 };
-const GRIP_HAPTIC = { strength: 0.6, ms: 45 };
 
 /** Joins the game to the screen, the headset, and whoever is at the controls. */
 export class App {
@@ -77,6 +76,8 @@ export class App {
   #world: WorldView;
   #exit: Group;
   #sign: Mesh | null = null;
+  readonly #senses = new Senses();
+  readonly #haptics = new Haptics();
   #input: BodyInput = RESTING_INPUT;
   #gait: Gait = STANDING;
   #isRevealed = false;
@@ -156,6 +157,7 @@ export class App {
       const before = this.game.player.origin;
       for (const event of this.game.step(this.#input, dt)) this.#show(event);
       this.#gait = stepGait(this.#gait, this.#groundSpeed(before, dt), dt);
+      for (const cue of this.#senses.step(this.game, this.#input, this.#gait, dt)) this.#show(cue);
     }
     if (steps.length === 0) this.#input = this.#readInput(frame, 0);
     this.#draw();
@@ -174,15 +176,11 @@ export class App {
     return this.#flatPilot.pose(this.controls(), this.game.player, this.game.surface, dt);
   }
 
-  #show(event: GameEvent): void {
+  #show(event: GameEvent | Cue): void {
     const session = this.renderer.xr.getSession();
-    if (event.type === 'fired' && session) {
-      pulseHand(session, event.hand, FIRE_HAPTIC.strength, FIRE_HAPTIC.ms);
-    } else if (event.type === 'gripped' && session) {
-      pulseHand(session, event.hand, GRIP_HAPTIC.strength, GRIP_HAPTIC.ms);
-    } else if (event.type === 'died' && event.cause === 'crushed') {
-      this.sound.crush(headPosition(this.game.player, this.#input));
-    } else if (event.type === 'levelStarted') {
+    this.sound.hear(event);
+    if (session) this.#haptics.feel(event, session, headPosition(this.game.player, this.#input));
+    if (event.type === 'levelStarted') {
       this.#replaceLevel(event.level);
       this.onLevelStarted(event.level);
     }
@@ -231,7 +229,7 @@ export class App {
     this.#veil.update(this.game.doom, head);
     this.#world.update(sky, levelTime, threat?.drop ?? null);
     const facing = multiply(fromYawPitch(player.yaw, 0), this.#input.head.orientation);
-    this.sound.update(sky, levelTime, head, facing);
+    this.sound.update(this.game, head, facing, this.#senses.airspeed);
     this.renderer.render(this.#scene, this.#camera);
   }
 

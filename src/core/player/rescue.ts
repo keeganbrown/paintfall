@@ -62,6 +62,9 @@ const REHEARSAL_DT = 1 / 30;
 /** Getting this far, in metres, is getting away. */
 const AWAY = 1.6;
 const JUMP_EVERY = 20;
+/** Every this many steps, a way must have led this much further, in metres. */
+const LOOK_EVERY = 20;
+const STALLED = 0.15;
 
 /** Tries out everything a person might do, a few steps at a time, on a copy of them. */
 export class WaysOut {
@@ -71,6 +74,8 @@ export class WaysOut {
   readonly #attempts: readonly Attempt[];
   #current = 0;
   #stepsTaken = 0;
+  /** Where the head was when last looked at, to give up early on ways that lead nowhere. */
+  #lastSeen: Vec3;
   #rehearsal: Player;
   #pilot = new FlatPilot();
 
@@ -82,6 +87,7 @@ export class WaysOut {
     const freed = { hold: null, gripping: { left: false, right: false } };
     this.#start = { ...player, ...freed, origin, yaw: 0, head: null };
     this.#rehearsal = this.#start;
+    this.#lastSeen = this.#from;
     this.#attempts = isOnFootOnly ? ON_FOOT : [...ON_FOOT, ...CLIMBING];
   }
 
@@ -97,8 +103,13 @@ export class WaysOut {
       const input = this.#pilot.pose(controls, before, this.#terrain, REHEARSAL_DT);
       const after = stepPlayer(before, input, this.#terrain, REHEARSAL_DT);
       this.#rehearsal = after;
-      if (distanceBetween(headPosition(after, input), this.#from) > AWAY) return true;
-      if (++this.#stepsTaken * REHEARSAL_DT >= seconds) this.#beginNext();
+      const head = headPosition(after, input);
+      if (distanceBetween(head, this.#from) > AWAY) return true;
+      this.#stepsTaken++;
+      const isTimeToLook = this.#stepsTaken % LOOK_EVERY === 0;
+      const isStalled = isTimeToLook && distanceBetween(head, this.#lastSeen) < STALLED;
+      if (isTimeToLook) this.#lastSeen = head;
+      if (isStalled || this.#stepsTaken * REHEARSAL_DT >= seconds) this.#beginNext();
     }
     return null;
   }
@@ -106,14 +117,15 @@ export class WaysOut {
   #beginNext(): void {
     this.#current++;
     this.#stepsTaken = 0;
+    this.#lastSeen = this.#from;
     this.#rehearsal = this.#start;
     this.#pilot = new FlatPilot();
   }
 }
 
 /** Work to do per step of the game, small enough not to be noticed even on a headset. */
-const PLACES_PER_STEP = 40;
-const STEPS_PER_STEP = 12;
+const PLACES_PER_STEP = 8;
+const STEPS_PER_STEP = 3;
 /** Seconds before asking again, once it is known that there is a way out. */
 const REASSURED_FOR = 3;
 /** Seconds between looks for the sky, for someone who has something over their head. */

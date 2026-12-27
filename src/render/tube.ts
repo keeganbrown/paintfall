@@ -1,7 +1,10 @@
 import { BufferGeometry, Float32BufferAttribute, Uint16BufferAttribute } from 'three';
+import { clamp } from '../core/math.ts';
 
 /** Never reached by paint. See `dip` in the ink material. */
 export const NEVER_DIPPED = 9;
+/** Nor by light: the far end of something hollow. */
+export const IN_THE_DARK = 10;
 
 /** One slice across a tube. */
 export type Ring = Readonly<{
@@ -25,6 +28,32 @@ export const ring = (z: number, width: number, height = width, y = 0, squareness
   y,
   squareness,
 });
+
+/** The same shape with slices added in between, so that a few can describe a smooth curve. */
+export function smoothed(rings: readonly Ring[], between = 3): Ring[] {
+  const along = (i: number, t: number, of: (slice: Ring) => number): number => {
+    const at = (j: number): number => of(rings[clamp(j, 0, rings.length - 1)] as Ring);
+    const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    const curve = 2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t;
+    const value = (curve + (3 * b - a - 3 * c + d) * t ** 3) / 2;
+    // Never outside its neighbours, or it would bulge where it should be flat.
+    return clamp(value, Math.min(b, c), Math.max(b, c));
+  };
+  return rings.flatMap((slice, i) =>
+    Array.from({ length: i === rings.length - 1 ? 1 : between }, (_, step): Ring => {
+      const t = step / between;
+      return {
+        ...slice,
+        z: along(i, t, ({ z }) => z),
+        width: along(i, t, ({ width }) => width),
+        height: along(i, t, ({ height }) => height),
+        y: along(i, t, ({ y = 0 }) => y),
+        squareness: along(i, t, ({ squareness = 2 }) => squareness),
+        dip: along(i, t, ({ dip = NEVER_DIPPED }) => dip),
+      };
+    }),
+  );
+}
 
 /** A skin through a series of slices, from +Z toward -Z, ready to be drawn in ink. */
 export function tube(rings: readonly Ring[], sides: number): BufferGeometry {

@@ -13,6 +13,11 @@ export type HandInput = Readonly<{
   aim: Quat;
   grip: boolean;
   trigger: boolean;
+  /**
+   * How far the trigger is pulled, from 0 to 1, if the player's device can tell. Only for show: the
+   * rules go by `trigger`.
+   */
+  pull?: number;
 }>;
 
 /**

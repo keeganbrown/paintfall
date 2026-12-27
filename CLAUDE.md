@@ -86,6 +86,8 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   not be where the rules have them; paint is drawn leaving the muzzle and easing onto its true path.
   Springs, poses and particle pools are plain functions of game time, with tests. Fingertips dip
   themselves in paint when `GRAB_REACH` says there is something to hold; red is kept for danger.
+  The gun (`render/gunGeometry.ts`) and the hand's hold on it (`render/handPose.ts`) are made to fit
+  each other to the millimetre: change both together, and `test/show/gunGrip.test.ts` checks them.
 - **Paint** (`core/paint/splatStore.ts`, `render/paintShader.ts`): splats are listed per 2 m cell in
   a texture, newest first, at the position they have once their piece has landed, so paint falls with
   it. Each pixel goes down the list for its own cell until it is covered, so short lists are fast

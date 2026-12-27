@@ -2,7 +2,7 @@ import { Bone, type BufferGeometry, Euler, Matrix4, Quaternion, Vector3 } from '
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, smoothstep } from '../core/math.ts';
 import { FINGERS, type Finger } from '../core/show/fingers.ts';
-import { type Ring, ring, tube } from './tube.ts';
+import { IN_THE_DARK, type Ring, ring, smoothed, tube } from './tube.ts';
 
 /**
  * A right-hand glove, with its fingers toward -Z, its back toward +Y and its thumb toward -X. The
@@ -31,15 +31,15 @@ export const FINGER_SHAPES: Readonly<Record<Finger, FingerShape>> = {
     droop: 0.2,
     roll: 1,
     bones: [0.037, 0.027, 0.021],
-    radius: 0.0122,
+    radius: 0.0116,
   },
   index: {
     root: new Vector3(-0.0278, PALM_TOP, -0.024),
     yaw: 0.05,
     droop: 0,
     roll: 0,
-    bones: [0.04, 0.025, 0.0195],
-    radius: 0.0103,
+    bones: [0.041, 0.0255, 0.0195],
+    radius: 0.0097,
   },
   middle: {
     root: new Vector3(-0.0092, PALM_TOP + 0.0015, -0.028),
@@ -47,7 +47,7 @@ export const FINGER_SHAPES: Readonly<Record<Finger, FingerShape>> = {
     droop: 0,
     roll: 0,
     bones: [0.0435, 0.0285, 0.0205],
-    radius: 0.0106,
+    radius: 0.0099,
   },
   ring: {
     root: new Vector3(0.0096, PALM_TOP + 0.0005, -0.025),
@@ -55,7 +55,7 @@ export const FINGER_SHAPES: Readonly<Record<Finger, FingerShape>> = {
     droop: 0,
     roll: 0,
     bones: [0.0405, 0.0265, 0.0198],
-    radius: 0.0101,
+    radius: 0.0095,
   },
   little: {
     root: new Vector3(0.0268, PALM_TOP - 0.0025, -0.017),
@@ -63,7 +63,7 @@ export const FINGER_SHAPES: Readonly<Record<Finger, FingerShape>> = {
     droop: 0,
     roll: 0,
     bones: [0.0325, 0.02, 0.018],
-    radius: 0.0089,
+    radius: 0.0084,
   },
 };
 
@@ -71,18 +71,18 @@ export const FINGER_SHAPES: Readonly<Record<Finger, FingerShape>> = {
 export const AIM_ORDER = 'YXZ';
 
 const BONES_PER_FINGER = 3;
-const FINGER_SIDES = 14;
-const PALM_SIDES = 28;
+const FINGER_SIDES = 20;
+const PALM_SIDES = 36;
 const PALM_BONE = 0;
 
 const boneIndex = (finger: Finger, joint: number): number =>
   1 + FINGERS.indexOf(finger) * BONES_PER_FINGER + joint;
 
-const CAP_RINGS = 5;
+const CAP_RINGS = 8;
 /** How far into the palm a finger begins, so that no gap opens as it bends. */
 const FINGER_OVERLAP = 0.012;
 /** Bends are shared between bones over this many radii either side of a joint. */
-const JOINT_SOFTNESS = 0.9;
+const JOINT_SOFTNESS = 1.25;
 
 /** One finger, straight out along -Z from its root. */
 function fingerSkin(finger: Finger): BufferGeometry {
@@ -118,7 +118,7 @@ function fingerSkin(finger: Finger): BufferGeometry {
   };
 
   const shaft = [ringAt(-FINGER_OVERLAP - radius * 0.5, 0.001)];
-  const steps = 18;
+  const steps = 30;
   const capStart = length - radius * 0.9;
   for (let i = 0; i <= steps; i++) {
     const distance = -FINGER_OVERLAP + ((capStart + FINGER_OVERLAP) * i) / steps;
@@ -145,7 +145,7 @@ function restOf(finger: Finger): Matrix4 {
 /** Squared off a little, as palms are. */
 const palmSkin = (): BufferGeometry =>
   tube(
-    [
+    smoothed([
       ring(0.092, 0.0232, 0.0172, 0.028, 2.1),
       ring(0.077, 0.024, 0.0172, 0.028, 2.2),
       ring(0.06, 0.0282, 0.0176, 0.0278, 2.4),
@@ -157,44 +157,50 @@ const palmSkin = (): BufferGeometry =>
       ring(-0.027, 0.029, 0.007, 0.0295, 2.2),
       ring(-0.03, 0.021, 0.0035, 0.0295, 2.2),
       ring(-0.031, 0.01, 0, 0.0295, 2.2),
-    ],
+    ]),
     PALM_SIDES,
   );
 
-/** The muscle at the base of the thumb. */
+/** The muscle at the base of the thumb, which runs smoothly into the palm at both ends. */
 const thumbMound = (): BufferGeometry =>
   tube(
-    [
-      ring(0.034, 0),
-      ring(0.03, 0.009),
-      ring(0.018, 0.0158, 0.0145),
-      ring(0.002, 0.0168, 0.0152),
-      ring(-0.014, 0.0142, 0.0132),
-      ring(-0.026, 0.008),
-      ring(-0.03, 0),
-    ],
+    smoothed([
+      ring(0.05, 0),
+      ring(0.047, 0.005, 0.004),
+      ring(0.036, 0.0108, 0.0088),
+      ring(0.018, 0.0152, 0.0126),
+      ring(0, 0.0164, 0.0142),
+      ring(-0.014, 0.0146, 0.0134),
+      ring(-0.026, 0.0095, 0.0092),
+      ring(-0.031, 0),
+    ]),
     FINGER_SIDES,
   )
-    .rotateY(0.5)
-    .translate(-0.0185, 0.0195, 0.033);
+    .rotateX(-0.1)
+    .rotateY(0.42)
+    .translate(-0.0175, 0.0208, 0.033);
 
-/** Flares a little from the wrist to a rolled hem, and is closed just inside it. */
+/** Flares a little from the wrist to a rolled hem, and is hollow, with no telling how deep. */
 const cuffSkin = (): BufferGeometry =>
   tube(
-    [
-      ring(0.116, 0, 0, 0.028),
-      ring(0.118, 0.025, 0.0195, 0.028),
-      ring(0.1215, 0.0255, 0.02, 0.028),
-      ring(0.1235, 0.0268, 0.0213, 0.028),
-      ring(0.123, 0.0284, 0.0229, 0.028),
-      ring(0.1195, 0.0289, 0.0234, 0.028),
-      ring(0.1165, 0.0281, 0.0226, 0.028),
-      ring(0.114, 0.0276, 0.0221, 0.028),
-      ring(0.098, 0.0264, 0.0206, 0.028),
-      ring(0.082, 0.0258, 0.0192, 0.028, 2.1),
-      ring(0.0785, 0.0254, 0.0188, 0.028, 2.2),
-      ring(0.0775, 0.0238, 0.017, 0.028, 2.2),
-    ],
+    smoothed(
+      [
+        { ...ring(0.095, 0, 0, 0.028), dip: IN_THE_DARK },
+        { ...ring(0.095, 0.021, 0.0155, 0.028), dip: IN_THE_DARK },
+        ring(0.1185, 0.025, 0.0195, 0.028),
+        ring(0.1215, 0.0255, 0.02, 0.028),
+        ring(0.1235, 0.0268, 0.0213, 0.028),
+        ring(0.123, 0.0284, 0.0229, 0.028),
+        ring(0.1195, 0.0289, 0.0234, 0.028),
+        ring(0.1165, 0.0281, 0.0226, 0.028),
+        ring(0.114, 0.0276, 0.0221, 0.028),
+        ring(0.098, 0.0264, 0.0206, 0.028),
+        ring(0.082, 0.0258, 0.0192, 0.028, 2.1),
+        ring(0.0785, 0.0254, 0.0188, 0.028, 2.2),
+        ring(0.0775, 0.0238, 0.017, 0.028, 2.2),
+      ],
+      2,
+    ),
     PALM_SIDES,
   );
 

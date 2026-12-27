@@ -1,6 +1,6 @@
 import type { Vec3 } from '../math.ts';
 import { vec3 } from '../math.ts';
-import type { Terrain } from './surface.ts';
+import type { Passable } from './surface.ts';
 
 /** Spacing of the places tried. Fine enough to find any gap that a person could easily get through. */
 const STEP = 0.2;
@@ -26,7 +26,7 @@ type Place = readonly [number, number, number];
  * as the head of a climber can. The search may be spread over many frames.
  */
 export class WayToSky {
-  readonly #terrain: Terrain;
+  readonly #terrain: Passable;
   readonly #from: Vec3;
   readonly #radius: number;
   readonly #seen = new Set<number>();
@@ -35,13 +35,16 @@ export class WayToSky {
   /** With no room to begin with, there is nothing to be learnt this way. */
   readonly #isCramped: boolean;
 
-  constructor(terrain: Terrain, from: Vec3, radius: number) {
+  constructor(terrain: Passable, from: Vec3, radius: number) {
     this.#terrain = terrain;
     this.#from = from;
     this.#radius = radius;
-    // The start itself may be a squeeze, so whatever is next to it will do.
-    for (const x of [-1, 0, 1]) {
-      for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) this.#visit([x, y, z]);
+    this.#visit([0, 0, 0]);
+    // The start itself may be a squeeze, in which case whatever is next to it will do.
+    if (this.#next.length === 0) {
+      for (const x of [-1, 0, 1]) {
+        for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) this.#visit([x, y, z]);
+      }
     }
     this.#isCramped = this.#next.length === 0;
   }
@@ -86,5 +89,5 @@ export class WayToSky {
 }
 
 /** Whether there is no way for someone to get from here to open sky through gaps of this radius. */
-export const isShutIn = (terrain: Terrain, head: Vec3, radius: number): boolean =>
+export const isShutIn = (terrain: Passable, head: Vec3, radius: number): boolean =>
   new WayToSky(terrain, head, radius).search(Number.POSITIVE_INFINITY) === false;

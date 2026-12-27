@@ -4,9 +4,11 @@ import { type BodyInput, RESTING_INPUT } from '../src/core/player/bodyInput.ts';
 import { headPosition, type Player, spawnPlayer, stepPlayer } from '../src/core/player/player.ts';
 import { Lookout, nearestSafeSpot } from '../src/core/player/rescue.ts';
 import { BODY_RADIUS } from '../src/core/player/tuning.ts';
+import { generateLevel, type Level } from '../src/core/world/level.ts';
 import { block } from '../src/core/world/masonry.ts';
 import type { Shape } from '../src/core/world/placement.ts';
 import { isShutIn, WayToSky } from '../src/core/world/shutIn.ts';
+import { Skyfall } from '../src/core/world/skyfall.ts';
 import { Terrain } from '../src/core/world/surface.ts';
 
 const DT = 1 / 72;
@@ -214,4 +216,27 @@ describe('somewhere safe to be put down', () => {
     expect(spot?.z).toBeGreaterThanOrEqual(1);
     expect(Math.abs(spot?.x ?? 99)).toBeLessThan(5);
   });
+});
+
+it('no piece lands so as to shut in someone standing between walls', () => {
+  // A shaft just wide enough to stand in, that any slab to come down on it would close.
+  const base = generateLevel(1, 9);
+  const walls = [-1, 1].flatMap((side) => [
+    block(vec3(side * 1.1, 0, -12), 0.2, 3, 1.3),
+    block(vec3(0, 0, -12 + side * 1.1), 1.3, 3, 0.2),
+  ]);
+  const lid = [block(vec3(0, 0, 0), 2, 0.4, 2)];
+  const level: Level = {
+    ...base,
+    solids: [floor, ...walls],
+    shapes: base.shapes.map(() => lid),
+    islands: [{ center: vec3(0, 0, -12), halfWidth: 14, halfLength: 12 }],
+    route: [vec3(0, 0, -200)],
+    spawn: vec3(100, 0, 100),
+  };
+  const sky = new Skyfall(level);
+  const player = { origin: vec3(0, 0, -12), velocity: vec3(0, 0, 0) };
+  for (let t = 0; t < 60; t += DT) sky.advance(t, player);
+  expect(sky.drops.length).toBeGreaterThan(20);
+  expect(isShutIn(sky.terrain, vec3(0, 1.6, -12), BODY_RADIUS)).toBe(false);
 });

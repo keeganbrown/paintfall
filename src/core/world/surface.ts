@@ -66,6 +66,18 @@ export class Cluster {
     );
   }
 
+  /** The highest surface at (x, z), or null if none of them is there. */
+  heightAt(x: number, z: number): number | null {
+    let highest: number | null = null;
+    for (const { solid, bounds } of this.#parts) {
+      const { min, max } = bounds;
+      if (x < min.x || x > max.x || z < min.z || z > max.z) continue;
+      const top = solidTop(solid, x, z);
+      if (top !== null && (highest === null || top > highest)) highest = top;
+    }
+    return highest;
+  }
+
   /** Signed distance to the nearest of them, or `limit` if that is nearer. */
   distance(p: Vec3, limit: number): number {
     if (!isWithin(limit, p, this.#bounds)) return limit;
@@ -122,6 +134,21 @@ function insertByTop(list: Placed[], placed: Placed): void {
   const place = list.findIndex(({ bounds }) => bounds.max.y < top);
   if (place === -1) list.push(placed);
   else list.splice(place, 0, placed);
+}
+
+/** As much as anything needs to know to find a way through. */
+export type Passable = Pick<Terrain, 'distance' | 'heightAt'>;
+
+/** What a terrain would be like with more solids in it. */
+export function withAdded(terrain: Terrain, solids: readonly Solid[]): Passable {
+  const added = new Cluster(solids);
+  return {
+    distance: (p) => added.distance(p, terrain.distance(p)),
+    heightAt: (x, z) => {
+      const [before, top] = [terrain.heightAt(x, z), added.heightAt(x, z)];
+      return before === null || top === null ? (before ?? top) : Math.max(before, top);
+    },
+  };
 }
 
 /** The union of solids. More can be added. */

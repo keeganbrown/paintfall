@@ -130,12 +130,13 @@ export function standingSectorHeight(sector: Sector, x: number, side: Side): num
 
 /** Exact beneath and above a dome or bowl. Its rounded rim must be felt for. */
 function shellHeight(shell: Shell, out: number, side: Side): number | null {
-  const { radius, halfThickness, halfAngle, pitch = 0 } = shell;
+  const { radius, halfThickness, halfAngle, isFilled, pitch = 0 } = shell;
   const isBowl = pitch === Math.PI;
   if (halfAngle > Math.PI / 2 || (pitch !== 0 && !isBowl)) return UNKNOWN;
   const reach = radius * Math.sin(halfAngle);
   if (out > reach + halfThickness) return null;
   if (out > reach - halfThickness) return UNKNOWN;
+  if (isFilled && side === -1) return 0;
   const isOutside = (side === 1) !== isBowl;
   const skin = radius + (isOutside ? halfThickness : -halfThickness);
   return halfChord(skin, out, isBowl ? -1 : 1);

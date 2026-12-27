@@ -59,6 +59,10 @@ const solids: Record<string, Solid> = {
   'tapered prism': { kind: 'prism', center, ...gable, taper: 0.5 },
   horns: { kind: 'arc', center, pitch: -STANDING, ...arch, halfAngle: 2.2 },
   dome: { kind: 'shell', center, radius: 2, halfThickness: 0.15, halfAngle: Math.PI / 2 },
+  'filled dome': {
+    ...{ kind: 'shell', center, radius: 2, halfThickness: 0.15 },
+    ...{ halfAngle: Math.PI / 2, isFilled: true },
+  },
   bowl: { kind: 'shell', center, pitch: Math.PI, radius: 2, halfThickness: 0.15, halfAngle: 1.1 },
   'leaning shell': {
     ...{ kind: 'shell', center, radius: 2, halfThickness: 0.15, halfAngle: 1.8 },

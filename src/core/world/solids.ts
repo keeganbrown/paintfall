@@ -25,9 +25,18 @@ export type Arc = Pose & Sector & Readonly<{ kind: 'arc'; halfHeight: number }>;
 export type Prism = Pose &
   Tapered &
   Readonly<{ kind: 'prism'; loops: readonly Loop[]; halfHeight: number }>;
-/** Part of a hollow ball: everything within `halfAngle` of its top. Its rim is rounded. */
+/**
+ * Part of a hollow ball: everything within `halfAngle` of its top. Its rim is rounded. Half a ball may be
+ * filled, as a dome should be if nobody could get out from inside it.
+ */
 export type Shell = Pose &
-  Readonly<{ kind: 'shell'; radius: number; halfThickness: number; halfAngle: number }>;
+  Readonly<{
+    kind: 'shell';
+    radius: number;
+    halfThickness: number;
+    halfAngle: number;
+    isFilled?: boolean;
+  }>;
 
 /** The building blocks of the world. */
 export type Solid = Box | Cylinder | Sphere | Arc | Prism | Shell;
@@ -91,15 +100,15 @@ function localDistance(solid: Solid, x: number, y: number, z: number): number {
       return thicken(side, rise, slopeOf(reachOf(loops), halfHeight, taper));
     }
     case 'shell': {
-      const { radius, halfThickness, halfAngle } = solid;
+      const { radius, halfThickness, halfAngle, isFilled } = solid;
       const out = Math.hypot(x, z);
       const rimOut = radius * Math.sin(halfAngle);
       const rimUp = radius * Math.cos(halfAngle);
       const isPastRim = out * rimUp > y * rimOut;
-      const gap = isPastRim
-        ? Math.hypot(out - rimOut, y - rimUp)
-        : Math.abs(Math.hypot(out, y) - radius);
-      return gap - halfThickness;
+      const fromSkin = Math.hypot(out, y) - radius;
+      const gap = isPastRim ? Math.hypot(out - rimOut, y - rimUp) : Math.abs(fromSkin);
+      const filling = isFilled ? Math.max(fromSkin, rimUp - y) : Number.POSITIVE_INFINITY;
+      return Math.min(gap - halfThickness, filling);
     }
   }
 }

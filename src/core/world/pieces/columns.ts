@@ -137,7 +137,7 @@ export function tempietto(rng: Rng, size: number): Shape {
         center: vec3(0, top + 0.3 * radius, 0),
         radius: radius - 0.4 * column,
       },
-      ...{ halfThickness: 0.09 * radius, halfAngle: Math.PI / 2 },
+      ...{ halfThickness: 0.09 * radius, halfAngle: Math.PI / 2, isFilled: true },
     },
     drum(vec3(0, top + 1.3 * radius, 0), 0.12 * radius, 0.4 * radius, { taper: 0.3 }),
   ];

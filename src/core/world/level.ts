@@ -1,5 +1,6 @@
-import { add, lerp, rotateY, sub, type Vec3, vec3, ZERO } from '../math.ts';
+import { add, lerp, sub, type Vec3, vec3 } from '../math.ts';
 import { createRng, type Rng } from '../rng.ts';
+import { buildPiece } from './pieces.ts';
 import {
   findRest,
   type Island,
@@ -77,7 +78,7 @@ export function generateLevel(seed: number, number = 1): Level {
     seed,
     number,
     solids,
-    shapes: Array.from({ length: stormOf(number).pieces }, () => buildShape(rng)),
+    shapes: Array.from({ length: stormOf(number).pieces }, () => buildPiece(rng)),
     islands,
     spawn,
     exit,
@@ -176,7 +177,7 @@ function scatter(rng: Rng, islands: readonly Island[], permanent: Shape, way: Wa
   for (const island of islands) {
     const count = rng.int(8, 12);
     for (let i = 0; i < count; i++) {
-      const shape = buildShape(rng);
+      const shape = buildPiece(rng);
       const { x, z } = spotOn(rng, island);
       const rest = findRest(shape, x, z, terrain);
       if (!rest?.isSteady) continue;
@@ -188,49 +189,3 @@ function scatter(rng: Rng, islands: readonly Island[], permanent: Shape, way: Wa
   }
   return scattered;
 }
-
-const buildShape = (rng: Rng): Shape => rng.pick(STRUCTURE_BUILDERS)(rng, ZERO);
-
-type StructureBuilder = (rng: Rng, spot: Vec3) => Shape;
-
-const STRUCTURE_BUILDERS: readonly [StructureBuilder, ...StructureBuilder[]] = [
-  function tower(rng, spot) {
-    return buildTower(rng, spot, rng.range(3, 11), rng.int(1, 3), rng.range(0.8, 1.8)).structure;
-  },
-  function pillar(rng, spot) {
-    const halfHeight = rng.range(1.5, 6);
-    const center = add(spot, vec3(0, halfHeight, 0));
-    return [{ kind: 'cylinder', center, radius: rng.range(0.5, 1.6), halfHeight }];
-  },
-  function dome(rng, spot) {
-    const radius = rng.range(1.5, 4);
-    const center = sub(spot, vec3(0, radius * rng.range(0, 0.5), 0));
-    return [{ kind: 'sphere', center, radius }];
-  },
-  function wall(rng, spot) {
-    const half = vec3(rng.range(2, 5), rng.range(1, 3), rng.range(0.2, 0.5));
-    return [boxOn(spot, half, rng.range(0, Math.PI))];
-  },
-  function arch(rng, spot) {
-    const yaw = rng.range(0, Math.PI);
-    const halfSpan = rng.range(1.5, 3);
-    const halfHeight = rng.range(1.5, 3.5);
-    const legHalf = vec3(0.4, halfHeight, 0.5);
-    const legAt = (side: number): Vec3 => add(spot, rotateY(vec3(side * halfSpan, 0, 0), yaw));
-    return [
-      boxOn(legAt(-1), legHalf, yaw),
-      boxOn(legAt(1), legHalf, yaw),
-      boxOn(add(spot, vec3(0, 2 * halfHeight, 0)), vec3(halfSpan + 0.8, 0.4, 0.6), yaw),
-    ];
-  },
-  function stairs(rng, spot) {
-    const yaw = rng.range(0, 2 * Math.PI);
-    return Array.from({ length: rng.int(4, 9) }, (_, i) =>
-      boxOn(add(spot, rotateY(vec3(0, 0, -i * 0.6), yaw)), vec3(1.2, 0.15 * (i + 1), 0.3), yaw),
-    );
-  },
-  function slab(rng, spot) {
-    const half = vec3(rng.range(1.5, 3), rng.range(0.25, 0.7), rng.range(1.5, 3));
-    return [boxOn(spot, half, rng.range(0, Math.PI))];
-  },
-];

@@ -1,5 +1,5 @@
 import { ShapeUtils, Vector2 } from 'three';
-import { fluteRadius, type Loop, type Point } from '../core/world/outlines.ts';
+import { fluteCutter, type Loop, type Point } from '../core/world/outlines.ts';
 import type { Arc, Box, Cylinder, Prism, Shell, Solid } from '../core/world/solids.ts';
 
 /** Triangles ready for the GPU. */
@@ -307,30 +307,25 @@ function flatEdge(from: Point, to: Point, isRightOutward: boolean): RimPoint[] {
 
 /** Alternates the hollows of the flutes with the narrow bands left between them. */
 function flutedRim(radius: number, flutes: number): RimPoint[][] {
-  const groove = fluteRadius(radius, flutes);
+  const { cut, at } = fluteCutter(radius, flutes);
   const spacing = (2 * Math.PI) / flutes;
   /** Half the angle that a flute takes up, seen from the middle of the column. */
-  const reach = 2 * Math.asin(groove / (2 * radius));
+  const reach = Math.acos((radius ** 2 + at ** 2 - cut ** 2) / (2 * radius * at));
+  /** The same seen from the middle of the circle that cut it. */
+  const swing = Math.asin((radius * Math.sin(reach)) / cut);
   return Array.from({ length: flutes }, (_, i): RimPoint[][] => {
     const middle = i * spacing;
-    const [cx, cz] = [radius * Math.cos(middle), radius * Math.sin(middle)];
-    const at = (angle: number): Point => ({
-      x: radius * Math.cos(middle + angle),
-      z: radius * Math.sin(middle + angle),
-    });
-    const edge = at(-reach);
-    const startAngle = Math.atan2(edge.z - cz, edge.x - cx);
-    // From one edge of the flute to the other, by way of its deepest point.
-    const turn = 2 * (Math.PI / 2 - reach / 2);
-    const hollow = steps(0, -turn, FLUTE_FACETS + 1).map((t) => {
-      const [nx, nz] = [-Math.cos(startAngle + t), -Math.sin(startAngle + t)];
-      return { x: cx - groove * nx, z: cz - groove * nz, nx, nz };
+    const [cx, cz] = [at * Math.cos(middle), at * Math.sin(middle)];
+    const hollow = steps(-swing, swing, FLUTE_FACETS).map((angle) => {
+      const [nx, nz] = [Math.cos(middle + angle), Math.sin(middle + angle)];
+      return { x: cx - cut * nx, z: cz - cut * nz, nx, nz };
     });
     const band = [reach, spacing - reach].map((angle) => {
-      const p = at(angle);
-      return { ...p, nx: p.x / radius, nz: p.z / radius };
+      const [nx, nz] = [Math.cos(middle + angle), Math.sin(middle + angle)];
+      return { x: radius * nx, z: radius * nz, nx, nz };
     });
-    return [hollow, band];
+    // Seen from the cutter's middle, the far side is the one that comes first.
+    return [hollow.reverse(), band];
   }).flat();
 }
 

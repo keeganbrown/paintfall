@@ -9,10 +9,11 @@ import {
   keepsWayClear,
   type Shape,
   spotOn,
+  studyUnderside,
 } from './placement.ts';
-import { moveSolid, type Solid, solidDistance } from './solids.ts';
+import { moveSolid, type Solid } from './solids.ts';
 import { type Storm, stormOf } from './storm.ts';
-import { gradient, type Surface, Terrain } from './surface.ts';
+import { Cluster, gradient, MAX_DISTANCE, type Surface, Terrain } from './surface.ts';
 
 /** A piece of the world that has fallen from the sky, or is on its way down. */
 export type Drop = Readonly<{
@@ -92,6 +93,8 @@ export class Skyfall {
   readonly #settled: Terrain;
   readonly #drops: Drop[] = [];
   #falling: readonly Drop[] = [];
+  /** The solid parts of whatever is falling, for measuring distances to. */
+  readonly #bodies = new Map<Drop, Cluster>();
   /** Pieces that moved during the last step, including any that landed. */
   #moved: readonly Drop[] = [];
   #time = 0;
@@ -132,6 +135,8 @@ export class Skyfall {
     this.#lastTime = this.#time;
     this.#time = time;
     if (time >= this.#nextDropAt) this.#release(quarry, paintSoFar);
+    else this.#prepareShape();
+    for (const drop of this.landed) this.#bodies.delete(drop);
     this.#moved = this.#falling;
     this.#falling = this.#moved.filter((drop) => time < drop.startedAt + drop.fallTime);
     for (const drop of this.landed) this.terrain.add(drop.solids);
@@ -142,7 +147,7 @@ export class Skyfall {
     return this.#moved.some((drop) => {
       const highest = heightOf(drop, this.#lastTime);
       for (let height = heightOf(drop, this.#time); height <= highest; height += SWEEP_STEP) {
-        if (points.some((p) => gapTo(drop, height, p) < HIT_MARGIN)) return true;
+        if (points.some((p) => this.#gapTo(drop, height, p, HIT_MARGIN) < HIT_MARGIN)) return true;
       }
       return false;
     });
@@ -166,12 +171,18 @@ export class Skyfall {
   }
 
   #nearest(p: Vec3): { gap: number; drop: Drop | null } {
-    let nearest: { gap: number; drop: Drop | null } = { gap: Number.POSITIVE_INFINITY, drop: null };
+    let nearest: { gap: number; drop: Drop | null } = { gap: MAX_DISTANCE, drop: null };
     for (const drop of this.#falling) {
-      const gap = gapTo(drop, heightOf(drop, this.#time), p);
+      const gap = this.#gapTo(drop, heightOf(drop, this.#time), p, nearest.gap);
       if (gap < nearest.gap) nearest = { gap, drop };
     }
     return nearest;
+  }
+
+  /** Distance from `p` to a piece that is `height` above where it will land, or `limit` if less. */
+  #gapTo(drop: Drop, height: number, p: Vec3, limit: number): number {
+    const atRest = vec3(p.x, p.y - height, p.z);
+    return this.#bodies.get(drop)?.distance(atRest, limit) ?? limit;
   }
 
   /**
@@ -204,10 +215,17 @@ export class Skyfall {
     };
     this.#settled.add(drop.solids);
     this.#drops.push(drop);
+    this.#bodies.set(drop, new Cluster(drop.solids));
     this.#falling = [...this.#falling, drop];
     this.#prepareNext();
     // Counted from when this piece was due, not when a spot was found, so that delays do not add up.
     this.#nextDropAt += this.#storm.interval * this.#rng.range(0.7, 1.3);
+  }
+
+  /** Spreads the work of finding a spot over more than one step. */
+  #prepareShape(): void {
+    const shape = this.#level.shapes[this.#nextShape];
+    if (shape) studyUnderside(shape);
   }
 
   #prepareNext(): void {
@@ -247,10 +265,3 @@ const isOver = ({ center, halfWidth, halfLength }: Island, p: Vec3): boolean =>
   Math.abs(p.x - center.x) < halfWidth &&
   Math.abs(p.z - center.z) < halfLength &&
   p.y > center.y - ISLAND_REACH;
-
-function gapTo({ solids }: Drop, height: number, p: Vec3): number {
-  const atRest = vec3(p.x, p.y - height, p.z);
-  let gap = Number.POSITIVE_INFINITY;
-  for (const solid of solids) gap = Math.min(gap, solidDistance(solid, atRest));
-  return gap;
-}

@@ -1,7 +1,8 @@
 import { add, addScaled, distanceBetween, normalize, sub, type Vec3, vec3 } from '../math.ts';
 import type { Rng } from '../rng.ts';
 import { footprintDistance, footprintsOf } from './footprint.ts';
-import { type Solid, solidBottom, solidBounds, solidDistance } from './solids.ts';
+import { solidBottom } from './heights.ts';
+import { type Solid, solidBounds, solidDistance } from './solids.ts';
 import type { Terrain } from './surface.ts';
 
 /** Solids that belong together and move as one. */
@@ -82,6 +83,9 @@ type Underside = Readonly<{
   feet: number;
 }>;
 
+/** Works out in advance what `findRest` needs to know about a shape, which takes a while. */
+export const studyUnderside = (shape: Shape): void => void undersideOf(shape);
+
 const undersides = new WeakMap<Shape, Underside>();
 
 /** Remembered, because it is needed again for every spot that is tried. */
@@ -101,14 +105,20 @@ function undersideOf(shape: Shape): Underside {
   return underside;
 }
 
+/** More steps than any shape is long. */
+const MAX_ACROSS = 1 << 12;
+
 /** At most one point for each square of the map: the lowest of all the parts there. */
 function solesOf(shape: Shape): readonly Sole[] {
-  const lowest = new Map<string, Sole>();
+  const lowest = new Map<number, Sole>();
   for (const solid of shape) {
     const { min, max } = solidBounds(solid);
-    for (const x of samples(min.x, max.x)) {
-      for (const z of samples(min.z, max.z)) {
-        const square = `${Math.floor(x / FOOTPRINT_STEP)},${Math.floor(z / FOOTPRINT_STEP)}`;
+    const [countX, countZ] = [stepsAcross(min.x, max.x), stepsAcross(min.z, max.z)];
+    for (let i = 0; i < countX; i++) {
+      const x = min.x + ((i + 0.5) * (max.x - min.x)) / countX;
+      for (let j = 0; j < countZ; j++) {
+        const z = min.z + ((j + 0.5) * (max.z - min.z)) / countZ;
+        const square = Math.floor(x / FOOTPRINT_STEP) * MAX_ACROSS + Math.floor(z / FOOTPRINT_STEP);
         const known = lowest.get(square);
         if (known && known.bottom <= Math.max(0, min.y)) continue;
         const underside = solidBottom(solid, x, z);
@@ -121,11 +131,8 @@ function solesOf(shape: Shape): readonly Sole[] {
   return [...lowest.values()];
 }
 
-/** Evenly spaced values from the middle of each step between two limits. */
-function samples(min: number, max: number): number[] {
-  const count = Math.max(1, Math.round((max - min) / FOOTPRINT_STEP));
-  return Array.from({ length: count }, (_, i) => min + ((i + 0.5) * (max - min)) / count);
-}
+const stepsAcross = (min: number, max: number): number =>
+  Math.max(1, Math.round((max - min) / FOOTPRINT_STEP));
 
 /** A random spot on an island, not too near its edges. */
 export const spotOn = (rng: Rng, { center, halfWidth, halfLength }: Island): Vec3 =>

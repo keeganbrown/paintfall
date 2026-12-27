@@ -1,6 +1,7 @@
 import { add, rotateY, type Vec3, vec3 } from '../math.ts';
+import { furthestCrossing, standingSectorHeight } from './heights.ts';
 import { rectDistance, type Sector, sectorDistance } from './outlines.ts';
-import { furthestCrossing, type Solid, STANDING, solidBounds } from './solids.ts';
+import { type Solid, STANDING, solidBounds } from './solids.ts';
 
 /**
  * A patch of the map that part of a shape covers, and the height of its underside there. Whoever is in
@@ -53,12 +54,18 @@ export function footprintsOf(shape: readonly Solid[]): readonly Footprint[] {
   return needed;
 }
 
-const OVERLAP_TOLERANCE = 0.05;
+const OVERLAP_TOLERANCE = 0.12;
 
 /** Whether one patch lies within another that is no higher up. */
 const isOver = (patch: Footprint, other: Footprint): boolean =>
   other.bottom <= patch.bottom &&
+  (isHollow(patch) || isHollow(other) || isNear(patch, other)) &&
   rimOf(patch).every(({ x, z }) => footprintDistance(other, x, z) < OVERLAP_TOLERANCE);
+
+const isHollow = ({ kind }: Footprint): boolean => kind === 'sector';
+/** Unless its middle is within the other, there is no need to look at all of it. */
+const isNear = (patch: Footprint, other: Footprint): boolean =>
+  footprintDistance(other, patch.x, patch.z) < 0;
 
 /** How far a footprint extends from its own middle. */
 export function reachOf(footprint: Footprint): number {
@@ -119,7 +126,15 @@ function patchesUnder(solid: Solid): Footprint[] {
       return [{ ...upright, kind: 'rect', halfX: x * widest, halfZ: z * widest }];
     }
     case 'arc': {
-      if (pitch === STANDING) return patchesAlong(solid, (x) => arcUnderside(solid, x));
+      if (pitch === STANDING) {
+        return patchesAlong(solid, (x) => standingSectorHeight(solid, x, -1));
+      }
+      if (pitch === -STANDING) {
+        return patchesAlong(solid, (x) => {
+          const flipped = standingSectorHeight(solid, x, 1);
+          return flipped === null ? null : -flipped;
+        });
+      }
       if (pitch !== 0) break;
       const { inner, outer, halfAngle } = solid;
       return [{ ...upright, kind: 'sector', inner, outer, halfAngle }];
@@ -211,18 +226,4 @@ function patchesAlong(
   }
   finish(steps);
   return patches;
-}
-
-/** Height of the underside of a standing arch or ring, from its middle, `x` to one side. */
-function arcUnderside({ inner, outer, halfAngle }: Sector, x: number): number | null {
-  const side = Math.abs(x);
-  if (side >= outer) return null;
-  const lowestOnRim = Math.PI - Math.asin(side / outer);
-  if (lowestOnRim <= halfAngle) return -Math.sqrt(outer * outer - side * side);
-  const crown = side < inner ? Math.sqrt(inner * inner - side * side) : Number.POSITIVE_INFINITY;
-  const [innerEnd, outerEnd] = [inner * Math.sin(halfAngle), outer * Math.sin(halfAngle)];
-  const isOverEnd = side >= Math.min(innerEnd, outerEnd) && side <= Math.max(innerEnd, outerEnd);
-  const end = isOverEnd ? side / Math.tan(halfAngle) : Number.POSITIVE_INFINITY;
-  const underside = Math.min(crown, end);
-  return underside === Number.POSITIVE_INFINITY ? null : underside;
 }

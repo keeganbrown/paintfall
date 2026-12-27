@@ -30,25 +30,29 @@ export function sectorDistance(x: number, z: number, sector: Sector): number {
   return Math.max(around, past > 0 ? fromEnd : -fromEnd);
 }
 
-/** The share of a column's rim taken up by the flutes cut into it. */
-const FLUTED_SHARE = 0.8;
-export const fluteRadius = (radius: number, flutes: number): number =>
-  (FLUTED_SHARE * Math.PI * radius) / flutes;
+/** How wide flutes are, as a share of the spacing between them, and how deep, as a share of that. */
+const FLUTE_WIDTH = 0.86;
+const FLUTE_DEPTH = 0.3;
+
+/** The circle that cuts a flute: its radius, and how far from the middle of the column it is. */
+export function fluteCutter(radius: number, flutes: number): { cut: number; at: number } {
+  const halfWidth = (FLUTE_WIDTH * Math.PI * radius) / flutes;
+  const depth = 2 * FLUTE_DEPTH * halfWidth;
+  const cut = (halfWidth ** 2 + depth ** 2) / (2 * depth);
+  return { cut, at: radius + cut - depth };
+}
 
 /** A circle with round grooves cut into its rim. Never more than the true distance. */
 export function flutedDistance(x: number, z: number, radius: number, flutes: number): number {
   const fromMiddle = Math.hypot(x, z);
   const outside = fromMiddle - radius;
-  const groove = fluteRadius(radius, flutes);
-  if (outside > groove) return outside;
+  const { cut, at } = fluteCutter(radius, flutes);
+  if (outside > cut) return outside;
   const spacing = (2 * Math.PI) / flutes;
   const angle = Math.atan2(z, x);
-  const fromGroove = angle - Math.round(angle / spacing) * spacing;
-  const toGroove = Math.hypot(
-    fromMiddle * Math.cos(fromGroove) - radius,
-    fromMiddle * Math.sin(fromGroove),
-  );
-  return Math.max(outside, groove - toGroove);
+  const aside = angle - Math.round(angle / spacing) * spacing;
+  const toCutter = Math.hypot(fromMiddle * Math.cos(aside) - at, fromMiddle * Math.sin(aside));
+  return Math.max(outside, cut - toCutter);
 }
 
 /** Loops inside the first are holes. */

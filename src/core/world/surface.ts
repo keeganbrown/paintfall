@@ -1,5 +1,6 @@
 import { addScaled, normalize, UP, type Vec3, vec3 } from '../math.ts';
-import { type Bounds, type Solid, solidBounds, solidDistance, solidTop } from './solids.ts';
+import { solidTop } from './heights.ts';
+import { type Bounds, mergeBounds, type Solid, solidBounds, solidDistance } from './solids.ts';
 
 /** Everything the game needs to know about geometry: how far away it is, and which way it faces. */
 export interface Surface {
@@ -16,7 +17,9 @@ const CELL_SIZE = 4;
 const NORMAL_EPSILON = 1e-3;
 
 const cellOf = (v: number): number => Math.floor(v / CELL_SIZE);
-const cellKey = (cx: number, cz: number): string => `${cx},${cz}`;
+/** Numbers make far faster keys than strings. No level is anywhere near this many cells long. */
+const MAX_CELLS = 1 << 16;
+const cellKey = (cx: number, cz: number): number => cx * MAX_CELLS + cz;
 
 /** The direction in which a distance grows fastest: straight out from the nearest surface. */
 export function gradient(distance: (p: Vec3) => number, p: Vec3): Vec3 {
@@ -31,9 +34,30 @@ export function gradient(distance: (p: Vec3) => number, p: Vec3): Vec3 {
 /** Bounds are kept because most solids nearby can be ruled out by them alone. */
 type Placed = Readonly<{ solid: Solid; bounds: Bounds }>;
 
+/** A few solids that move together, such as a piece that is falling. */
+export class Cluster {
+  readonly #parts: readonly Placed[];
+  readonly #bounds: Bounds;
+
+  constructor(solids: readonly Solid[]) {
+    this.#parts = solids.map((solid) => ({ solid, bounds: solidBounds(solid) }));
+    this.#bounds = mergeBounds(this.#parts.map(({ bounds }) => bounds));
+  }
+
+  /** Signed distance to the nearest of them, or `limit` if that is nearer. */
+  distance(p: Vec3, limit: number): number {
+    if (!isWithin(limit, p, this.#bounds)) return limit;
+    let nearest = limit;
+    for (const { solid, bounds } of this.#parts) {
+      if (isWithin(nearest, p, bounds)) nearest = Math.min(nearest, solidDistance(solid, p));
+    }
+    return nearest;
+  }
+}
+
 /** The union of solids, bucketed into vertical columns for fast lookup. Solids can be added. */
 export class Terrain implements Surface {
-  readonly #columns = new Map<string, Placed[]>();
+  readonly #columns = new Map<number, Placed[]>();
 
   constructor(solids: readonly Solid[]) {
     this.add(solids);
@@ -70,7 +94,9 @@ export class Terrain implements Surface {
   heightAt(x: number, z: number): number | null {
     let highest: number | null = null;
     for (const { solid, bounds } of this.#columnAt(x, z)) {
-      if (highest !== null && bounds.max.y <= highest) continue;
+      const { min, max } = bounds;
+      if (x < min.x || x > max.x || z < min.z || z > max.z) continue;
+      if (highest !== null && max.y <= highest) continue;
       const top = solidTop(solid, x, z);
       if (top !== null && (highest === null || top > highest)) highest = top;
     }

@@ -1,4 +1,15 @@
-import { add, addScaled, clamp, horizontal, length, sub, UP, type Vec3, vec3 } from '../math.ts';
+import {
+  add,
+  addScaled,
+  clamp,
+  distanceBetween,
+  horizontal,
+  length,
+  sub,
+  UP,
+  type Vec3,
+  vec3,
+} from '../math.ts';
 import { type Layer, onFalling, onStanding } from '../paint/layers.ts';
 import type { Player } from '../player/player.ts';
 import { GRAVITY } from '../player/tuning.ts';
@@ -15,6 +26,7 @@ import {
   spotOn,
   study,
 } from './placement.ts';
+import { WayToSky } from './shutIn.ts';
 import { moveSolid, type Solid } from './solids.ts';
 import { type Storm, stormOf } from './storm.ts';
 import {
@@ -25,6 +37,7 @@ import {
   nearestOf,
   type Surface,
   Terrain,
+  withAdded,
 } from './surface.ts';
 
 /** A piece of the world that has fallen from the sky, or is on its way down. */
@@ -44,6 +57,14 @@ export type Drop = Readonly<{
 
 /** A piece that is ready to fall. `index` says which of the level's shapes it is. */
 type Waiting = Readonly<{ index: number; shape: Shape; refusals: number }>;
+
+/** Somewhere for a piece to land, while it is checked that nobody would be shut in by it. */
+type Proposal = Readonly<{
+  piece: Waiting;
+  at: Vec3;
+  solids: readonly Solid[];
+  waysOut: readonly WayToSky[];
+}>;
 
 type Spot = Readonly<{ island: Island; x: number; z: number }>;
 
@@ -78,6 +99,15 @@ const MAX_PILE = 12;
 /** Close enough to a falling piece to be hit by it. */
 export const HIT_MARGIN = 0.1;
 const SWEEP_STEP = 0.2;
+
+/** About where a player's eyes are, above their feet. */
+const EYES = 1.6;
+/** Half the width of a gap that someone could find in an all-white world, and fit through. */
+const WAY_OUT = 0.35;
+/** How much of the search for a way out to do per step. */
+const PLACES_PER_STEP = 8;
+/** Nothing further away than this from someone shuts them in. */
+const SHUTTING_RANGE = 8;
 
 /** High enough that there is time to get out from under, even at a walk. */
 const SHADOW_HEIGHT = 50;
@@ -149,6 +179,7 @@ export class Skyfall {
   #queue: readonly Waiting[];
   #nextDropAt = FIRST_DROP_AT;
   #aimedAttemptsLeft = 0;
+  #proposal: Proposal | null = null;
 
   constructor(level: Level) {
     this.#level = level;
@@ -302,7 +333,15 @@ export class Skyfall {
    * step, because checking what is under it takes a while.
    */
   #release(quarry: Quarry): void {
-    if (this.#isFull()) this.#queue = [];
+    if (this.#isFull()) {
+      this.#queue = [];
+      this.#proposal = null;
+      return;
+    }
+    if (this.#proposal) {
+      this.#consider(this.#proposal);
+      return;
+    }
     const candidate = this.#findCandidate(quarry);
     if (!candidate) return;
     const { piece, spot } = candidate;
@@ -313,11 +352,28 @@ export class Skyfall {
       this.#refuse(piece);
       return;
     }
+    const solids = moveAll(piece.shape, at);
+    this.#proposal = { piece, at, solids, waysOut: this.#waysOut(quarry, solids) };
+    this.#consider(this.#proposal);
+  }
+
+  /** Lets a piece go, unless it would shut the player in. That can take several steps to find out. */
+  #consider({ piece, at, solids, waysOut }: Proposal): void {
+    const [way, ...others] = waysOut;
+    const hasWay = way?.search(PLACES_PER_STEP) ?? null;
+    if (way && hasWay === null) return;
+    const isUndecided = hasWay && others.length > 0;
+    this.#proposal = isUndecided ? { piece, at, solids, waysOut: others } : null;
+    if (isUndecided) return;
+    if (hasWay === false) {
+      this.#refuse(piece);
+      return;
+    }
     const drop: Drop = {
       number: this.#drops.length + 1,
       shape: piece.index,
       at,
-      solids: moveAll(piece.shape, at),
+      solids,
       startedAt: this.#time,
       fallTime: this.#storm.fallTime,
     };
@@ -329,6 +385,17 @@ export class Skyfall {
     this.#aimedAttemptsLeft = this.#rng.next() < this.#storm.aimedShare ? AIMED_ATTEMPTS : 0;
     // Counted from when this piece was due, not when a spot was found, so that delays do not add up.
     this.#nextDropAt += this.#storm.interval * this.#rng.range(0.7, 1.3);
+  }
+
+  /** The way to the sky once solids have landed, from where someone is, and from where they are going. */
+  #waysOut({ origin, velocity }: Quarry, solids: readonly Solid[]): WayToSky[] {
+    const after = withAdded(this.#settled, solids);
+    return [0, this.#storm.fallTime].flatMap((ahead) => {
+      const { x, y, z } = addScaled(origin, horizontal(velocity), ahead);
+      const eyes = vec3(x, y + EYES, z);
+      const isNear = solids.some(({ center }) => distanceBetween(center, eyes) < SHUTTING_RANGE);
+      return isNear ? [new WayToSky(after, eyes, WAY_OUT)] : [];
+    });
   }
 
   /**

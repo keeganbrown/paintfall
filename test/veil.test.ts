@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Journey } from '../src/core/levelCard.ts';
 import { UP, vec3 } from '../src/core/math.ts';
+import { RESCUE } from '../src/core/player/rescue.ts';
 import { CLEAR, type Moment, veilOver } from '../src/core/veil.ts';
 
 const started: Journey = { cleared: 0, metres: 0, furthest: 1, death: null };
@@ -80,4 +81,26 @@ describe('the veil of ink', () => {
     expect(at(fallen, 0).slit).toBe(0);
     expect(at(cleared, 0).slit).toBe(0);
   });
+});
+
+describe('while a trapped player is moved', () => {
+  const closedAt = (rescueTime: number): number => at(started, 30, { rescueTime }).closed;
+  const frames = Array.from({ length: 90 }, (_, i) => closedAt(i * FRAME));
+
+  it('closes quickly but not at once, is whole when they are moved, and opens again', () => {
+    expect(frames[0]).toBeLessThan(0.01);
+    expect(closedAt(RESCUE.closing - FRAME)).toBe(1);
+    expect(closedAt(RESCUE.closing + FRAME)).toBe(1);
+    expect(frames.at(-1)).toBe(0);
+    for (let i = 1; i < frames.length; i++) {
+      expect(Math.abs((frames[i] ?? 0) - (frames[i - 1] ?? 0))).toBeLessThan(0.08);
+    }
+  });
+});
+
+it('darkens as the head goes into something it does not fit through', () => {
+  const closed = [0.2, 0.08, 0.03, -0.1].map((squeeze) => at(started, 30, { squeeze }).closed);
+  expect(closed).toEqual([...closed].sort((a, b) => a - b));
+  expect(closed[0]).toBe(0);
+  expect(closed.at(-1)).toBeGreaterThan(0.9);
 });

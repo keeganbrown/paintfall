@@ -337,8 +337,10 @@ export class App {
   }
 
   #veilNow(head: Vec3): Veil {
-    const { journey, levelTime, doom, level } = this.game;
-    return veilOver({ journey, levelTime, falling: doom, exit: level.exit, head });
+    const { journey, levelTime, doom, level, rescueTime, player, surface } = this.game;
+    const squeeze = player.isStooping ? surface.distance(head) : null;
+    const { exit } = level;
+    return veilOver({ journey, levelTime, falling: doom, exit, head, rescueTime, squeeze });
   }
 
   #resize(): void {

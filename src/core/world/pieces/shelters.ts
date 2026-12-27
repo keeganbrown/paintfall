@@ -38,7 +38,7 @@ export function ribbedDome(rng: Rng, size: number): Shape {
     drum(ZERO, radius + 0.2, wall),
     {
       ...{ kind: 'shell', center: middle, radius: radius - 0.15 },
-      ...{ halfThickness: 0.15, halfAngle: Math.PI / 2 },
+      ...{ halfThickness: 0.15, halfAngle: Math.PI / 2, isFilled: true },
     },
     ...upTo(3).map((i) => ({
       ...arch(middle, radius - 0.2, radius + 0.14, 0.09 * radius),

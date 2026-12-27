@@ -396,7 +396,7 @@ function ballProfile(radius: number): ProfilePoint[] {
 }
 
 /** Over the outside from the top, around the rim, and back up the inside. */
-function shellProfile({ radius, halfThickness, halfAngle }: Shell): ProfilePoint[] {
+function shellProfile({ radius, halfThickness, halfAngle, isFilled }: Shell): ProfilePoint[] {
   const angles = steps(0, halfAngle, sidesForPart(radius, halfAngle));
   const over = (facing: 1 | -1): ProfilePoint[] =>
     angles.map((angle) => {
@@ -409,6 +409,10 @@ function shellProfile({ radius, halfThickness, halfAngle }: Shell): ProfilePoint
     const [nr, ny] = [Math.sin(angle), Math.cos(angle)];
     return { r: rimR + halfThickness * nr, y: rimY + halfThickness * ny, nr, ny };
   });
+  if (isFilled) {
+    const base = [rimR - halfThickness, 0].map((r) => ({ r, y: 0, nr: 0, ny: -1 }));
+    return [...over(1), ...rim.slice(1), ...base];
+  }
   return [...over(1), ...rim.slice(1, -1), ...over(-1).reverse()];
 }
 

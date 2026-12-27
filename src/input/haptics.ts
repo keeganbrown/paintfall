@@ -48,6 +48,8 @@ export function pulseOf(event: GameEvent | Cue, head: Vec3): Pulse | null {
     }
     case 'swarmBegan':
       return both(0.3, 240);
+    case 'rescued':
+      return both(0.15, 150);
     case 'levelCleared':
       return both(0.4, 120);
     case 'died':

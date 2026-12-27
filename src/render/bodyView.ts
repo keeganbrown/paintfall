@@ -47,6 +47,7 @@ import {
   placeInVr,
   placeOnFlat,
   sideOf,
+  uprightness,
 } from '../core/show/handPlacement.ts';
 import { drawShot, FULL_HOPPER, type Hopper, stepHopper } from '../core/show/hopper.ts';
 import { NO_RECOIL, type Recoil, recoilFrom, stepRecoil } from '../core/show/recoil.ts';
@@ -103,6 +104,8 @@ const WRIST = vec3(0, 0.028, 0.1);
 /** Where sleeves disappear to, from the eyes, on a flat screen. x is outward. */
 const ELBOW = vec3(0.31, -0.42, 0.16);
 const ELBOW_IN_GLIDE = vec3(0.3, -0.29, 0.12);
+/** In a view that is taller than it is wide, arms come in from the sides, clear of the buttons. */
+const UPRIGHT_ELBOW = vec3(0.55, -0.3, -0.25);
 /** Per second: how quickly it moves from one to the other. */
 const ELBOW_RATE = 10;
 
@@ -198,6 +201,7 @@ export class BodyView {
     const hasGun = name === gunHand && isGunOut(scene);
     const situation: HandSituation = {
       isGripping: player.gripping[name],
+      isSqueezing: input.hands[name].grip,
       hasGun,
       isPullingTrigger: input.hands[name].trigger,
       isGliding: player.mode === 'gliding',
@@ -265,7 +269,10 @@ export class BodyView {
   #updateSleeve(name: HandName, scene: BodyScene, hand: HandPlacement, dt: number): void {
     const state = this.#states[name];
     const { position: eye, orientation: look } = scene.input.head;
-    const wanted = outward(scene.player.mode === 'gliding' ? ELBOW_IN_GLIDE : ELBOW, name);
+    const { mode } = scene.player;
+    const wide = mode === 'gliding' ? ELBOW_IN_GLIDE : ELBOW;
+    const elbowAt = lerp(wide, UPRIGHT_ELBOW, uprightness(scene.halfWidth));
+    const wanted = outward(elbowAt, name);
     state.elbow = lerp(state.elbow, wanted, 1 - ease(1, 0, ELBOW_RATE, dt));
     this.#sleeves.reach(name, hand, add(eye, rotate(look, state.elbow)));
   }

@@ -23,6 +23,8 @@ const fingers = (
 export const RELAXED = fingers(0.3, 0.27, 0.36, 0.42, 0.46, 0.25);
 const REACHING = fingers(0.05, 0.1, 0.13, 0.16, 0.17, 0.95);
 const GRIPPING = fingers(0.45, 0.46, 0.5, 0.52, 0.52, 0.5);
+/** Closed on nothing: tighter than a hold, as nothing is in the way. */
+const EMPTY_FIST = fingers(0.78, 0.82, 0.86, 0.88, 0.9, 0);
 const HOLDING_GUN = fingers(0.42, -0.1, 0.86, 0.88, 0.9, 0);
 const PULLING_TRIGGER = 0.24;
 const GLIDING = fingers(0.02, 0.03, 0.02, 0.04, 0.06, 0.12);
@@ -38,6 +40,8 @@ const NOTICE = 3 * GRAB_REACH;
 
 export type HandSituation = Readonly<{
   isGripping: boolean;
+  /** Trying to grip, whether or not there is anything there. */
+  isSqueezing: boolean;
   hasGun: boolean;
   isPullingTrigger: boolean;
   isGliding: boolean;
@@ -53,6 +57,7 @@ export function fingersFor(hand: HandSituation): Fingers {
   if (hand.hasGun) {
     return hand.isPullingTrigger ? { ...HOLDING_GUN, index: PULLING_TRIGGER } : HOLDING_GUN;
   }
+  if (hand.isSqueezing) return EMPTY_FIST;
   if (hand.isGliding) return GLIDING;
   const idle = blendFingers(hand.holdsController ? HOLDING_CONTROLLER : RELAXED, FALLING, () =>
     smoothstep(0, 1, hand.falling),

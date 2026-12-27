@@ -38,6 +38,7 @@ const LEFT = vec3(-1, 0, 0);
 
 const IDLE: HandSituation = {
   isGripping: false,
+  isSqueezing: false,
   hasGun: false,
   isPullingTrigger: false,
   isGliding: false,
@@ -58,6 +59,15 @@ describe('fingers', () => {
     expect(reaching.spread).toBeGreaterThan(idle.spread);
     expect(curl(gripping)).toBeGreaterThan(curl(idle));
     expect(curl(gliding)).toBeLessThan(0.3);
+  });
+
+  it('make a fist when squeezed on nothing, unlike a hold, and without letting go of the gun', () => {
+    const missed: HandSituation = { ...IDLE, isSqueezing: true, holdsController: true };
+    const fist = fingersFor(missed);
+    expect(curl(fist)).toBeGreaterThan(curl(fingersFor({ ...IDLE, holdsController: true })) + 1.2);
+    expect(curl(fist)).toBeGreaterThan(curl(fingersFor({ ...missed, isGripping: true })) + 1);
+    expect(stepDip(0, missed, 1)).toBeCloseTo(0);
+    expect(fingersFor({ ...missed, hasGun: true })).toEqual(fingersFor({ ...IDLE, hasGun: true }));
   });
 
   it('move smoothly, and arrive', () => {
@@ -147,6 +157,19 @@ describe('hands on a flat screen', () => {
         const { position } = place('right', pose, flat(sway, halfWidth));
         expect(across(position, halfWidth)).toBeLessThan(1.15);
       }
+    }
+  });
+
+  it('stay above the buttons of a phone held upright', () => {
+    const PHONE = 0.355;
+    /** The top of the Jump button, below the middle of the view, one metre away. */
+    const BUTTONS = 0.385;
+    /** From the middle of the fist to the heel of the gun. */
+    const HANDLE = 0.06;
+    for (const name of ['left', 'right'] as const) {
+      const { position } = placeOnFlat(name, 'resting', true, WALL, flat(STILL, PHONE));
+      const seen = sub(position, RESTING_INPUT.head.position);
+      expect((HANDLE - seen.y) / -seen.z).toBeLessThan(BUTTONS);
     }
   });
 

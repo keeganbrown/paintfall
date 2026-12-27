@@ -48,6 +48,27 @@ export function dustRing(drop: Drop, strength: number, rng: Rng): Particle[] {
   });
 }
 
+/** Landing slower than this, as from any jump, raises nothing. */
+const SOFT_LANDING = 6;
+const HARD_LANDING = 16;
+const LANDING_PUFFS = 14;
+
+/** Dust thrown out from under a player's feet by landing at `speed`. */
+export function landingRing(feet: Vec3, speed: number, rng: Rng): Particle[] {
+  const force = clamp((speed - SOFT_LANDING) / (HARD_LANDING - SOFT_LANDING), 0, 1);
+  if (force === 0) return [];
+  return Array.from({ length: LANDING_PUFFS }, (_, i) => {
+    const { outward } = curveAt(1, ((i + rng.range(0, 0.7)) / LANDING_PUFFS) * 2 * Math.PI);
+    return {
+      position: add(feet, scale(outward, 0.35)),
+      velocity: scale(outward, rng.range(2.5, 3.6) * (0.6 + 0.8 * force)),
+      size: rng.range(0.6, 1) * (0.6 + 0.5 * force),
+      life: rng.range(0.6, 0.9),
+      strength: 0.35 + 0.45 * force,
+    };
+  });
+}
+
 const baseOf = ({ solids, at }: Drop): readonly Footprint[] => {
   const patches = footprintsOf(solids);
   const touching = patches.filter(({ bottom }) => bottom < at.y + BASE_DEPTH);

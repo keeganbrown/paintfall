@@ -100,8 +100,12 @@ const GLIDING_AT = vec3(0.52, -0.18, -0.5);
 const NARROWEST_REST = 0.62;
 const NARROWEST_WING = 0.8;
 
-/** They are also held further off, so as not to fill it. */
-const SHRINK = 0.45;
+/**
+ * A phone held upright has its buttons at the bottom, where hands would otherwise be. There they are
+ * held further off, and no lower than this many metres for each metre away.
+ */
+const UPRIGHT_AWAY = 0.85;
+const UPRIGHT_LOWEST = 0.27;
 
 const EMPTY = multiply(fromYawPitch(16 * DEGREES, 2 * DEGREES), rollBy(14 * DEGREES));
 const READY = multiply(fromYawPitch(6 * DEGREES, 50 * DEGREES), rollBy(-12 * DEGREES));
@@ -119,6 +123,9 @@ export type FlatView = Readonly<{
   /** Half the width of the view, one metre away. */
   halfWidth: number;
 }>;
+
+/** From 0 for a wide window to 1 for one that is much taller than it is wide. */
+export const uprightness = (halfWidth: number): number => 1 - smoothstep(0.45, 0.8, halfWidth);
 
 /** On a flat screen, hands are arranged to be seen, and need not be where the rules have them. */
 export function placeOnFlat(
@@ -138,10 +145,12 @@ export function placeOnFlat(
     return { position: input.hands[name].position, aim, glove: palmOn(hold, side) };
   }
 
-  const away = 1 + SHRINK * (1 - Math.min(1, halfWidth));
+  const upright = uprightness(halfWidth);
+  const away = 1 + UPRIGHT_AWAY * upright;
   const place = (at: Vec3, turned: Quat, narrowest: number): HandPlacement => {
     const x = side * Math.min(at.x, -at.z * halfWidth * narrowest);
-    const offset = scale(add(vec3(x, at.y, at.z), swayOf(sway, side, hasGun)), away);
+    const y = at.y + upright * Math.max(0, at.z * UPRIGHT_LOWEST - at.y);
+    const offset = scale(add(vec3(x, y, at.z), swayOf(sway, side, hasGun)), away);
     return {
       position: add(eye, rotate(multiply(look, lag), offset)),
       aim,

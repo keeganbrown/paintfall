@@ -182,7 +182,7 @@ export class App {
     this.#makeFelt(event);
     const head = headPosition(this.game.player, this.#input);
     this.#body.react(event);
-    this.#effects.react(event, head);
+    this.#effects.react(event, head, this.game.player.origin);
     this.#flatCamera.react(event, head, this.game.player.yaw);
     if (event.type === 'levelStarted') {
       this.#replaceLevel(event.level);

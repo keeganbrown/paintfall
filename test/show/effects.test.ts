@@ -3,7 +3,7 @@ import { dot, sub, UP, type Vec3, vec3 } from '../../src/core/math.ts';
 import { createRng } from '../../src/core/rng.ts';
 import type { Particle } from '../../src/core/show/particles.ts';
 import { splash } from '../../src/core/show/splash.ts';
-import { dustRing, heft, nearness } from '../../src/core/show/touchdown.ts';
+import { dustRing, heft, landingRing, nearness } from '../../src/core/show/touchdown.ts';
 import type { Drop } from '../../src/core/world/skyfall.ts';
 import { type Solid, solidDistance } from '../../src/core/world/solids.ts';
 
@@ -61,5 +61,26 @@ describe('dust from a landing', () => {
     expect(nearness(landing(slab), vec3(12, 2, 0))).toBe(1);
     expect(nearness(landing(slab), vec3(40, 2, 0))).toBeLessThan(0.6);
     expect(nearness(landing(slab), vec3(90, 2, 0))).toBe(0);
+  });
+});
+
+describe('dust from the player landing', () => {
+  const FEET = vec3(1, 2, 3);
+  const JUMP_LANDING = 4.2;
+  const total = (speed: number): number =>
+    landingRing(FEET, speed, createRng(3)).reduce((sum, { strength = 1 }) => sum + strength, 0);
+
+  it('is not raised by jumps, and grows with speed', () => {
+    expect(total(JUMP_LANDING)).toBe(0);
+    expect(total(9)).toBeGreaterThan(0);
+    expect(total(15)).toBeGreaterThan(total(9));
+  });
+
+  it('spreads along the ground away from the feet', () => {
+    for (const { position, velocity } of landingRing(FEET, 12, createRng(3))) {
+      expect(position.y).toBe(FEET.y);
+      expect(velocity.y).toBe(0);
+      expect(dot(velocity, sub(position, FEET))).toBeGreaterThan(0);
+    }
   });
 });

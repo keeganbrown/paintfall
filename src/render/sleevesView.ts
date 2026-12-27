@@ -56,7 +56,7 @@ function createSleeve(hand: HandName): BufferGeometry {
     slice(0.001, 0.0298, 0.0248),
     slice(0.03, 0.0296, 0.0246),
   ];
-  return tube([...outside, ...hem], SIDES);
+  return tube([slice(LENGTH, 0, 0), ...outside, ...hem], SIDES);
 }
 
 /**

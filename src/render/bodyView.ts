@@ -37,6 +37,7 @@ import {
 import {
   applyHandover,
   beginHandover,
+  elbowFor,
   type FlatPose,
   fallingShare,
   type Handover,
@@ -91,15 +92,25 @@ const RECOIL_PITCH = 0.13;
 const VR_RECOIL_SHARE = 0.5;
 
 const UNFOLD: Springiness = { rate: 9.5, damping: 0.72 };
-/** Where wings are sewn on, from the eyes. x is outward. */
-const SHOULDER = vec3(0.19, -0.22, 0.04);
-const HIP = vec3(0.17, -0.78, 0);
-/** Metres that the wings reach ahead of the arms, to be seen at the edge of a headset's view. */
-const VR_BOW = 0.28;
-/** On a flat screen, which sees little to the sides, wings hang further forward to be in view. */
-const FLAT_HIP = vec3(0.02, -0.5, -0.5);
-/** From the middle of the fist back to the cuff. */
-const WRIST = vec3(0, 0.028, 0.1);
+/**
+ * How wings are cut: the front corner beside the body, from the eyes, and the tip, from the hand. x is
+ * outward. A flat screen sees little to its sides, so there they are swept forward to be in view.
+ */
+type WingShape = Readonly<{ root: Vec3; tip: Vec3; bow: number; rootChord: number }>;
+const WINGS_IN_VR: WingShape = {
+  root: vec3(0.14, -0.36, -0.14),
+  tip: vec3(0.32, 0.03, 0.2),
+  bow: 0.16,
+  rootChord: 0.75,
+};
+const WINGS_ON_FLAT: WingShape = {
+  root: vec3(0.13, -0.42, -0.42),
+  tip: vec3(0.4, 0.03, 0.22),
+  bow: 0.02,
+  rootChord: 0.8,
+};
+/** From the middle of the fist to the wing it holds. */
+const WING_FROM_HAND = vec3(0, -0.03, -0.03);
 
 /** Where sleeves disappear to, from the eyes, on a flat screen. x is outward. */
 const ELBOW = vec3(0.31, -0.42, 0.16);
@@ -274,7 +285,8 @@ export class BodyView {
     const elbowAt = lerp(wide, UPRIGHT_ELBOW, uprightness(scene.halfWidth));
     const wanted = outward(elbowAt, name);
     state.elbow = lerp(state.elbow, wanted, 1 - ease(1, 0, ELBOW_RATE, dt));
-    this.#sleeves.reach(name, hand, add(eye, rotate(look, state.elbow)));
+    const elbow = add(eye, rotate(look, state.elbow));
+    this.#sleeves.reach(name, hand, elbowFor(hand, elbow));
   }
 
   #updateGun({ player, isInVr, rise }: BodyScene, dt: number): void {
@@ -296,24 +308,21 @@ export class BodyView {
     this.#gun.fill(this.#paint, this.#hopper);
   }
 
-  #updateWings({ input, player, time, isInVr }: BodyScene): void {
+  #updateWings({ input, player, time, isInVr, halfWidth }: BodyScene): void {
     const { position: eye, orientation } = input.head;
-    const wrists = { left: this.#wristOf('left'), right: this.#wristOf('right') };
-    const facing = isInVr ? squareTo(wrists.left, wrists.right) : orientation;
+    const { left, right } = this.#states;
+    const facing = isInVr ? squareTo(left.shown.position, right.shown.position) : orientation;
+    const { root, tip, bow, rootChord } = isInVr ? WINGS_IN_VR : WINGS_ON_FLAT;
+    const nearRoot = isInVr ? root : { ...root, x: root.x * Math.min(1, halfWidth) };
     for (const name of HAND_NAMES) {
-      const { shoulder, wrist, hip } = this.#wings.cornersOf(name);
-      const hang = (at: Vec3): Vec3 => add(eye, rotate(facing, at));
-      setVector(shoulder, isInVr ? hang(outward(SHOULDER, name)) : hang(this.#states[name].elbow));
-      setVector(hip, hang(outward(isInVr ? HIP : FLAT_HIP, name)));
-      setVector(wrist, wrists[name]);
+      const corners = this.#wings.cornersOf(name);
+      const hand = add(this.#states[name].shown.position, rotate(facing, WING_FROM_HAND));
+      setVector(corners.root, add(eye, rotate(facing, outward(nearRoot, name))));
+      setVector(corners.hand, hand);
+      setVector(corners.tip, add(hand, rotate(facing, outward(tip, name))));
     }
-    setVector(this.#wings.bow, rotate(facing, vec3(0, 0, isInVr ? -VR_BOW : 0)));
+    this.#wings.cut({ ahead: rotate(facing, FORWARD), bow, rootChord });
     this.#wings.update(this.#open.value, length(player.velocity) / GLIDE_SPEED, time);
-  }
-
-  #wristOf(name: HandName): Vec3 {
-    const { position, glove } = this.#states[name].shown;
-    return add(position, rotate(glove, WRIST));
   }
 }
 

@@ -5,8 +5,10 @@ import {
   clamp,
   conjugate,
   dot,
+  FORWARD,
   facing,
   fromYawPitch,
+  length,
   lerp,
   multiply,
   normalize,
@@ -175,6 +177,22 @@ export const fallingShare = ({ float }: Sway): number => smoothstep(0, 1, float.
 
 const averageHeight = ({ hands }: BodyInput): number =>
   (hands.left.position.y + hands.right.position.y) / 2;
+
+/** As far as a wrist can bend, in radians, before the sleeve over it would be wrung thin. */
+const MOST_BENT = 70 * DEGREES;
+/** Arms are never drawn shorter than this, so that their far ends stay out of sight. */
+const SHORTEST_ARM = 0.55;
+
+/** Where to end an arm that should come from `elbow`, without bending the wrist too far. */
+export function elbowFor({ position, glove }: HandPlacement, elbow: Vec3): Vec3 {
+  const reach = sub(position, elbow);
+  const pointing = rotate(glove, FORWARD);
+  const straight = normalize(reach, pointing);
+  const across = normalize(addScaled(straight, pointing, -dot(straight, pointing)));
+  const bend = Math.min(MOST_BENT, Math.acos(clamp(dot(straight, pointing), -1, 1)));
+  const forearm = add(scale(pointing, Math.cos(bend)), scale(across, Math.sin(bend)));
+  return addScaled(position, forearm, -Math.max(SHORTEST_ARM, length(reach)));
+}
 
 /** Metres that pushing off a jump leaves the hands behind. */
 const PUSH_OFF_DROP = 0.12;

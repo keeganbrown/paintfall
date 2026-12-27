@@ -11,6 +11,7 @@ import {
   RGBAFormat,
   RGBAIntegerFormat,
   ShaderMaterial,
+  Sphere,
   SphereGeometry,
   UnsignedShortType,
   Vector3,
@@ -24,7 +25,7 @@ import {
 } from '../core/paint/splatStore.ts';
 import type { Level } from '../core/world/level.ts';
 import { type Drop, heightOf, type Skyfall } from '../core/world/skyfall.ts';
-import type { Solid } from '../core/world/solids.ts';
+import { type Solid, solidBounds } from '../core/world/solids.ts';
 import { paintFragmentShader, paintVertexShader } from './paintShader.ts';
 import { createPaletteTexture } from './palette.ts';
 import { ShadowUniforms } from './shadowUniforms.ts';
@@ -80,12 +81,14 @@ export class WorldView {
     uniforms.uGridOrigin.value.set(gridOrigin.x, gridOrigin.y, gridOrigin.z);
     uniforms.uGridSize.value.set(gridSize.x, gridSize.y, gridSize.z);
     const parts = [
-      ...solids.map((solid) => toGeometry(solid, PERMANENT)),
+      ...highestFirst(solids).map((solid) => toGeometry(solid, PERMANENT)),
       ...shapes.flatMap((shape, i) => shape.map((solid) => toGeometry(solid, i + 1))),
     ];
     this.mesh = new Mesh(mergeGeometries(parts), material);
     // Hands, gun and door go first, so that nothing is spent on what is behind them.
     this.mesh.renderOrder = 1;
+    // Three.js works this out from every corner, only to sort by it.
+    this.mesh.geometry.boundingSphere = new Sphere();
     // Shapes are modelled at the origin and placed by the shader, so three.js cannot judge this.
     this.mesh.frustumCulled = false;
   }
@@ -131,6 +134,15 @@ export class WorldView {
     this.#pieces.dispose();
   }
 }
+
+/**
+ * What stands on an island hides a lot of it, and an island hides its own underside. Drawing in this
+ * order, whatever is hidden costs next to nothing.
+ */
+const highestFirst = (solids: readonly Solid[]): readonly Solid[] => {
+  const topOf = new Map(solids.map((solid) => [solid, solidBounds(solid).max.y]));
+  return [...solids].sort((a, b) => (topOf.get(b) as number) - (topOf.get(a) as number));
+};
 
 function markDirty(texture: DataTexture, ranges: readonly DirtyRange[]): void {
   if (ranges.length === 0) return;

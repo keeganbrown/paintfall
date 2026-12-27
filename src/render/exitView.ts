@@ -23,6 +23,7 @@ import {
 import { distanceBetween, type Vec3 } from '../core/math.ts';
 import { createDoorFrame, type Plaque, THRESHOLD } from './doorFrame.ts';
 import { prefersReducedMotion } from './motionPreference.ts';
+import { createNoiseTexture } from './noiseTexture.ts';
 import { INK } from './palette.ts';
 import { portalFragmentShader, portalVertexShader } from './portalShader.ts';
 import { SmokeView } from './smokeView.ts';
@@ -109,6 +110,7 @@ function createPortalMaterial(): ShaderMaterial {
       uShare: { value: 0 },
       uVisibility: { value: 0 },
       uNearness: { value: 0 },
+      uNoise: { value: createNoiseTexture() },
     },
   });
 }

@@ -155,16 +155,14 @@ export class BlobsView {
     if (this.#count === CAPACITY) return;
     const i = this.#count++;
     const speed = Math.max(length(velocity), 1e-6);
-    this.#place.set([x, y, z, radius], 4 * i);
-    this.#motion.set(
-      [
-        velocity.x / speed,
-        velocity.y / speed,
-        velocity.z / speed,
-        Math.min(MAX_STRETCH, stretch * speed),
-      ],
-      4 * i,
-    );
+    this.#place[4 * i] = x;
+    this.#place[4 * i + 1] = y;
+    this.#place[4 * i + 2] = z;
+    this.#place[4 * i + 3] = radius;
+    this.#motion[4 * i] = velocity.x / speed;
+    this.#motion[4 * i + 1] = velocity.y / speed;
+    this.#motion[4 * i + 2] = velocity.z / speed;
+    this.#motion[4 * i + 3] = Math.min(MAX_STRETCH, stretch * speed);
     paintColor(hue, this.#color).toArray(this.#hues, 3 * i);
   }
 }

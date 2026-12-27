@@ -65,6 +65,8 @@ export class WorldView {
   readonly #cells: DataTexture;
   readonly #splats: DataTexture;
   readonly #pieces: DataTexture;
+  /** How many of the pieces, which all take as long to fall, have nothing more to show. */
+  #settled = 0;
 
   constructor({ solids, shapes }: Level, paint: SplatStore) {
     this.#paint = paint;
@@ -82,6 +84,8 @@ export class WorldView {
       ...shapes.flatMap((shape, i) => shape.map((solid) => toGeometry(solid, i + 1))),
     ];
     this.mesh = new Mesh(mergeGeometries(parts), material);
+    // Hands, gun and door go first, so that nothing is spent on what is behind them.
+    this.mesh.renderOrder = 1;
     // Shapes are modelled at the origin and placed by the shader, so three.js cannot judge this.
     this.mesh.frustumCulled = false;
   }
@@ -95,8 +99,12 @@ export class WorldView {
    * the piece that will land on the player unless they move.
    */
   update({ drops, falling }: Skyfall, time: number, threat: Drop | null): void {
-    for (const drop of drops) this.#place(drop, time);
-    this.#pieces.needsUpdate = true;
+    for (let i = this.#settled; i < drops.length; i++) {
+      const drop = drops[i] as Drop;
+      this.#place(drop, time);
+      if (time > drop.startedAt + drop.fallTime + SETTLE_TIME) this.#settled = i + 1;
+      this.#pieces.needsUpdate = true;
+    }
     shadows.update(falling, time, threat);
     uniforms.uTime.value = time;
 
@@ -129,6 +137,16 @@ function markDirty(texture: DataTexture, ranges: readonly DirtyRange[]): void {
   texture.needsUpdate = true;
 }
 
+/**
+ * Memory on the GPU starts out all zero, as a new store does. Naming a part of the texture keeps the
+ * rest, megabytes of it, from being sent there for nothing.
+ */
+function leaveBlank(texture: DataTexture): DataTexture {
+  texture.addUpdateRange(0, 4);
+  texture.needsUpdate = true;
+  return texture;
+}
+
 const rowsOf = (data: { length: number }): number => data.length / (TEXTURE_WIDTH * 4);
 
 function createCellTexture({ cellData }: SplatStore): DataTexture {
@@ -140,20 +158,13 @@ function createCellTexture({ cellData }: SplatStore): DataTexture {
     UnsignedShortType,
   );
   texture.internalFormat = 'RGBA16UI';
-  texture.needsUpdate = true;
-  return texture;
+  return leaveBlank(texture);
 }
 
 function createSplatTexture({ splatData }: SplatStore): DataTexture {
-  const texture = new DataTexture(
-    splatData,
-    TEXTURE_WIDTH,
-    rowsOf(splatData),
-    RGBAFormat,
-    FloatType,
+  return leaveBlank(
+    new DataTexture(splatData, TEXTURE_WIDTH, rowsOf(splatData), RGBAFormat, FloatType),
   );
-  texture.needsUpdate = true;
-  return texture;
 }
 
 /** See `uPieces` in the shader for the layout. */
@@ -161,7 +172,9 @@ function createPieceTexture(count: number): DataTexture {
   const width = count + 1;
   const data = new Float32Array(width * 2 * 4);
   data.set([0, 0, 1, 0], (width + PERMANENT) * 4);
-  return new DataTexture(data, width, 2, RGBAFormat, FloatType);
+  const texture = new DataTexture(data, width, 2, RGBAFormat, FloatType);
+  texture.needsUpdate = true;
+  return texture;
 }
 
 /** Tags every vertex with the column that says where it goes. */

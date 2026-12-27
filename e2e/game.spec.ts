@@ -105,6 +105,41 @@ test.describe('in VR', () => {
     expect(higher?.feet.y).toBeCloseTo(1.6, 1);
   });
 
+  test('a hand feels a wall come within reach, once, and then the grip', async ({ page }) => {
+    await page.goto(`/?agent=vr&seed=${WALL_SEED}`);
+    await page.waitForFunction(() => window.pilot !== undefined);
+    const felt = await drive(page, async (pilot) => {
+      const { xr } = navigator;
+      if (!xr) throw new Error('No emulated headset');
+      const requestSession = xr.requestSession.bind(xr);
+      let session: XRSession | undefined;
+      xr.requestSession = async (mode, options) => {
+        session = await requestSession(mode, options);
+        return session;
+      };
+      await pilot.enterVr();
+      const pulses: number[] = [];
+      for (const { handedness, gamepad } of session?.inputSources ?? []) {
+        const motor = gamepad?.hapticActuators?.[0];
+        if (!motor || handedness !== 'right') continue;
+        motor.pulse = async (strength) => pulses.push(strength) > 0;
+      }
+      await pilot.move({ head: { yaw: 90 } });
+      await pilot.move({ walk: { y: 1 } }, 1.2);
+      await pilot.move({ walk: { y: 0 } }, 0.1);
+      pulses.length = 0;
+      const x = -(pilot.probe() ?? 0);
+      await pilot.move({ right: { x, y: 1.8, z: -0.15 } }, 0.2);
+      await pilot.run(0.5);
+      const reaching = [...pulses];
+      await pilot.move({ right: { grip: true } }, 0.1);
+      return { reaching, gripping: pulses.slice(reaching.length) };
+    });
+    expect(felt.reaching).toHaveLength(1);
+    expect(felt.gripping).toHaveLength(1);
+    expect(felt.gripping[0]).toBeGreaterThan(2 * (felt.reaching[0] ?? 1));
+  });
+
   test('runs when the stick is clicked, until it is let go', async ({ page }) => {
     await open(page, 'vr', 3);
     const speeds = await drive(page, async (pilot) => {
@@ -227,11 +262,13 @@ test.describe('on a flat screen', () => {
     /** Loudness of the fall and of the landing, for a listener this many metres away. */
     const listen = (metres: number): Promise<{ falling: number; landing: number }> =>
       page.evaluate(async (metres) => {
-        const path = '/src/audio/skySound.ts';
-        const { SkySound } = (await import(path)) as typeof import('../src/audio/skySound.ts');
+        const [stagePath, skyPath] = ['/src/audio/stage.ts', '/src/audio/skySound.ts'];
+        const { Stage } = (await import(stagePath)) as typeof import('../src/audio/stage.ts');
+        const { SkySound } = (await import(skyPath)) as typeof import('../src/audio/skySound.ts');
         const [fallTime, seconds, rate] = [3, 5, 24000];
         const context = new OfflineAudioContext(2, seconds * rate, rate);
-        const sound = new SkySound(context);
+        const stage = new Stage(context);
+        const sound = new SkySound(stage);
         const half = { x: 1, y: 2, z: 1 };
         const drop = {
           ...{ shape: 0, at: { x: 0, y: 0, z: 0 }, startedAt: 0, fallTime, paintBefore: 0 },
@@ -242,7 +279,8 @@ test.describe('on a flat screen', () => {
         const facing = { x: 0, y: 0, z: 0, w: 1 };
         const update = (time: number) => {
           if (time >= fallTime) sky.falling = [];
-          sound.update(sky, time, head, facing);
+          stage.listenFrom(head, facing);
+          sound.update(sky, time);
         };
         update(0);
         for (let time = 0.05; time < seconds; time += 0.05) {

@@ -80,9 +80,3 @@ function readHand(
     trigger: isPressed(source, TRIGGER),
   };
 }
-
-export function pulseHand(session: XRSession, hand: HandName, strength: number, ms: number): void {
-  for (const source of session.inputSources) {
-    if (source.handedness === hand) source.gamepad?.hapticActuators?.[0]?.pulse(strength, ms);
-  }
-}

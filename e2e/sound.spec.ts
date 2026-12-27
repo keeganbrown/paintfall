@@ -1,0 +1,215 @@
+import { expect, type Page, test } from '@playwright/test';
+import type { GameEvent } from '../src/core/game.ts';
+import type { Cue } from '../src/core/player/senses.ts';
+import {
+  biggestJump,
+  brightness,
+  cut,
+  loudest,
+  loudnessOverTime,
+  median,
+  type Noticed,
+  peakOf,
+  playGame,
+  type Recording,
+  record,
+} from './listening.ts';
+
+test.beforeEach(({ page }) => page.goto('/?agent=flat&seed=3').then(() => {}));
+
+const FAR_AWAY = 500;
+type Scene = Partial<{ exit: number; airspeed: number; doom: number }>;
+
+/** What standing in an empty world sounds like, once it has settled down. */
+async function surroundings(page: Page, scene: Scene): Promise<Recording> {
+  const recording = await record(
+    page,
+    7,
+    ({ stage, Soundscape, eachFrame }, { exit, airspeed, doom }) => {
+      const soundscape = new Soundscape(stage);
+      const level = { number: 1, exit: { x: 0, y: 0, z: -exit } } as Parameters<
+        typeof soundscape.update
+      >[0]['level'];
+      const sky = { falling: [] } as unknown as Parameters<typeof soundscape.update>[0]['sky'];
+      const head = { x: 0, y: 1.6, z: 0 };
+      const ahead = { x: 0, y: 0, z: 0, w: 1 };
+      eachFrame((time) =>
+        soundscape.update({ level, sky, levelTime: time, doom }, head, ahead, airspeed),
+      );
+    },
+    { exit: FAR_AWAY, airspeed: 0, doom: 0, ...scene },
+  );
+  return cut(recording, 4, 7);
+}
+
+const REPEATS = 5;
+
+/** Plays an event several times over, in the middle of each second. */
+const recordEvent = (page: Page, event: GameEvent | Cue): Promise<Recording> =>
+  record(
+    page,
+    REPEATS,
+    ({ stage, Kit, soundsOf, eachFrame }, event) => {
+      const kit = new Kit(stage);
+      let played = 0;
+      eachFrame((time) => {
+        if (time < played + 0.5) return;
+        played++;
+        for (const { recipe, ...playing } of soundsOf(event)) kit.play(recipe, playing);
+      });
+    },
+    event,
+  );
+
+test('what the player does is heard in proportion, and never harshly', async ({ page }) => {
+  const at = { x: 0, y: 0, z: -3 };
+  const events = {
+    shot: { type: 'fired', hand: 'right', hue: 0 },
+    splat: { type: 'splatted', position: at, normal: at, radius: 0.65, hue: 0 },
+    walk: { type: 'footfall', foot: 'left', vigour: 0.54 },
+    run: { type: 'footfall', foot: 'left', vigour: 1 },
+    grip: { type: 'gripped', hand: 'left' },
+    jump: { type: 'jumped' },
+    softLanding: { type: 'landed', speed: 1 },
+    hardLanding: { type: 'landed', speed: 16 },
+    throw: { type: 'thrown', speed: 7 },
+    wings: { type: 'glideStarted' },
+    warning: { type: 'warned', secondsLeft: 0.5 },
+    arrival: { type: 'levelCleared', level: 1 },
+    laterArrival: { type: 'levelCleared', level: 12 },
+    crushed: { type: 'died', level: 1, cause: 'crushed' },
+  } as const satisfies Record<string, GameEvent | Cue>;
+  const loudness = {} as Record<keyof typeof events, number>;
+  for (const [name, event] of Object.entries(events)) {
+    const recording = await recordEvent(page, event);
+    const plays = Array.from({ length: REPEATS }, (_, i) => cut(recording, i, i + 1));
+    const typical = median(plays.map((play) => loudest(play)));
+    loudness[name as keyof typeof events] = typical;
+    expect(peakOf(recording), `${name} leaves headroom`).toBeLessThan(0.95);
+    expect(typical, `${name} can be heard`).toBeGreaterThan(-42);
+    expect(brightness(recording), `${name} is not shrill`).toBeLessThan(3000);
+  }
+  expect(loudness.run).toBeGreaterThan(loudness.walk + 2);
+  expect(loudness.hardLanding).toBeGreaterThan(loudness.softLanding + 6);
+  for (const own of ['shot', 'splat', 'walk', 'run', 'grip', 'jump', 'throw'] as const) {
+    expect(loudness.warning, `a warning over a ${own}`).toBeGreaterThan(loudness[own] + 2);
+    expect(loudness.crushed, `being crushed over a ${own}`).toBeGreaterThan(loudness[own] + 8);
+  }
+  expect(Math.abs(loudness.arrival - loudness.laterArrival)).toBeLessThan(3);
+});
+
+test('no two shots are quite alike, and a burst is softer than its first', async ({ page }) => {
+  const burst = await record(
+    page,
+    2,
+    ({ stage, Kit, soundsOf, eachFrame }) => {
+      const kit = new Kit(stage);
+      // The browser's limiter takes a moment to settle when a recording starts.
+      let next = 0.2;
+      eachFrame((time) => {
+        if (time < next) return;
+        next += 0.14;
+        for (const { recipe, ...playing } of soundsOf({ type: 'fired', hand: 'left', hue: 0 })) {
+          kit.play(recipe, playing);
+        }
+      });
+    },
+    null,
+  );
+  const shots = Array.from({ length: 12 }, (_, i) => cut(burst, 0.2 + i * 0.14, 0.34 + i * 0.14));
+  const [first, ...rest] = shots.map(peakOf);
+  expect(first).toBeGreaterThan(1.2 * median(rest));
+  expect(Math.max(...rest)).toBeGreaterThan(1.15 * Math.min(...rest));
+});
+
+test('the wind is silent at rest, and swells and brightens with speed', async ({ page }) => {
+  const [still, gliding, falling] = [
+    await surroundings(page, {}),
+    await surroundings(page, { airspeed: 13 }),
+    await surroundings(page, { airspeed: 30 }),
+  ];
+  expect(loudest(still)).toBeLessThan(-55);
+  expect(loudest(still)).toBeGreaterThan(-80);
+  expect(loudest(gliding)).toBeGreaterThan(loudest(still) + 15);
+  expect(loudest(falling)).toBeGreaterThan(loudest(gliding) + 8);
+  expect(brightness(falling)).toBeGreaterThan(1.3 * brightness(gliding));
+
+  const doomed = await surroundings(page, { airspeed: 30, doom: 1 });
+  expect(brightness(doomed)).toBeLessThan(0.5 * brightness(falling));
+});
+
+test('the door hums louder the nearer it is', async ({ page }) => {
+  const [near, middle, far] = [
+    await surroundings(page, { exit: 4 }),
+    await surroundings(page, { exit: 15 }),
+    await surroundings(page, { exit: 50 }),
+  ].map((recording) => median(loudnessOverTime(recording)));
+  expect(near).toBeGreaterThan((middle ?? 0) + 5);
+  expect(middle).toBeGreaterThan((far ?? 0) + 5);
+  expect(near).toBeLessThan(-28);
+});
+
+/** Pieces that all land beside the listener after two seconds, or vanish along with their level. */
+const recordPieces = (
+  page: Page,
+  scene: { pieces: number; isReplaced: boolean },
+): Promise<Recording> =>
+  record(
+    page,
+    3,
+    ({ stage, SkySound, eachFrame }, { pieces, isReplaced }) => {
+      const sound = new SkySound(stage);
+      const half = { x: 2, y: 2, z: 2 };
+      const falling = Array.from({ length: pieces }, (_, i) => {
+        const at = { x: 4 * Math.cos(i), y: 0, z: 4 * Math.sin(i) };
+        const solids = [{ kind: 'box', center: { ...at, y: 2 }, half, yaw: 0 }] as const;
+        return { shape: 0, at, startedAt: 0, fallTime: isReplaced ? 4 : 2, paintBefore: 0, solids };
+      });
+      const sky = { falling };
+      eachFrame((time) => {
+        stage.listenFrom({ x: 0, y: 1.6, z: 0 }, { x: 0, y: 0, z: 0, w: 1 });
+        if (time < 2) sound.update(sky, time);
+        else sound.update(isReplaced ? { falling: [] } : Object.assign(sky, { falling: [] }), time);
+      });
+    },
+    scene,
+  );
+
+test('ten pieces landing at once do not distort', async ({ page }) => {
+  const crash = await recordPieces(page, { pieces: 10, isReplaced: false });
+  expect(peakOf(crash)).toBeLessThan(0.99);
+  expect(loudest(cut(crash, 2, 2.5))).toBeGreaterThan(-18);
+});
+
+test('falling sounds fade out without a click when their level ends', async ({ page }) => {
+  const recording = await recordPieces(page, { pieces: 3, isReplaced: true });
+  const [during, ending, after] = [
+    cut(recording, 1.5, 1.95),
+    cut(recording, 1.98, 2.3),
+    cut(recording, 2.9, 3),
+  ];
+  expect(biggestJump(ending)).toBeLessThan(1.5 * biggestJump(during));
+  expect(loudest(after)).toBeLessThan(loudest(during) - 15);
+});
+
+test('half a minute of level 10 stays clean, and warnings stand out', async ({ page }) => {
+  const [seconds, game] = [32, { seed: 7, level: 10 }];
+  const everything = await record(page, seconds, playGame, game);
+  const warnings = await record(page, seconds, playGame, { ...game, only: 'warned' });
+  expect(peakOf(everything)).toBeLessThan(0.95);
+
+  const levels = loudnessOverTime(everything).sort((a, b) => a - b);
+  expect(median(levels), 'mostly quiet').toBeLessThan(-25);
+  expect(levels.at(-1), 'never deafening').toBeLessThan(-12);
+
+  const warned = (everything.log as Noticed[]).filter(({ type }) => type === 'warned');
+  expect(warned.length).toBeGreaterThan(3);
+  // The warning is made of two bands of pitch. In one or the other, it should be most of what is heard.
+  const shares = warned.map(({ time }) => {
+    const [warning, all] = [warnings, everything].map((part) => cut(part, time, time + 0.2));
+    if (!warning || !all) throw new Error('Nothing was recorded');
+    const share = (from: number, to: number) => loudest(warning, from, to) - loudest(all, from, to);
+    return Math.max(share(150, 300), share(500, 900));
+  });
+  expect(median(shares)).toBeGreaterThan(-3);
+});

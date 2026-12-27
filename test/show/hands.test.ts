@@ -220,13 +220,17 @@ describe('sway', () => {
     let sway = STILL;
     const strides: number[] = [];
     for (let i = 0; i < 40; i++) {
-      sway = stepSway(sway, { ...STANDING_BY, gait: { phase: (i * 0.1) % 1, vigour: 1 } }, DT);
+      sway = stepSway(
+        sway,
+        { ...STANDING_BY, gait: { ...STANDING, phase: (i * 0.1) % 1, vigour: 1 } },
+        DT,
+      );
       strides.push(sway.stride);
     }
     const wraps = strides.filter((stride, i) => i > 0 && stride < (strides[i - 1] as number));
     expect(wraps.length).toBeLessThanOrEqual(2);
     expect(Math.max(...strides)).toBeGreaterThan(0.9);
-    const still = { ...STANDING_BY, gait: { phase: 0.3, vigour: 0 } };
+    const still = { ...STANDING_BY, gait: { ...STANDING, phase: 0.3 } };
     const stopped = stepSway(sway, still, DT);
     expect(stepSway(stopped, still, DT).stride).toBeCloseTo(stopped.stride);
   });

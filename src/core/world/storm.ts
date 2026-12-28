@@ -29,7 +29,9 @@ const MAX_PIECES = 320;
 /** The last level that is only more of the same. After it, things get worse in new ways. */
 const LAST_FAIR_WARNING = 10;
 /** Volleys begin on the level after, and by the second of these are as common as they get. */
-const VOLLEYS = { from: LAST_FAIR_WARNING, to: 30, share: 0.5, fewest: 2, most: 5 };
+const VOLLEYS = { from: LAST_FAIR_WARNING, to: 30, share: 0.35, fewest: 2, most: 5 };
+/** Meanwhile, what was getting worse already does so more slowly. */
+const SLOWER = 0.4;
 /** Pieces fall this much faster, and closer together, by `to`. Then they go on getting worse, but slowly. */
 const HASTE = { from: 15, to: 30, fallTime: 0.72, interval: 0.75 };
 
@@ -40,7 +42,9 @@ function progress(levelNumber: number, { from, to }: { from: number; to: number 
 }
 
 export function stormOf(levelNumber: number): Storm {
-  const hardness = (levelNumber - 1) / (levelNumber - 1 + HALFWAY);
+  const past = Math.max(0, levelNumber - LAST_FAIR_WARNING);
+  const steps = levelNumber - past * (1 - SLOWER) - 1;
+  const hardness = steps / (steps + HALFWAY);
   const between = (from: number, to: number): number => from + (to - from) * hardness;
   // By ratio, so that the gap shortens by a similar share each level.
   const steady = GENTLEST.interval * (FIERCEST.interval / GENTLEST.interval) ** hardness;

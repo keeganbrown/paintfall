@@ -89,6 +89,8 @@ const AIMED_ATTEMPTS = 20;
 const VOLLEY_SPACING = 3.6;
 const VOLLEY_AHEAD = 1.2;
 const VOLLEY_SPREAD = 0.9;
+/** Pieces in the air that can all have shadows. */
+const MOST_AT_ONCE = 10;
 /** Spots to try for each piece of a volley before leaving a gap in it. */
 const VOLLEY_ATTEMPTS = 8;
 /** Spots to glance at per step. */
@@ -228,7 +230,8 @@ export class Skyfall {
   advance(time: number, quarry: Quarry): void {
     this.#lastTime = this.#time;
     this.#time = time;
-    if (time >= this.#nextDropAt || this.#volley.length > 0) this.#release(quarry);
+    const isDue = time >= this.#nextDropAt || this.#volley.length > 0;
+    if (isDue && this.#falling.length < MOST_AT_ONCE) this.#release(quarry);
     else this.#prepare();
     for (const drop of this.landed) this.#bodies.delete(drop);
     this.#moved = this.#falling;
@@ -427,7 +430,8 @@ export class Skyfall {
       return;
     }
     const { volleyShare } = this.#storm;
-    if (volleyShare > 0 && this.#rng.next() < volleyShare) this.#beginVolley(quarry);
+    const hasRoom = this.#falling.length + this.#storm.volleySize <= MOST_AT_ONCE;
+    if (hasRoom && volleyShare > 0 && this.#rng.next() < volleyShare) this.#beginVolley(quarry);
     this.#aimedAttemptsLeft = this.#rng.next() < this.#storm.aimedShare ? AIMED_ATTEMPTS : 0;
     // Counted from when this piece was due, not when a spot was found, so that delays do not add up.
     this.#nextDropAt += this.#storm.interval * this.#rng.range(0.7, 1.3);

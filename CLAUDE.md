@@ -47,6 +47,10 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   can shut anyone in; and no two parts leave a gap much narrower than a body. Tests hold most of this.
   How often each kind of piece falls, and how big, is balanced in `MIX` (`pieces.ts`) to keep levels as
   hard as they were tuned to be; survey the autopilot's deaths before and after changing it.
+- **Every level starts under a shelter** (`buildShelter` in `landmarks.ts`), so that nobody can be crushed
+  until they choose to leave. Pieces may land on its roof or beside it, but never under it
+  (`sparesShelter` in `placement.ts`). `test/shelter.test.ts` has people of every height stand there for
+  five minutes of the worst storms.
 - **Pieces fall from the sky** (`core/world/skyfall.ts`) and stay where they land, on the ground or on
   each other. `Skyfall.terrain` holds only what is standing still, and is what players walk on and
   climb; `Skyfall.targets` adds what is falling, for paint to hit. How often, how fast and how well

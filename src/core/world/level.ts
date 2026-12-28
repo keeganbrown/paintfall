@@ -3,6 +3,7 @@ import { createRng, type Rng } from '../rng.ts';
 import { buildIsland, groundAlong, KINDS_OF_PLACE } from './islands.ts';
 import {
   buildLaunchTower,
+  buildShelter,
   buildSummit,
   LAUNCH_TOWER_REACH,
   type Landmark,
@@ -14,6 +15,7 @@ import {
   findRest,
   type Island,
   keepsExitInView,
+  keepsStartOpen,
   keepsWayClear,
   makesPocket,
   type Shape,
@@ -81,7 +83,10 @@ export function generateLevel(seed: number, number = 1): Level {
   const route = [...launchTowers.map((tower) => tower.top), exit];
   const way = { spawn, exit, route };
 
-  const landmarks = [...launchTowers, summit].flatMap((landmark) => landmark.structure);
+  const landmarks = [
+    ...placeShelter(seed, number, spawn, exit),
+    ...[...launchTowers, summit].flatMap((landmark) => landmark.structure),
+  ];
   const grounds = layGround(rng, islands, way, number);
   const permanent = [...grounds, ...landmarks];
   const solids = [...permanent, ...scatter(rng, islands, permanent, way)];
@@ -121,6 +126,12 @@ const farEdge = (island: Island): number => island.center.z - island.halfLength;
 
 const sightLineX = (eye: Vec3, door: Vec3, z: number): number =>
   lerp(eye, door, (z - eye.z) / (door.z - eye.z)).x;
+
+/** Has dice of its own, so that the rest of the level does not depend on it. */
+function placeShelter(seed: number, number: number, spawn: Vec3, exit: Vec3): Shape {
+  const heading = Math.atan2(spawn.x - exit.x, spawn.z - exit.z);
+  return buildShelter(createRng(seed * 6151 + number), spawn, heading);
+}
 
 function placeSummit(rng: Rng, island: Island): Landmark {
   const { x, y, z } = island.center;
@@ -191,7 +202,7 @@ function scatter(rng: Rng, islands: readonly Island[], permanent: Shape, way: Wa
     for (let i = 0; i < count; i++) {
       const shape = buildPiece(rng);
       const { x, z } = spotOn(rng, island);
-      if (!keepsWayClear(shape, x, z, way)) continue;
+      if (!keepsWayClear(shape, x, z, way) || !keepsStartOpen(shape, x, z, way)) continue;
       const rest = findRest(shape, x, z, terrain, island.center.y + MAX_START_PILE);
       if (!rest?.isSteady) continue;
       if (makesPocket(shape, vec3(x, rest.height, z), terrain, way)) continue;

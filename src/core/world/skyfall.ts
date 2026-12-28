@@ -23,6 +23,7 @@ import {
   keepsWayClear,
   makesPocket,
   type Shape,
+  sparesShelter,
   spotOn,
   study,
 } from './placement.ts';
@@ -348,7 +349,11 @@ export class Skyfall {
     const { island, x, z } = spot;
     const rest = findRest(piece.shape, x, z, this.#settled, island.center.y + MAX_PILE);
     const at = vec3(x, rest?.height ?? 0, z);
-    if (!rest?.isSteady || makesPocket(piece.shape, at, this.#settled, this.#level)) {
+    const isFit =
+      rest?.isSteady &&
+      sparesShelter(piece.shape, at, this.#level) &&
+      !makesPocket(piece.shape, at, this.#settled, this.#level);
+    if (!isFit) {
       this.#refuse(piece);
       return;
     }

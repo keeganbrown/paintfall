@@ -1,11 +1,27 @@
-import { type Vec3, vec3, ZERO } from '../math.ts';
+import { add, type Vec3, vec3, ZERO } from '../math.ts';
 import type { Rng } from '../rng.ts';
-import { block, chance, drum, flight, flutesFor, moved, RISER, turned, upTo } from './masonry.ts';
+import {
+  arch,
+  block,
+  chance,
+  drum,
+  flight,
+  flutesFor,
+  LIP,
+  moved,
+  RISER,
+  spread,
+  turned,
+  upTo,
+} from './masonry.ts';
 import { FAMILIES } from './pieces.ts';
 import type { Shape } from './placement.ts';
 import type { Solid } from './solids.ts';
 
-/** The towers that lead from island to island, and the summit that the exit stands on. */
+/**
+ * The shelter that every level starts under, the towers that lead from island to island, and the summit
+ * that the exit stands on.
+ */
 export interface Landmark {
   readonly structure: Shape;
   /** Middle of the flat top. */
@@ -108,5 +124,115 @@ export function buildSummit(rng: Rng, base: Vec3, height: number): Landmark {
   return {
     structure: moved([...stagedTower(height, stages, crown, isRound), ...stair, ...cheeks], base),
     top: { ...base, y: base.y + height },
+  };
+}
+
+/** Clear height inside the shelter. Nothing that lands on its roof comes down anywhere near as far as a head. */
+export const SHELTER_HEADROOM = 3.2;
+const SHELTER = {
+  /** From the middle to each column, across and along. */
+  column: 2.05,
+  radius: 0.26,
+  beam: 0.45,
+  dome: 1.72,
+};
+
+/**
+ * Four columns and a roof, over the place where a level starts, that no piece can come through. It is the
+ * first thing there is to discover: aim straight up.
+ */
+export function buildShelter(rng: Rng, spot: Vec3, heading: number): Shape {
+  const { column, radius, beam } = SHELTER;
+  const isRound = chance(rng, 0.5);
+  const columns = [-1, 1].flatMap((x) =>
+    [-1, 1].flatMap((z) => shelterColumn(vec3(x * column, 0, z * column), radius, isRound)),
+  );
+  const half = column + radius + LIP;
+  const top = vec3(0, SHELTER_HEADROOM + beam, 0);
+  const roof = chance(rng, 0.6) ? domed(top, half) : stepped(top, half);
+  return moved(turned([...columns, ...roof], heading), spot);
+}
+
+function shelterColumn(base: Vec3, radius: number, isRound: boolean): Shape {
+  const foot = 0.22;
+  const cap = 0.18;
+  const shaft = SHELTER_HEADROOM - foot - cap;
+  const wide = radius + 0.09;
+  const middle = add(base, vec3(0, foot, 0));
+  return [
+    block(base, wide, foot, wide),
+    isRound
+      ? drum(middle, radius, shaft, { flutes: flutesFor(radius), taper: 0.88 })
+      : block(middle, 0.92 * radius, shaft, 0.92 * radius, { taper: 0.88 }),
+    block(add(middle, vec3(0, shaft, 0)), wide - 0.03, cap, wide - 0.03),
+  ];
+}
+
+const RIBS = 4;
+
+/** Open underneath, so that whoever looks up looks into a dome with ribs that meet over their head. */
+function domed(top: Vec3, half: number): Shape {
+  const { beam, dome } = SHELTER;
+  // Narrower than the dome, so that the ribs have something to stand on.
+  const opening = dome - 0.3;
+  const crown = vec3(0, top.y + 0.2 + dome, 0);
+  const middle = vec3(0, top.y + 0.2, 0);
+  return [
+    slabWithHole(vec3(0, top.y - beam, 0), half, beam, opening),
+    slabWithHole(top, half + LIP, 0.2, opening),
+    { kind: 'shell', center: middle, radius: dome, halfThickness: 0.14, halfAngle: Math.PI / 2 },
+    ...upTo(RIBS).map((i) => ({
+      ...arch(middle, dome - 0.27, dome + 0.24, 0.1),
+      yaw: (i * Math.PI) / RIBS,
+    })),
+    // Where the ribs meet, a boss hangs inside, and a finial stands outside.
+    drum(add(crown, vec3(0, -0.4, 0)), 0.3, 0.3),
+    drum(add(crown, vec3(0, 0.1, 0)), 0.3, 0.3),
+    drum(add(crown, vec3(0, 0.4, 0)), 0.2, 0.45, { taper: 0.4 }),
+  ];
+}
+
+const COFFERS = 3;
+/** Stones go this far into those they hang from, so that no groove shows between them. */
+const BEDDED = 0.06;
+
+/** A coffered ceiling, under steps that lead up to a flat top. */
+function stepped(top: Vec3, half: number): Shape {
+  const { beam } = SHELTER;
+  const rib = 0.12;
+  const spacing = (2 * (half - rib)) / COFFERS;
+  const deep = 0.2;
+  const under = vec3(0, top.y - beam, 0);
+  return [
+    block(vec3(0, top.y - beam + deep, 0), half, beam - deep, half),
+    ...spread(COFFERS + 1, spacing).flatMap((at) => [
+      block(vec3(at, under.y, 0), rib, deep + BEDDED, half),
+      block(vec3(0, under.y, at), half, deep + BEDDED, rib),
+    ]),
+    block(top, half + LIP, 0.2, half + LIP),
+    ...upTo(3).map((i) => {
+      const reach = half - 0.45 * (i + 1);
+      return block(vec3(0, top.y + 0.2 + i * RISER, 0), reach, RISER, reach);
+    }),
+  ];
+}
+
+const HOLE_FACETS = 24;
+
+/** A square slab standing on `base`, with a round hole through it. */
+function slabWithHole(base: Vec3, half: number, height: number, radius: number): Solid {
+  const corners = [
+    { x: -half, z: half },
+    { x: -half, z: -half },
+    { x: half, z: -half },
+    { x: half, z: half },
+  ];
+  const hole = upTo(HOLE_FACETS).map((i) => {
+    const angle = (2 * Math.PI * i) / HOLE_FACETS;
+    return { x: radius * Math.cos(angle), z: radius * Math.sin(angle) };
+  });
+  return {
+    ...{ kind: 'prism', center: add(base, vec3(0, height / 2, 0)) },
+    ...{ loops: [corners, hole], halfHeight: height / 2 },
   };
 }

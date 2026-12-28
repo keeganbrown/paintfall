@@ -59,14 +59,14 @@ const SIZES = { smallest: 0.67, largest: 1.32 };
 const HUGE = { share: 0.08, smallest: 1.6, largest: 2.1 };
 
 /** Every doubling in size is as likely as any other. */
-function pickSize(rng: Rng): number {
-  const { smallest, largest } = rng.next() < HUGE.share ? HUGE : SIZES;
+function pickSize(rng: Rng, hugeShare: number): number {
+  const { smallest, largest } = rng.next() < hugeShare ? HUGE : SIZES;
   return smallest * (largest / smallest) ** rng.next();
 }
 
-export function buildPiece(rng: Rng): Shape {
+export function buildPiece(rng: Rng, hugeShare = HUGE.share): Shape {
   const kind = rng.pick(DECK);
-  return buildKind(rng, kind, pickSize(rng));
+  return buildKind(rng, kind, pickSize(rng, hugeShare));
 }
 
 /** A piece of a chosen kind. `size` is 1 for a middling one. */

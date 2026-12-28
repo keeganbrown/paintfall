@@ -267,18 +267,18 @@ describe('someone who stays put', () => {
     expect(inside).toBeLessThan(35);
   });
 
-  it('is waited for outside, where there is no way in', () => {
+  it('is waited for outside, where there is no way in, but not for ever', () => {
     const swarm = createSwarm({ solids: room(0), from: 60 });
     let waiting = 0;
-    for (let time = DT; time < 40; time += DT) {
+    let time = 0;
+    while (!swarm.hasStruck && time < 60) {
+      time += DT;
       swarm.advance(time, EYES, standing());
-      expect(swarm.hasStruck).toBe(false);
-      waiting = swarm.hunters.filter(({ mood }) => mood === 'waiting').length;
+      waiting = Math.max(waiting, swarm.hunters.filter(({ mood }) => mood === 'waiting').length);
     }
-    expect(waiting).toBeGreaterThan(5);
-    for (const { at, mood } of swarm.hunters) {
-      if (mood === 'waiting') expect(distanceBetween(at, EYES)).toBeLessThan(14);
-    }
+    expect(waiting).toBeGreaterThan(2);
+    expect(time).toBeGreaterThan(15);
+    expect(time).toBeLessThan(30);
   });
 });
 

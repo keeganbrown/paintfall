@@ -80,6 +80,8 @@ const OVERHEAD = 7;
 
 /** Those that cannot get in circle this far out, and this far above whatever is in the way. */
 const CIRCLE = { radius: 2.6, above: 1.6, turns: 1.7, speed: 0.55 };
+/** Seconds that one waits there before it soaks through whatever it is, as ink does. Nowhere is safe. */
+const SOAKS_THROUGH_AFTER = 8;
 /** While nothing may touch the player, they draw back this much further. */
 const DRAWS_BACK = 9;
 
@@ -121,6 +123,8 @@ export class Hunter {
   #isFeeling = false;
   #sinceLook: number;
   #hunted = 0;
+  #waited = 0;
+  #isSoaking = false;
   #sinceMiss = 0;
   /** It cannot reach anything before it has gone this far. */
   #clearFor = 0;
@@ -193,7 +197,9 @@ export class Hunter {
       return;
     }
     if (this.mood === 'leaving' && air.time - this.leftAt >= TURNS_RED) this.mood = 'hunting';
-    if (this.mood !== 'waiting' && !this.#isSwooping) this.#hunted += dt;
+    if (this.mood === 'waiting') this.#waited += dt;
+    else if (!this.#isSwooping) this.#hunted += dt;
+    if (this.#waited > SOAKS_THROUGH_AFTER) this.#isSoaking = !quarry.isHeld;
     this.#sinceLook += dt;
     aimAt(quarry, this.#error, this.at, air.fury);
     if (this.#sinceLook >= LOOKS_EVERY) this.#look(quarry, air);
@@ -223,7 +229,7 @@ export class Hunter {
       this.#error = -this.#error;
       aimAt(quarry, this.#error, this.at, fury);
     }
-    this.#canSee = !quarry.isHeld && isClear(terrain, this.at, aim, SIGHT);
+    this.#canSee = this.#isSoaking || (!quarry.isHeld && isClear(terrain, this.at, aim, SIGHT));
     const isNear = distance(this.at, quarry.head) < NEEDS_WAY_WITHIN;
     this.needsWay = !this.#canSee && isNear && this.mood !== 'striking';
     if (this.mood === 'striking') return;
@@ -294,7 +300,9 @@ export class Hunter {
     wish.y = this.#goal.y - at.y;
     wish.z = this.#goal.z - at.z;
     normalize(wish);
-    if (this.mood !== 'striking' && this.#clearFor < WARY) this.#shyAway(terrain);
+    if (this.mood !== 'striking' && !this.#isSoaking && this.#clearFor < WARY) {
+      this.#shyAway(terrain);
+    }
 
     const speed = length(velocity);
     const pace =
@@ -340,7 +348,7 @@ export class Hunter {
       at.z += (velocity.z * dt) / strides;
       if (!quarry.isHeld && gapToBody(at, quarry) < REACH) return 'struck';
       this.#clearFor -= reach / strides;
-      if (this.#clearFor > HUNTER_RADIUS) continue;
+      if (this.#isSoaking || this.#clearFor > HUNTER_RADIUS) continue;
       this.#clearFor = terrain.distance(at);
       if (this.#clearFor < HUNTER_RADIUS) return this.#blast(quarry, terrain);
     }
@@ -351,7 +359,7 @@ export class Hunter {
   #blast(quarry: Quarry, terrain: Terrain): End {
     if (quarry.isHeld || gapToBody(this.at, quarry) > BLAST) return 'spent';
     nearestOfBody(this.at, quarry, aim);
-    return isClear(terrain, aim, this.#was, BLAST_ROOM) ? 'struck' : 'spent';
+    return this.#isSoaking || isClear(terrain, aim, this.#was, BLAST_ROOM) ? 'struck' : 'spent';
   }
 }
 

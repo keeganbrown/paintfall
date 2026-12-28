@@ -4,12 +4,10 @@ import { clamp, type Vec3 } from '../core/math.ts';
 import type { HandName } from '../core/player/bodyInput.ts';
 import { type Cue, urgencyOf } from '../core/player/senses.ts';
 import { MAX_FLING_SPEED } from '../core/player/tuning.ts';
-import type { Dart } from '../core/world/swarm.ts';
+import type { Burst } from '../core/world/swarm.ts';
 import type { Place, Playing, Recipe } from './kit.ts';
 import {
   CRUSHED,
-  DART,
-  DART_SECONDS,
   FOOTSTEP,
   GRIP,
   JUMP,
@@ -17,6 +15,7 @@ import {
   LOST,
   NOTE,
   NOTE_PITCH,
+  PEEL,
   POP,
   SHOT,
   SPLAT,
@@ -36,8 +35,8 @@ const HAND_PAN = 0.35;
 const FOOT_PAN = 0.15;
 const SPLAT_REACH = { near: 3, fade: 1 };
 const POP_REACH = { near: 3, fade: 1.3, range: 32 };
-/** Only darts that come near are worth hearing one by one. */
-const DART_REACH = { near: 2, fade: 1.6, range: 9 };
+/** They leave from high overhead, and must be heard to. */
+const PEEL_REACH = { near: 18, fade: 1 };
 
 const LAST_SOUNDS: Record<CauseOfDeath, Recipe> = {
   fell: LOST,
@@ -76,10 +75,10 @@ export function soundsOf(event: GameEvent | Cue): readonly Sound[] {
       return [{ recipe: LAST_SOUNDS[event.cause] }];
     case 'swarmBegan':
       return [{ recipe: TIME_UP }];
-    case 'dartLoosed':
-      return [whistle(event.dart)];
-    case 'dartBurst':
-      return [{ recipe: POP, place: { at: event.dart.at, reach: POP_REACH } }];
+    case 'hunterLeft':
+      return [{ recipe: PEEL, place: { at: { ...event.hunter.at }, reach: PEEL_REACH } }];
+    case 'hunterBurst':
+      return burst(event.burst);
     case 'rescued':
       return [{ recipe: WINGS_OPEN, pitch: 0.55, volume: 0.6 }];
     case 'levelCleared':
@@ -89,12 +88,13 @@ export function soundsOf(event: GameEvent | Cue): readonly Sound[] {
   }
 }
 
-/** It is heard from where it will land, and timed to end there. */
-const whistle = ({ at, flightTime }: Dart): Sound => ({
-  recipe: DART,
-  place: { at, reach: DART_REACH },
-  after: Math.max(0, flightTime - DART_SECONDS),
-});
+/** Paint that has hit one makes a splat of it. */
+function burst({ at, hue }: Burst): Sound[] {
+  const pop: Sound = { recipe: POP, place: { at, reach: POP_REACH } };
+  return hue === null
+    ? [pop]
+    : [pop, { recipe: SPLAT, place: { at, reach: POP_REACH }, pitch: 1.4 }];
+}
 
 const splat = (at: Vec3, radius: number): Sound => ({
   recipe: SPLAT,

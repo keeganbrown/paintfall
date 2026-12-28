@@ -37,6 +37,8 @@ export type Burst = Readonly<{
   hue: number | null;
 }>;
 
+/** Long before any time there is. */
+export const NEVER = -1e6;
 /** At most this many are out of the flock at once. */
 export const MOST_HUNTERS = 40;
 
@@ -45,7 +47,7 @@ const PRELUDE = 5;
 /** The pace goes up by one in this many seconds, and never stops going up. */
 const QUICKENS_OVER = 80;
 /** Where later levels begin: they get ever closer to this, and are halfway there at HALFWAY. */
-const HARSHEST_OPENING = 0.7;
+const HARSHEST_OPENING = 0.55;
 const HALFWAY = 3;
 /** The pace at which the flock is all there, and the sound of it is at its worst. */
 const FULL_CRY = 3.5;
@@ -83,7 +85,7 @@ export function furyAt(pace: number): Fury {
     speed: 12 + 5.5 * pace,
     agility: 26 + 16 * pace,
     strikeAgility: 5 + 7 * pace,
-    error: clamp(1 - pace / 3, 0, 1),
+    error: clamp(1 - pace / 3.5, 0, 1),
   };
 }
 
@@ -98,7 +100,7 @@ export const paceAt = (levelNumber: number, seconds: number): number =>
 export class Swarm {
   /** Where the flock is, and when each speck last left it, in seconds since the swarm began. */
   readonly middle: MutableVec = { x: 0, y: 0, z: 0 };
-  readonly leftAt = new Float32Array(FLOCK_SIZE).fill(Number.NEGATIVE_INFINITY);
+  readonly leftAt = new Float32Array(FLOCK_SIZE).fill(NEVER);
   readonly #terrain: Terrain;
   readonly #ways: Wayfinder;
   readonly #levelNumber: number;
@@ -226,7 +228,12 @@ export class Swarm {
   #watch({ mode, velocity }: Prey, dt: number): void {
     const speed = Math.hypot(velocity.x, velocity.y, velocity.z);
     const effort = mode === 'climbing' ? clamp(speed / FULL_CLIMB, 0, 1) : 0;
-    this.#climbing = ease(this.#climbing, effort, effort > this.#climbing ? CLIMB.shows : CLIMB.fades, dt);
+    this.#climbing = ease(
+      this.#climbing,
+      effort,
+      effort > this.#climbing ? CLIMB.shows : CLIMB.fades,
+      dt,
+    );
   }
 
   #muster(): void {
@@ -258,7 +265,7 @@ export class Swarm {
       y: (soon.y - place.y) / 0.01,
       z: (soon.z - place.z) / 0.01,
     };
-    const hunter = new Hunter(++this.#count, this.#time, { ...place }, course, this.#rng);
+    const hunter = new Hunter(++this.#count, chosen, this.#time, { ...place }, course, this.#rng);
     this.leftAt[chosen] = age;
     this.#hunters.push(hunter);
     this.#left.push(hunter);

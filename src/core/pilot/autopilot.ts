@@ -166,7 +166,9 @@ function dodgeFrom({ swarm, player, surface }: Game): Dodge | null {
     const ahead = add(origin, rotateY(vec3(0, 0, -ESCAPE_LOOKAHEAD), heading));
     const floor = surface.heightAt(ahead.x, ahead.z);
     const hasFloor = floor !== null && Math.abs(floor - origin.y) < CHEST_HEIGHT;
-    return hasFloor && raycast(surface, chest, rotateY(FORWARD, heading), ESCAPE_LOOKAHEAD) === null;
+    return (
+      hasFloor && raycast(surface, chest, rotateY(FORWARD, heading), ESCAPE_LOOKAHEAD) === null
+    );
   };
   /** How far from the player it will pass, if they go this way and it goes on as it is. */
   const missBy = (way: Vec3): number => {

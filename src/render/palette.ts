@@ -11,9 +11,9 @@ const CHROMA = 0.2;
 const STEPS = 256;
 
 export const INK = new Color(0x15141a);
-/** Red is only ever something about to kill the player: its mark on the ground, and what is coming. */
-export const DANGER_RED = new Color().setRGB(0.75, 0.03, 0.02);
+/** Red is only ever something about to kill the player. */
 export const INK_RED = new Color().setRGB(0.55, 0.018, 0.018);
+export const FLOCK_GREY = new Color().setRGB(0.42, 0.42, 0.42);
 
 /** Colour for a hue in [0, 1), via OKLCH so that no hue looks washed out next to another. */
 export function paintColor(hue: number, target = new Color()): Color {

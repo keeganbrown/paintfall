@@ -41,7 +41,7 @@ const STAMINA = 9;
 /** Seconds from the player at which it commits itself. */
 const COMMITS = 0.55;
 /** How nearly it must be heading for them, as a cosine. */
-const STRAIGHT = 0.92;
+const STRAIGHT = 0.98;
 /** Seconds that one goes on after a miss, if it hits nothing. */
 const GOES_ON = 0.6;
 
@@ -52,14 +52,14 @@ const SIGHT = 0.24;
 /** How far ahead it aims, in seconds, at someone who is moving. */
 const FARTHEST_LEAD = 1.1;
 /** How far it can misjudge someone, in seconds of their own movement, and what that is for a climber. */
-const MISJUDGES = 0.42;
+const MISJUDGES = 0.48;
 /** Even the best of them is out by this share of that at first. */
 const LEAST_ERROR = 0.22;
 /**
  * Someone climbing cannot dodge, but is hard to get at against a wall. In metres: how far off they can be
  * at first, how far off they can be however long it goes on, and the least share of that.
  */
-const CLIMBERS_LUCK = { atFirst: 2.6, always: 1.1, least: 0.4 };
+const CLIMBERS_LUCK = { atFirst: 3.2, always: 1.3, least: 0.45 };
 /** What someone is aimed at: a share of the way from their feet to their eyes. */
 const HEART = 0.7;
 
@@ -81,7 +81,10 @@ const MAX_STRIDE = 0.25;
 
 /** One of the flock, on its own. It is written to in place, as there may be dozens. */
 export class Hunter {
+  /** Counting up from one, in the order they leave the flock. */
   readonly number: number;
+  /** Which of the flock it was. */
+  readonly speck: number;
   /** Level time. */
   readonly leftAt: number;
   readonly at: MutableVec;
@@ -105,8 +108,16 @@ export class Hunter {
   /** It cannot reach anything before it has gone this far. */
   #clearFor = 0;
 
-  constructor(number: number, leftAt: number, at: MutableVec, velocity: MutableVec, rng: Rng) {
+  constructor(
+    number: number,
+    speck: number,
+    leftAt: number,
+    at: MutableVec,
+    velocity: MutableVec,
+    rng: Rng,
+  ) {
     this.number = number;
+    this.speck = speck;
     this.leftAt = leftAt;
     this.at = at;
     this.velocity = velocity;
@@ -155,7 +166,11 @@ export class Hunter {
     const dx = to.x - this.at.x - x;
     const dy = to.y - this.at.y - y;
     const dz = to.z - this.at.z - z;
-    const share = clamp(-(x * dx + y * dy + z * dz) / Math.max(dx * dx + dy * dy + dz * dz, 1e-9), 0, 1);
+    const share = clamp(
+      -(x * dx + y * dy + z * dz) / Math.max(dx * dx + dy * dy + dz * dz, 1e-9),
+      0,
+      1,
+    );
     return Math.hypot(x + dx * share, y + dy * share, z + dz * share) < TARGET_RADIUS;
   }
 
@@ -227,7 +242,8 @@ export class Hunter {
     }
     const [x, y, z] = [aim.x - at.x, aim.y - at.y, aim.z - at.z];
     const reach = Math.hypot(x, y, z);
-    const straight = (x * velocity.x + y * velocity.y + z * velocity.z) / (reach * length(velocity));
+    const straight =
+      (x * velocity.x + y * velocity.y + z * velocity.z) / (reach * length(velocity));
     if (straight < STRAIGHT) return;
     this.#isFeeling = false;
     if (reach < COMMITS * fury.speed) this.mood = 'striking';
@@ -310,7 +326,7 @@ export class Hunter {
 }
 
 /** Paint that comes this near to one bursts it. Generous, as they are small and quick. */
-const TARGET_RADIUS = 0.42;
+const TARGET_RADIUS = 0.34;
 /** Strikes that will miss by more than this are nothing to be warned of. */
 const NEAR_MISS = 1.3;
 /** Metres from the player within which those out of sight need to know the way. */

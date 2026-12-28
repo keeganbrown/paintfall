@@ -22,10 +22,10 @@ import { type BodyInput, HAND_NAMES, type HandName } from './player/bodyInput.ts
 import { headPosition, type Player, spawnPlayer, stepPlayer, toWorld } from './player/player.ts';
 import { Lookout, nearestSafeSpot, RESCUE } from './player/rescue.ts';
 import { createRng, type Rng } from './rng.ts';
+import type { Hunter } from './world/hunter.ts';
 import { generateLevel, type Level } from './world/level.ts';
 import { type Drop, Skyfall } from './world/skyfall.ts';
 import type { Terrain } from './world/surface.ts';
-import type { Hunter } from './world/hunter.ts';
 import { type Burst, Swarm } from './world/swarm.ts';
 
 /** Things that happened during a step which the shell may want to show, or make felt. */

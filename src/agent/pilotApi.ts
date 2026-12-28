@@ -249,10 +249,10 @@ export class PilotApi {
       },
       swarm: {
         isLoose: swarm.isLoose,
-        intensity: round(swarm.intensity),
-        flying: swarm.flying.length,
-        /** The mark nearest to the player's feet, by how far away it is and when it will burst. */
-        nearest: nearestMark(game),
+        /** Goes up by one in 80 seconds, for ever. */
+        pace: round(swarm.pace),
+        /** Those that have left the flock and are after the player, the nearest first. */
+        hunters: huntersOf(game),
       },
       exit: {
         position: roundVec(level.exit),
@@ -353,13 +353,15 @@ function blend(from: BodyInput, to: BodyInput, t: number): BodyInput {
   };
 }
 
-function nearestMark({ swarm, player, levelTime }: Game) {
-  const marks = swarm.flying.map(({ at, loosedAt, flightTime }) => ({
-    at: roundVec(at),
-    distance: round(distanceBetween(at, player.origin)),
-    secondsLeft: round(loosedAt + flightTime - levelTime),
-  }));
-  return marks.sort((a, b) => a.distance - b.distance)[0] ?? null;
+function huntersOf({ swarm, player, levelTime }: Game) {
+  return swarm.hunters
+    .map((hunter) => ({
+      mood: hunter.mood,
+      at: roundVec(hunter.at),
+      distance: round(distanceBetween(hunter.at, player.origin)),
+      redness: round(hunter.rednessAt(levelTime)),
+    }))
+    .sort((a, b) => a.distance - b.distance);
 }
 
 const round = (n: number): number => Math.round(n * 100) / 100;

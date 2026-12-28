@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { windAt } from '../src/audio/air.ts';
 import { createEcho, ECHO_SECONDS } from '../src/audio/echo.ts';
 import { soundsOf } from '../src/audio/foley.ts';
-import { DART_SECONDS } from '../src/audio/recipes.ts';
 import { evenVolume, keyOf } from '../src/audio/scale.ts';
 import { GLIDE_SPEED, TERMINAL_SPEED } from '../src/core/player/tuning.ts';
 import { createRng } from '../src/core/rng.ts';
@@ -97,12 +96,13 @@ describe('what the player hears of what they do', () => {
     expect(splat(0.8).place).toMatchObject({ at: position });
   });
 
-  it('times the whistle of a dart to end as it lands, there', () => {
-    const at = { x: 4, y: 0, z: 0 };
-    const dart = { number: 1, from: at, at, normal: at, loosedAt: 0, flightTime: 2 };
-    const whistle = soundOf({ type: 'dartLoosed', dart });
-    expect(whistle.place).toMatchObject({ at });
-    expect((whistle.after ?? 0) + DART_SECONDS).toBeCloseTo(2);
+  it('hears a hunter that is shot down splash as well as pop', () => {
+    const at = { x: 4, y: 2, z: 0 };
+    const soundsAt = (hue: number | null) =>
+      soundsOf({ type: 'hunterBurst', burst: { at, course: at, hue } });
+    expect(soundsAt(null)).toHaveLength(1);
+    expect(soundsAt(0.3)).toHaveLength(2);
+    for (const { place } of soundsAt(0.3)) expect(place).toMatchObject({ at });
   });
 
   it('warns more loudly and shrilly as time runs out', () => {

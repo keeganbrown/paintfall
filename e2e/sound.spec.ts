@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import type { GameEvent } from '../src/core/game.ts';
 import type { Cue } from '../src/core/player/senses.ts';
+import type { Hunter } from '../src/core/world/hunter.ts';
 import {
   biggestJump,
   brightness,
@@ -32,7 +33,7 @@ async function surroundings(page: Page, scene: Scene): Promise<Recording> {
         typeof soundscape.update
       >[0]['level'];
       const sky = { falling: [] } as unknown as Parameters<typeof soundscape.update>[0]['sky'];
-      const swarm = { isLoose: intensity >= 0, intensity };
+      const swarm = { isLoose: intensity >= 0, intensity, hunters: [] };
       const head = { x: 0, y: 1.6, z: 0 };
       const ahead = { x: 0, y: 0, z: 0, w: 1 };
       eachFrame((time) =>
@@ -65,8 +66,6 @@ const recordEvent = (page: Page, event: GameEvent | Cue): Promise<Recording> =>
 
 test('what the player does is heard in proportion, and never harshly', async ({ page }) => {
   const at = { x: 0, y: 0, z: -3 };
-  const up = { x: 0, y: 1, z: 0 };
-  const dart = { number: 1, from: up, at, normal: up, loosedAt: 0, flightTime: 0.8 };
   const events = {
     shot: { type: 'fired', hand: 'right', hue: 0 },
     splat: { type: 'splatted', position: at, normal: at, radius: 0.65, hue: 0 },
@@ -84,8 +83,8 @@ test('what the player does is heard in proportion, and never harshly', async ({ 
     crushed: { type: 'died', level: 1, cause: 'crushed' },
     swarmed: { type: 'died', level: 1, cause: 'swarmed' },
     timeUp: { type: 'swarmBegan' },
-    whistle: { type: 'dartLoosed', dart },
-    pop: { type: 'dartBurst', dart },
+    peel: { type: 'hunterLeft', hunter: { at } as Hunter },
+    pop: { type: 'hunterBurst', burst: { at, course: at, hue: null } },
   } as const satisfies Record<string, GameEvent | Cue>;
   const loudness = {} as Record<keyof typeof events, number>;
   for (const [name, event] of Object.entries(events)) {
@@ -101,7 +100,7 @@ test('what the player does is heard in proportion, and never harshly', async ({ 
   expect(loudness.hardLanding).toBeGreaterThan(loudness.softLanding + 6);
   for (const own of [
     ...(['shot', 'splat', 'walk', 'run', 'grip', 'jump', 'throw'] as const),
-    ...(['whistle', 'pop'] as const),
+    ...(['peel', 'pop'] as const),
   ]) {
     expect(loudness.warning, `a warning over a ${own}`).toBeGreaterThan(loudness[own] + 2);
     expect(loudness.timeUp, `the swarm coming over a ${own}`).toBeGreaterThan(loudness[own] + 4);
@@ -255,6 +254,6 @@ test('the swarm at its worst stays clean, and warnings stand out', async ({ page
   expect(peakOf(everything)).toBeLessThan(0.95);
   expect(Math.max(...loudnessOverTime(everything)), 'never deafening').toBeLessThan(-12);
   const log = everything.log as Noticed[];
-  expect(log.filter(({ type }) => type === 'dartBurst').length).toBeGreaterThan(50);
+  expect(log.filter(({ type }) => type === 'hunterBurst').length).toBeGreaterThan(50);
   expect(shareOfWarnings(everything, warnings, log)).toBeGreaterThan(-3);
 });

@@ -1,4 +1,4 @@
-import { add, distanceBetween, horizontal, length, sub, type Vec3, vec3 } from '../math.ts';
+import { add, distanceBetween, horizontal, length, sub, type Vec3, vec3, yawOf } from '../math.ts';
 import { FlatPilot, IDLE_CONTROLS } from '../pilot/flatPilot.ts';
 import { WayToSky } from '../world/shutIn.ts';
 import type { Terrain } from '../world/surface.ts';
@@ -21,6 +21,9 @@ const LOST_AFTER = 14;
 /** Resting for a while is not giving up, but counts against having been trying. */
 const FORGETS_AT = 0.25;
 
+/** Metres per second at which a climber is pulling themselves along. */
+const STIRRING = 0.1;
+
 export type Struggle = Readonly<{
   /** Where the head was when they last got somewhere. */
   since: Vec3;
@@ -28,10 +31,15 @@ export type Struggle = Readonly<{
   trying: number;
 }>;
 
+/** Whether the player is pushing the stick far enough to mean it. */
+const isWalking = ({ move }: BodyInput): boolean => Math.hypot(move.x, move.y) > 0.5;
+
 /** Whether the player is doing something that ought to take them somewhere else. */
-function isTrying(player: Player, { move, jump, hands }: BodyInput): boolean {
-  const isPulling = player.hold !== null || HAND_NAMES.some((hand) => hands[hand].grip);
-  return length(vec3(move.x, 0, move.y)) > 0.5 || jump || isPulling;
+function isTrying(player: Player, input: BodyInput): boolean {
+  // Hanging still from a hold is a rest, but reaching for one is not.
+  const isReaching = player.hold === null && HAND_NAMES.some((hand) => input.hands[hand].grip);
+  const isPulling = player.hold !== null && length(player.velocity) > STIRRING;
+  return isWalking(input) || input.jump || isReaching || isPulling;
 }
 
 export function stepStruggle(
@@ -46,6 +54,39 @@ export function stepStruggle(
   }
   const change = isTrying(player, input) ? dt : -FORGETS_AT * dt;
   return { ...struggle, trying: Math.max(0, struggle.trying + change) };
+}
+
+/** Of eight directions to walk in, the ones that must have been tried before someone is held fast. */
+const SECTORS = 8;
+const ENOUGH_SECTORS = 6;
+/** Seconds of pushing one way to have tried it. */
+const TRIED_AFTER = 0.3;
+/** Metres. Less than this, however they push, is no movement at all. */
+const HELD_WITHIN = 0.1;
+
+/**
+ * Someone who has pushed the stick nearly every way and not moved at all. That should be impossible, so
+ * nothing worked out about the world can be trusted to say otherwise. A wall or a corner stops people
+ * in some directions, but never in this many.
+ */
+class HeldFast {
+  #at: Vec3 | null = null;
+  readonly #tried = new Float32Array(SECTORS);
+
+  step(player: Player, input: BodyInput, dt: number): boolean {
+    const head = headPosition(player, input);
+    if (!this.#at || distanceBetween(head, this.#at) > HELD_WITHIN) {
+      this.#at = head;
+      this.#tried.fill(0);
+    }
+    if (!isWalking(input) || player.hold) return false;
+    const heading =
+      player.yaw + yawOf(input.head.orientation) - Math.atan2(input.move.x, input.move.y);
+    const sector = Math.round((heading / (2 * Math.PI)) * SECTORS);
+    const index = ((sector % SECTORS) + SECTORS) % SECTORS;
+    this.#tried[index] = (this.#tried[index] as number) + dt;
+    return this.#tried.filter((seconds) => seconds > TRIED_AFTER).length >= ENOUGH_SECTORS;
+  }
 }
 
 /** What a person might do to get away: walk off, jump while at it, or climb whatever they meet. */
@@ -142,9 +183,11 @@ export class Lookout {
   #isShut = false;
   #ways: WaysOut | null = null;
   #quietFor = 0;
+  readonly #heldFast = new HeldFast();
 
   /** True on the step that it becomes certain that the player is trapped. */
   step(terrain: Terrain, player: Player, input: BodyInput, dt: number): boolean {
+    if (this.#heldFast.step(player, input, dt)) return true;
     const before = this.#struggle;
     this.#struggle = stepStruggle(before, player, input, dt);
     this.#quietFor = Math.max(0, this.#quietFor - dt);
@@ -195,6 +238,8 @@ const RING = 0.5;
 /** Going up, or away from the door, is worth going this many times as far to avoid. */
 const CLIMB_COST = 1.5;
 const RETREAT_COST = 1;
+/** Room is made for standing up in, as whoever was trapped may have been crouching. */
+const STANDING = 1.6;
 /** Room to have on every side. */
 const ELBOW_ROOM = 0.6;
 
@@ -234,7 +279,8 @@ export function nearestSafeSpot(head: Vec3, eyeHeight: number, scene: Scene): Ve
 
 /** Level enough to stand on, with room for the body, and to take a step in most directions. */
 function isOpenGround(terrain: Terrain, { x, y, z }: Vec3, eyeHeight: number): boolean {
-  const hasRoom = [ELBOW_ROOM, eyeHeight / 2, eyeHeight].every(
+  const top = Math.max(eyeHeight, STANDING);
+  const hasRoom = [ELBOW_ROOM, top / 2, top].every(
     (up) => terrain.distance(vec3(x, y + up, z)) >= ELBOW_ROOM - 0.02,
   );
   if (!hasRoom) return false;

@@ -42,17 +42,59 @@ export function fluteCutter(radius: number, flutes: number): { cut: number; at: 
   return { cut, at: radius + cut - depth };
 }
 
-/** A circle with round grooves cut into its rim. Never more than the true distance. */
+/**
+ * A circle with round grooves cut into its rim. In front of a groove, the nearest thing is either its
+ * wall or the ridge at its edge. Never more than the true distance.
+ *
+ * Were it ever to shrink as someone backs away, there would be a ledge in the air, which nobody could
+ * see and which could hold a player fast.
+ */
 export function flutedDistance(x: number, z: number, radius: number, flutes: number): number {
   const fromMiddle = Math.hypot(x, z);
   const outside = fromMiddle - radius;
+  if (outside > FAR) return outside;
   const { cut, at } = fluteCutter(radius, flutes);
-  if (outside > cut) return outside;
   const spacing = (2 * Math.PI) / flutes;
   const angle = Math.atan2(z, x);
-  const aside = angle - Math.round(angle / spacing) * spacing;
-  const toCutter = Math.hypot(fromMiddle * Math.cos(aside) - at, fromMiddle * Math.sin(aside));
-  return Math.max(outside, cut - toCutter);
+  const aside = Math.abs(angle - Math.round(angle / spacing) * spacing);
+  // From here on, the middle of the nearest groove lies along the first axis.
+  const forward = fromMiddle * Math.cos(aside);
+  const sideways = fromMiddle * Math.sin(aside);
+  const ridge = ridgeOf(radius, cut, at, spacing / 2);
+
+  const isBesideGroove = sideways * ridge.forward >= ridge.sideways * forward;
+  const isFacingWall =
+    forward < at && sideways * (at - ridge.forward) <= ridge.sideways * (at - forward);
+  const distance =
+    isBesideGroove || isFacingWall
+      ? Math.max(outside, cut - Math.hypot(forward - at, sideways))
+      : Math.hypot(forward - ridge.forward, sideways - ridge.sideways);
+  return Math.min(distance, Math.max(outside, ROUND_FROM + ROUNDING * outside));
+}
+
+/** Beyond this, in metres, a grooved rim is as good as a plain one. */
+const FAR = 2;
+/**
+ * From about this far away the grooves are smoothed over. It is further than hands and paint need to
+ * be exact, but nearer than a body can get, so that people slide round a column and never catch on it.
+ */
+const ROUND_FROM = 0.2;
+/** Just enough of a slope for there always to be a way out. */
+const ROUNDING = 0.1;
+
+/** Where the wall of a groove ends: at the rim, or before that where it runs into the next groove. */
+function ridgeOf(
+  radius: number,
+  cut: number,
+  at: number,
+  halfSpacing: number,
+): { forward: number; sideways: number } {
+  const forward = (radius ** 2 + at ** 2 - cut ** 2) / (2 * at);
+  const sideways = Math.sqrt(Math.max(0, radius ** 2 - forward ** 2));
+  const [c, s] = [Math.cos(halfSpacing), Math.sin(halfSpacing)];
+  if (sideways * c <= forward * s) return { forward, sideways };
+  const along = at * c - Math.sqrt(Math.max(0, cut ** 2 - (at * s) ** 2));
+  return { forward: along * c, sideways: along * s };
 }
 
 /** Loops inside the first are holes. */

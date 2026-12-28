@@ -7,6 +7,7 @@ import { Lookout, nearestSafeSpot, RESCUE } from '../src/core/player/rescue.ts';
 import { BODY_RADIUS } from '../src/core/player/tuning.ts';
 import { generateLevel, type Level } from '../src/core/world/level.ts';
 import { block } from '../src/core/world/masonry.ts';
+import { flutedDistance } from '../src/core/world/outlines.ts';
 import type { Shape } from '../src/core/world/placement.ts';
 import { isShutIn, WayToSky } from '../src/core/world/shutIn.ts';
 import { Skyfall } from '../src/core/world/skyfall.ts';
@@ -63,6 +64,22 @@ describe('a player in a headset who ducks in under something and then stands up'
   it('can walk out in any direction', () => {
     expect(waysOut(stoodUp, standing(0, -2.2), surface)).toBe(16);
   });
+});
+
+it('a fluted column feels further away the further back someone stands', () => {
+  // Any dip on the way out would be a ledge in the air that could hold them.
+  for (const flutes of [8, 12, 20]) {
+    for (let angle = 0; angle < 2 * Math.PI; angle += 0.013) {
+      let last = Number.NEGATIVE_INFINITY;
+      for (let out = 0.8; out < 2.5; out += 0.005) {
+        const gap = flutedDistance(out * Math.cos(angle), out * Math.sin(angle), 1, flutes);
+        expect(gap, `${flutes} flutes, at ${angle}, ${out} out`).toBeGreaterThanOrEqual(
+          last - 1e-9,
+        );
+        last = Math.max(last, gap);
+      }
+    }
+  }
 });
 
 describe('a head that jumps', () => {
@@ -200,6 +217,37 @@ describe('looking out for someone who is trapped', () => {
   });
 });
 
+describe('someone who is held fast where they ought to be able to walk', () => {
+  const terrain = new Terrain([floor]);
+  const player = spawnPlayer(vec3(0, 0, 0));
+  const pushing = (angle: number): BodyInput => ({
+    ...RESTING_INPUT,
+    move: { x: Math.sin(angle), y: Math.cos(angle) },
+  });
+  /** Pushes the stick for half a second each way, getting nowhere. */
+  const helpedAfter = (angles: readonly number[]): number | null => {
+    const lookout = new Lookout();
+    let time = 0;
+    for (const angle of angles) {
+      for (let t = 0; t < 0.5; t += DT) {
+        time += DT;
+        if (lookout.step(terrain, player, pushing(angle), DT)) return time;
+      }
+    }
+    return null;
+  };
+
+  it('is helped once they have tried most directions, though there seems to be a way', () => {
+    const allRound = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 4);
+    expect(helpedAfter(allRound)).toBeLessThan(5);
+  });
+
+  it('is not someone pushing into a wall or a corner', () => {
+    const corner = Array.from({ length: 40 }, (_, i) => ((i % 3) * Math.PI) / 4);
+    expect(helpedAfter(corner)).toBeNull();
+  });
+});
+
 describe('somewhere safe to be put down', () => {
   const scene = (terrain: Terrain) => ({
     terrain,
@@ -215,6 +263,14 @@ describe('somewhere safe to be put down', () => {
     expect(spot?.z).toBeLessThan(0.1);
     expect(Math.hypot(spot?.x ?? 99, spot?.z ?? 99)).toBeLessThan(4);
     expect(terrain.distance(vec3(spot?.x ?? 0, 1.6, spot?.z ?? 0))).toBeGreaterThan(0.5);
+  });
+
+  it('is as close by for someone sitting or crouching', () => {
+    const terrain = new Terrain([floor, block(vec3(0, 0, 0), 1.5, 3, 1.5)]);
+    for (const eyes of [0.7, 1, 1.25, 1.6, 1.9]) {
+      const spot = nearestSafeSpot(vec3(0, eyes, 0), eyes, scene(terrain));
+      expect(Math.hypot(spot?.x ?? 99, spot?.z ?? 99), `eyes at ${eyes}`).toBeLessThan(4);
+    }
   });
 
   it('is never where something is about to land, nor over an edge', () => {

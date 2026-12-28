@@ -6,6 +6,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { type Browser, chromium } from '@playwright/test';
 import { createServer } from 'vite';
 import type { SceneName } from './pictures/scenes.ts';
+import { steadyFrames } from './pictures/steadyFrames.ts';
 
 const USAGE = `Usage: npm run pictures -- <what>...
 
@@ -14,7 +15,8 @@ const USAGE = `Usage: npm run pictures -- <what>...
   share    public/share.png: for links in messages, and public/screenshots: for the manifest,
            from the scenes in docs/store
   scenes   docs/store: five moments of play, as seen in the headset (a few minutes)
-  scene:<name>   only that one of them`;
+  scene:<name>   only that one of them
+  film     docs/store/film.mp4: a few silent seconds of painting and gliding (minutes)`;
 
 /** Published with the site. */
 const ICONS = [
@@ -156,6 +158,39 @@ async function makeScene(browser: Browser, site: string, name: SceneName): Promi
   await page.close();
 }
 
+async function makeFilm(browser: Browser, site: string): Promise<void> {
+  const page = await browser.newPage();
+  await page.route('**/blank', (route) => route.fulfill({ contentType: 'text/html', body: '' }));
+  await page.goto(`${site}blank`);
+  const module = '/scripts/pictures/film.ts';
+  const FILM = await page.evaluate(
+    async (module) => ((await import(module)) as typeof import('./pictures/film.ts')).FILM,
+    module,
+  );
+  const { width, height, seed, level } = FILM;
+  await page.setViewportSize({
+    width: width * EYE_MARGIN * 2,
+    height: height * EYE_MARGIN,
+  });
+  await page.goto(`${site}?agent=vr&seed=${seed}&level=${level}`);
+  await page.waitForFunction(() => window.pilot !== undefined);
+  const { movie, seconds } = await page.evaluate(
+    async ([module, margin]) => {
+      const { pilot } = window;
+      if (!pilot) throw new Error('Nobody is playing.');
+      const { film } = (await import(module)) as typeof import('./pictures/film.ts');
+      await pilot.enterVr();
+      return film(pilot, margin);
+    },
+    [module, EYE_MARGIN] as const,
+  );
+  const file = Buffer.from(movie, 'base64');
+  steadyFrames(file, seconds);
+  console.log(`${seconds.toFixed(1)} seconds`);
+  await save('docs/store/film.mp4', file);
+  await page.close();
+}
+
 /** Small copies for browsers to show when they offer to install the game. */
 async function shrinkScenes(browser: Browser): Promise<void> {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -200,6 +235,7 @@ try {
   for (const name of SCENE_NAMES) {
     if (wanted.has('scenes') || wanted.has(`scene:${name}`)) await makeScene(browser, site, name);
   }
+  if (wanted.has('film')) await makeFilm(browser, site);
   if (wanted.has('share')) await shrinkScenes(browser);
 } finally {
   await browser.close();

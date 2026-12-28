@@ -92,7 +92,10 @@ export const SCENES: Readonly<Record<SceneName, Scene>> = {
 type Strokes = Readonly<{ from: number; to: number; strokes: number; low: number; high: number }>;
 
 /** Up and down strokes from left to right, so that the colours go across, and not too neatly. */
-async function paint(pilot: PilotApi, { from, to, strokes, low, high }: Strokes): Promise<void> {
+export async function paint(
+  pilot: PilotApi,
+  { from, to, strokes, low, high }: Strokes,
+): Promise<void> {
   pilot.draw(false);
   for (let i = 0; i < strokes; i++) {
     const yaw = from + ((to - from) * i) / (strokes - 1);
@@ -159,7 +162,7 @@ async function playUntil(
 }
 
 /** Leaves the player on top of a launch tower, looking at the exit, and says which way that is. */
-async function climbTower(pilot: PilotApi): Promise<number> {
+export async function climbTower(pilot: PilotApi): Promise<number> {
   const { feet: ground } = await pilot.run(0.5);
   pilot.autopilot();
   await playUntil(
@@ -172,7 +175,7 @@ async function climbTower(pilot: PilotApi): Promise<number> {
 }
 
 /** Off the edge with a run and a jump, and arms out. */
-async function leap(pilot: PilotApi, facing: number): Promise<void> {
+export async function leap(pilot: PilotApi, facing: number): Promise<void> {
   const wing = (side: 1 | -1) => ({
     ...beside(facing, side * 0.6, 0.45),
     ...{ y: 1.3, yaw: facing, pitch: 0 },

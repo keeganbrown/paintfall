@@ -1,11 +1,12 @@
 import { Group } from 'three';
 import type { GameEvent } from '../core/game.ts';
-import { add, rotateY, smoothstep, type Vec3, vec3 } from '../core/math.ts';
+import { add, rotateY, smoothstep, type Vec3, vec3, ZERO } from '../core/math.ts';
 import { ease } from '../core/show/spring.ts';
+import { weave } from '../core/show/weave.ts';
 import type { Peril, Swarm } from '../core/world/swarm.ts';
 import { BurstsView } from './burstsView.ts';
 import { FlockView } from './flockView.ts';
-import { HuntersView } from './huntersView.ts';
+import { HuntersView, type Seen } from './huntersView.ts';
 import { font, INK_ON_PAGE, TextPanel, writeLine } from './textPanel.ts';
 import { TrailsView } from './trailsView.ts';
 
@@ -31,6 +32,8 @@ export class SwarmView {
   readonly #hunters = new HuntersView();
   readonly #trails = new TrailsView();
   readonly #bursts = new BurstsView();
+  readonly #seen: Seen[] = [];
+  readonly #spare: Seen[] = [];
   #alarm = 0;
   readonly #notice = new TextPanel(SIZE.width, SIZE.height);
 
@@ -74,10 +77,25 @@ export class SwarmView {
     this.group.visible = swarm.isLoose;
     if (!swarm.isLoose) return;
     this.#flock.update(swarm);
-    this.#hunters.update(swarm.hunters, levelTime);
-    this.#trails.update(swarm.hunters, levelTime);
+    this.#see(swarm, levelTime, eyes);
+    this.#hunters.update(this.#seen);
+    this.#trails.update(this.#seen, levelTime);
     this.#bursts.update(levelTime);
     this.#showNotice(swarm.age, eyes, heading);
+  }
+
+  /** Works out where to draw each hunter, without making anything new unless there are more than ever. */
+  #see({ hunters }: Swarm, levelTime: number, eyes: Vec3): void {
+    this.#seen.length = 0;
+    hunters.forEach((hunter, i) => {
+      this.#spare[i] ??= { number: 0, at: { x: 0, y: 0, z: 0 }, velocity: ZERO, redness: 0 };
+      const seen = this.#spare[i] as Seen;
+      seen.number = hunter.number;
+      seen.velocity = hunter.velocity;
+      seen.redness = hunter.rednessAt(levelTime);
+      weave(hunter, seen.redness, eyes, levelTime, seen.at);
+      this.#seen.push(seen);
+    });
   }
 
   #showNotice(seconds: number, eyes: Vec3, heading: number): void {

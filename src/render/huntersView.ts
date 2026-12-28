@@ -8,14 +8,20 @@ import {
   ShaderMaterial,
   Vector2,
 } from 'three';
-import { HUNTER_RADIUS, type Hunter } from '../core/world/hunter.ts';
+import type { Vec3 } from '../core/math.ts';
+import { HUNTER_RADIUS } from '../core/world/hunter.ts';
 import { MOST_HUNTERS } from '../core/world/swarm.ts';
+import type { MutableVec } from '../core/world/wayfinder.ts';
 import { FLOCK_GREY, INK_RED } from './palette.ts';
 
 /** Length of the tail, in radii of the drop. */
 const TAIL = 5;
 /** GLSL for how much larger than life things are drawn, given how far off they are in metres. */
-export const LARGER_FAR_OFF = '(1.0 + 0.012 * far)';
+export const SPECK_LARGER = '(1.0 + 0.012 * far)';
+export const HUNTER_LARGER = '(1.0 + 0.05 * far)';
+
+/** One of them as it is drawn. */
+export type Seen = { number: number; at: MutableVec; velocity: Vec3; redness: number };
 
 const vertexShader = /* glsl */ `
 in vec3 place;
@@ -38,7 +44,7 @@ void main() {
   vec3 local = position;
   // At first it is as long as it is wide twice over, like the rest. Then it is drawn out into a drop.
   local.z -= max(position.z, 0.0) * mix(0.55, 0.0, grown);
-  vec3 world = place + heading * local * mix(SPECK, RADIUS, grown) * ${LARGER_FAR_OFF};
+  vec3 world = place + heading * local * mix(SPECK, RADIUS, grown) * mix(${SPECK_LARGER}, ${HUNTER_LARGER}, grown);
   vNormalWorld = heading * normal;
   vToEye = cameraPosition - world;
   vRedness = redness;
@@ -96,16 +102,15 @@ export class HuntersView {
     this.mesh.frustumCulled = false;
   }
 
-  update(hunters: readonly Hunter[], time: number): void {
-    hunters.forEach((hunter, i) => {
-      const { at, velocity: v } = hunter;
+  update(seen: readonly Seen[]): void {
+    seen.forEach(({ at, velocity: v, redness }, i) => {
       const speed = Math.max(Math.hypot(v.x, v.y, v.z), 1e-6);
       this.#place.setXYZ(i, at.x, at.y, at.z);
       this.#course.setXYZ(i, v.x / speed, v.y / speed, v.z / speed);
-      this.#redness.setX(i, hunter.rednessAt(time));
+      this.#redness.setX(i, redness);
     });
-    this.mesh.visible = hunters.length > 0;
-    this.mesh.geometry.instanceCount = hunters.length;
+    this.mesh.visible = seen.length > 0;
+    this.mesh.geometry.instanceCount = seen.length;
     for (const attribute of [this.#place, this.#course, this.#redness])
       attribute.needsUpdate = true;
   }
@@ -124,5 +129,5 @@ function createDrop(): LatheGeometry {
   const tail = [0.06, 0.14, 0.26, 0.42, 0.65, 1].map(
     (along) => new Vector2(Math.max((1 - along) ** 2.4, 1e-3), along * TAIL),
   );
-  return new LatheGeometry([...nose, ...tail], 10).rotateX(Math.PI / 2) as LatheGeometry;
+  return new LatheGeometry([...nose, ...tail], 16).rotateX(Math.PI / 2) as LatheGeometry;
 }

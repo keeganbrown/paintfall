@@ -10,7 +10,7 @@ import {
 import { FLOCK_LUCK, FLOCK_SHADER, FLOCK_SIZE } from '../core/world/flock.ts';
 import type { Hunter } from '../core/world/hunter.ts';
 import { NEVER, REFILL, type Swarm } from '../core/world/swarm.ts';
-import { LARGER_FAR_OFF } from './huntersView.ts';
+import { SPECK_LARGER } from './huntersView.ts';
 import { FLOCK_GREY } from './palette.ts';
 
 const vertexShader = /* glsl */ `
@@ -35,7 +35,7 @@ void main() {
   size *= smoothstep(${REFILL.after.toFixed(1)}, ${(REFILL.after + REFILL.over).toFixed(1)}, since);
   float far = length(view.xyz);
   vec2 corner = position.x * along * 2.8 + position.y * vec2(-along.y, along.x);
-  gl_Position = projectionMatrix * (view + vec4(corner * size * ${LARGER_FAR_OFF}, 0.0, 0.0));
+  gl_Position = projectionMatrix * (view + vec4(corner * size * ${SPECK_LARGER}, 0.0, 0.0));
 }
 `;
 

@@ -36,6 +36,13 @@ export const HUNTER_RADIUS = 0.17;
 const REACH = 0.58;
 /** Anyone this near to where one bursts is dead too, unless there is something in between. */
 const BLAST = 0.75;
+/**
+ * They swoop down first to where they can be seen coming: about this many seconds away from the player,
+ * and this many metres up for each metre off. They take no longer over that than they have to.
+ */
+const SWOOP = { seconds: 1.5, rise: 0.17, near: 4, atMost: 6.5 };
+/** Metres higher to go while something is in the way of that. */
+const OVER = 7;
 /** Seconds that one can keep up the chase, not counting any that it spends waiting. */
 const STAMINA = 9;
 /** Seconds from the player at which it commits itself. */
@@ -79,6 +86,13 @@ const DRAWS_BACK = 9;
 /** Metres to go at most before checking again whether anything is in the way. */
 const MAX_STRIDE = 0.25;
 
+/** Where one is to come in from: a compass heading, and how many metres off it can be seen from there. */
+export type Approach = Readonly<{ side: number; reach: number }>;
+
+/** One of the flock as it leaves. It will write to where it is, and how it is moving. */
+export type Leaving = Pick<Hunter, 'number' | 'speck' | 'leftAt' | 'at' | 'velocity'> &
+  Readonly<{ approach: Approach }>;
+
 /** One of the flock, on its own. It is written to in place, as there may be dozens. */
 export class Hunter {
   /** Counting up from one, in the order they leave the flock. */
@@ -99,6 +113,9 @@ export class Hunter {
   /** How it misjudges the player, from -1 to 1, and where in the circle it waits. */
   readonly #error: number;
   readonly #circleFrom: number;
+  readonly #approach: Approach;
+  #isSwooping: boolean;
+  #isOverSomething = false;
   #canSee = false;
   /** Whether it is going slowly enough to turn in a small space, having come round something. */
   #isFeeling = false;
@@ -108,19 +125,14 @@ export class Hunter {
   /** It cannot reach anything before it has gone this far. */
   #clearFor = 0;
 
-  constructor(
-    number: number,
-    speck: number,
-    leftAt: number,
-    at: MutableVec,
-    velocity: MutableVec,
-    rng: Rng,
-  ) {
+  constructor({ number, speck, leftAt, at, velocity, approach }: Leaving, rng: Rng) {
     this.number = number;
     this.speck = speck;
     this.leftAt = leftAt;
     this.at = at;
     this.velocity = velocity;
+    this.#approach = approach;
+    this.#isSwooping = approach.reach > 0;
     this.#was = { ...at };
     this.#error = rng.range(-1, 1);
     this.#circleFrom = rng.range(0, 2 * Math.PI);
@@ -181,14 +193,27 @@ export class Hunter {
       return;
     }
     if (this.mood === 'leaving' && air.time - this.leftAt >= TURNS_RED) this.mood = 'hunting';
-    if (this.mood !== 'waiting') this.#hunted += dt;
+    if (this.mood !== 'waiting' && !this.#isSwooping) this.#hunted += dt;
     this.#sinceLook += dt;
     aimAt(quarry, this.#error, this.at, air.fury);
     if (this.#sinceLook >= LOOKS_EVERY) this.#look(quarry, air);
     if (this.mood === 'waiting') this.#circle(quarry, air);
+    else if (this.#isSwooping) this.#swoop(quarry, air);
     else if (this.#canSee) copy(aim, this.#goal);
-    if (this.mood === 'hunting') this.#considerStriking(air);
+    if (this.mood === 'hunting' && !this.#isSwooping) this.#considerStriking(air);
     else if (this.mood === 'striking') this.#noticeMiss();
+  }
+
+  /** Down to where it can be seen, over whatever is in the way. */
+  #swoop({ head }: Quarry, { terrain, fury, time }: Air): void {
+    const reach = Math.min(this.#approach.reach, SWOOP.seconds * fury.speed);
+    swoopFrom(head, this.#approach.side, reach, this.#goal);
+    const isLate = time - this.leftAt > SWOOP.atMost;
+    if (isLate || distance(this.at, this.#goal) < SWOOP.near) this.#isSwooping = false;
+    // Only looked into as often as anything else.
+    const isDue = this.#sinceLook === 0;
+    if (isDue) this.#isOverSomething = !isClear(terrain, this.at, this.#goal, SIGHT);
+    if (this.#isOverSomething) this.#goal.y += OVER;
   }
 
   #look(quarry: Quarry, { terrain, ways }: Air): void {
@@ -336,6 +361,14 @@ const LEAVING_SPEED = 0.6;
 /** How quickly they get up to speed: the share of it gained in a second. */
 const QUICKENS = 1.2;
 const BLAST_ROOM = 0.03;
+
+/** Where one that comes in from `side` is seen to come from: `reach` metres off, and a little above. */
+export function swoopFrom(head: Vec3, side: number, reach: number, out: MutableVec): MutableVec {
+  out.x = head.x - reach * Math.sin(side);
+  out.y = head.y + reach * SWOOP.rise;
+  out.z = head.z - reach * Math.cos(side);
+  return out;
+}
 
 /** Where to aim at someone on the move, written to `aim`. */
 function aimAt(

@@ -218,7 +218,10 @@ export class Game {
     const hasBegun = this.#swarm.startedAt < Number.POSITIVE_INFINITY;
     if (this.#sky.isSpent && !hasBegun) this.#swarm.begin(this.levelTime);
     const head = headPosition(this.#player, input);
-    this.#swarm.advance(this.levelTime, head, this.#player, this.#rescuedAt !== null);
+    const { origin, velocity, mode, yaw } = this.#player;
+    const gaze = rotateY(rotate(input.head.orientation, FORWARD), yaw);
+    const prey = { origin, velocity, mode, gaze };
+    this.#swarm.advance(this.levelTime, head, prey, this.#rescuedAt !== null);
     if (this.#swarm.isLoose && !wasLoose) events.push({ type: 'swarmBegan' });
     for (const hunter of this.#swarm.left) events.push({ type: 'hunterLeft', hunter });
     for (const burst of this.#swarm.burst) events.push({ type: 'hunterBurst', burst });

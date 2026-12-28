@@ -9,9 +9,8 @@ import {
   ShaderMaterial,
 } from 'three';
 import { Trails } from '../core/show/trails.ts';
-import type { Hunter } from '../core/world/hunter.ts';
 import { MOST_HUNTERS } from '../core/world/swarm.ts';
-import { LARGER_FAR_OFF } from './huntersView.ts';
+import { HUNTER_LARGER, type Seen } from './huntersView.ts';
 import { INK_RED } from './palette.ts';
 
 /** Room for those of hunters that have just burst, as well. */
@@ -36,7 +35,7 @@ void main() {
   vec3 across = cross(along, toEye);
   across /= max(length(across), 1e-6);
   float far = length(toEye);
-  float width = WIDTH * place.w * smoothstep(0.0, 0.1, edge.y) * ${LARGER_FAR_OFF};
+  float width = WIDTH * place.w * smoothstep(0.0, 0.1, edge.y) * ${HUNTER_LARGER};
   gl_Position = projectionMatrix * viewMatrix * vec4(place.xyz + across * edge.x * width, 1.0);
 }
 `;
@@ -55,7 +54,7 @@ export class TrailsView {
   readonly #place = shared(4);
   readonly #along = shared(3);
   /** Those that have turned red. Kept, so that nothing is thrown away. */
-  readonly #red: Hunter[] = [];
+  readonly #red: Seen[] = [];
 
   constructor() {
     const geometry = new BufferGeometry()
@@ -76,9 +75,9 @@ export class TrailsView {
     this.mesh.frustumCulled = false;
   }
 
-  update(hunters: readonly Hunter[], time: number): void {
+  update(seen: readonly Seen[], time: number): void {
     this.#red.length = 0;
-    for (const hunter of hunters) if (hunter.rednessAt(time) > SHOWS_AT) this.#red.push(hunter);
+    for (const one of seen) if (one.redness > SHOWS_AT) this.#red.push(one);
     this.#trails.follow(this.#red, time);
     const { count, places } = this.#trails;
     for (let i = 0; i < count * POINTS; i++) this.#write(i, places);

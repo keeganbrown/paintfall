@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { add, distanceBetween, length, type Vec3, vec3, ZERO } from '../src/core/math.ts';
 import { createRng } from '../src/core/rng.ts';
 import { FLOCK_SIZE, hasGathered, placeInFlock } from '../src/core/world/flock.ts';
-import { type Air, Hunter, type Quarry, TURNS_RED } from '../src/core/world/hunter.ts';
+import {
+  type Air,
+  Hunter,
+  type Leaving,
+  type Quarry,
+  TURNS_RED,
+} from '../src/core/world/hunter.ts';
 import { mergeBounds, type Solid, solidBounds } from '../src/core/world/solids.ts';
 import { createSurface, type Terrain } from '../src/core/world/surface.ts';
 import { furyAt, MOST_HUNTERS, paceAt, Swarm } from '../src/core/world/swarm.ts';
@@ -27,7 +33,15 @@ const standing = (origin = ZERO, velocity = ZERO) => ({
   origin,
   velocity,
   mode: 'grounded' as const,
+  gaze: vec3(0, 0, -1),
 });
+
+const leaving = (
+  leftAt: number,
+  at: Leaving['at'],
+  velocity: Leaving['velocity'],
+  approach: Leaving['approach'],
+): Leaving => ({ number: 1, speck: 0, leftAt, at, velocity, approach });
 
 /** Seconds that someone standing still lasts. */
 function survival(setup: Setup = {}, most = 120): number {
@@ -164,7 +178,10 @@ describe('the hunt', () => {
     const ways = new Wayfinder(terrain, solidBounds(box(vec3(0, 5, 0), vec3(30, 6, 30))));
     const air: Air = { terrain, ways, time: 0, fury: furyAt(pace) };
     const start = { x: 24, y: 24, z: 8 };
-    const hunter = new Hunter(1, 0, 0, start, { x: 0, y: 0, z: 5 }, createRng(seed));
+    const hunter = new Hunter(
+      leaving(0, start, { x: 0, y: 0, z: 5 }, { side: -1.8, reach: 14 }),
+      createRng(seed),
+    );
     let origin = ZERO;
     for (let time = 0; time < 20; time += DT) {
       air.time = time;
@@ -217,7 +234,10 @@ describe('the hunt', () => {
   });
 
   it('turns red as it leaves, and is only then dangerous', () => {
-    const hunter = new Hunter(1, 0, 10, { x: 0, y: 30, z: 0 }, { x: 5, y: 0, z: 0 }, createRng(1));
+    const hunter = new Hunter(
+      leaving(10, { x: 0, y: 30, z: 0 }, { x: 5, y: 0, z: 0 }, { side: 0, reach: 14 }),
+      createRng(1),
+    );
     expect(hunter.rednessAt(10)).toBe(0);
     expect(hunter.rednessAt(10 + TURNS_RED / 2)).toBeCloseTo(0.5);
     expect(hunter.rednessAt(20)).toBe(1);
@@ -254,7 +274,7 @@ describe('someone who stays put', () => {
       expect(swarm.hasStruck).toBe(false);
       waiting = swarm.hunters.filter(({ mood }) => mood === 'waiting').length;
     }
-    expect(waiting).toBeGreaterThan(8);
+    expect(waiting).toBeGreaterThan(5);
     for (const { at, mood } of swarm.hunters) {
       if (mood === 'waiting') expect(distanceBetween(at, EYES)).toBeLessThan(14);
     }

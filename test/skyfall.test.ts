@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { add, distanceBetween, sub, UP, type Vec3, vec3, ZERO } from '../src/core/math.ts';
 import { solidBottom } from '../src/core/world/heights.ts';
 import { generateLevel, type Level } from '../src/core/world/level.ts';
-import { findRest } from '../src/core/world/placement.ts';
+import { findRest, looksHopeless } from '../src/core/world/placement.ts';
 import {
   type Drop,
   endangers,
@@ -45,6 +45,17 @@ describe('where a piece comes to rest', () => {
     const leg: Solid = { ...slab, center: vec3(-3, 1.5, 0), half: vec3(0.4, 1.5, 0.4) };
     // The leg stands on the floor. The lintel, 2 m up, is over the 3 m block, which holds it up.
     expect(findRest([lintel, leg], 5, 0, terrain)?.height).toBeCloseTo(1);
+  });
+
+  it('can be told at a glance for most large pieces with nowhere to stand, and rarely wrongly', () => {
+    const large: Solid = { ...slab, half: vec3(5, 0.5, 5) };
+    const isHopeless = (x: number, highest: number): boolean =>
+      looksHopeless([large], x, 0, terrain, highest);
+    expect(isHopeless(-8, 12)).toBe(false);
+    expect(isHopeless(5, 2)).toBe(true);
+    expect(isHopeless(100, 12)).toBe(true);
+    // Small ones are left to be checked properly.
+    expect(looksHopeless([slab], 100, 0, terrain, 12)).toBe(false);
   });
 
   it('is nowhere when there is only chasm beneath', () => {

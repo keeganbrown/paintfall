@@ -79,7 +79,32 @@ export function findRest(
   terrain: Terrain,
   highest = Number.POSITIVE_INFINITY,
 ): Rest | null {
-  const { soles, middleX, middleZ, feet } = undersideOf(shape);
+  return settle(undersideOf(shape), x, z, terrain, highest);
+}
+
+/**
+ * Whether a few points on the underside of a large shape are enough to see that it would not rest
+ * steadily. Checking all of them takes many times as long, and most spots are no good. It is wrong now
+ * and then, which only costs a spot. Small shapes are quick to check properly.
+ */
+export function looksHopeless(
+  shape: Shape,
+  x: number,
+  z: number,
+  terrain: Terrain,
+  highest: number,
+): boolean {
+  const { sample } = undersideOf(shape);
+  return sample !== null && !settle(sample, x, z, terrain, highest)?.isSteady;
+}
+
+function settle(
+  { soles, middleX, middleZ, feet }: Footing,
+  x: number,
+  z: number,
+  terrain: Terrain,
+  highest: number,
+): Rest | null {
   const contacts: number[] = [];
   let top = Number.NEGATIVE_INFINITY;
   for (const sole of soles) {
@@ -108,13 +133,19 @@ export function findRest(
 
 /** A point on the underside of a shape, relative to its base. */
 type Sole = Readonly<{ x: number; z: number; bottom: number }>;
-type Underside = Readonly<{
+type Footing = Readonly<{
   soles: readonly Sole[];
   middleX: number;
   middleZ: number;
   /** How many soles are low enough to stand on. */
   feet: number;
 }>;
+/** `sample` has only some of the soles, if there are many. */
+type Underside = Footing & Readonly<{ sample: Footing | null }>;
+
+/** A shape with more soles than this is large, and one in so many of them is a fair sample. */
+const MANY_SOLES = 120;
+const SAMPLE_EVERY = 5;
 
 /**
  * Works out one of the things about a shape that finding a spot for it takes, so that it can be done
@@ -136,12 +167,16 @@ function undersideOf(shape: Shape): Underside {
   const soles = solesOf(shape);
   const mean = (axis: 'x' | 'z'): number =>
     soles.reduce((sum, sole) => sum + sole[axis], 0) / soles.length;
-  const underside = {
-    soles,
-    middleX: mean('x'),
-    middleZ: mean('z'),
-    feet: soles.filter(({ bottom }) => bottom < CONTACT_TOLERANCE).length,
-  };
+  const [middleX, middleZ] = [mean('x'), mean('z')];
+  const footingOn = (some: readonly Sole[]): Footing => ({
+    soles: some,
+    middleX,
+    middleZ,
+    feet: some.filter(({ bottom }) => bottom < CONTACT_TOLERANCE).length,
+  });
+  const isLarge = soles.length > MANY_SOLES;
+  const sample = isLarge ? footingOn(soles.filter((_, i) => i % SAMPLE_EVERY === 0)) : null;
+  const underside = { ...footingOn(soles), sample };
   undersides.set(shape, underside);
   return underside;
 }

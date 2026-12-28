@@ -22,6 +22,7 @@ import {
   ISLAND_INTERIOR,
   type Island,
   keepsWayClear,
+  looksHopeless,
   makesPocket,
   type Shape,
   sparesShelter,
@@ -366,7 +367,12 @@ export class Skyfall {
     if (!candidate) return;
     const { piece, spot } = candidate;
     const { island, x, z } = spot;
-    const rest = findRest(piece.shape, x, z, this.#settled, island.center.y + MAX_PILE);
+    const highest = island.center.y + MAX_PILE;
+    if (looksHopeless(piece.shape, x, z, this.#settled, highest)) {
+      this.#refuse(piece);
+      return;
+    }
+    const rest = findRest(piece.shape, x, z, this.#settled, highest);
     const at = vec3(x, rest?.height ?? 0, z);
     const isFit =
       rest?.isSteady &&

@@ -19,6 +19,7 @@ Options
   --vr             play in an emulated Quest 3 (enters VR for you); default is flat screen
   --seed <n>       world seed (default 1)
   --level <n>      starting level (default 1)
+  --comfort <how>  narrow the view while moving in VR: off (default), light or strong
   --size <w>x<h>   size of the window (default 1280x720)
   --headed         show the browser
 
@@ -39,6 +40,7 @@ const { values, positionals } = parseArgs({
     vr: { type: 'boolean', default: false },
     seed: { type: 'string', default: '1' },
     level: { type: 'string', default: '1' },
+    comfort: { type: 'string', default: 'off' },
     size: { type: 'string', default: '1280x720' },
     headed: { type: 'boolean', default: false },
     help: { type: 'boolean', default: false },
@@ -95,6 +97,7 @@ try {
     agent: values.vr ? 'vr' : 'flat',
     seed: values.seed,
     level: values.level,
+    comfort: values.comfort,
   });
   await page.goto(`${server.resolvedUrls?.local[0]}?${query}`);
   await page.waitForFunction(() => window.pilot !== undefined);

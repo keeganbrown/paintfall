@@ -1,5 +1,6 @@
 import { App } from './app.ts';
 import { RealTimeClock } from './clock.ts';
+import { type Comfort, parseComfort } from './core/comfort.ts';
 import { VR_CONTROLS } from './core/vrControls.ts';
 import type { FlatSource } from './input/flatSource.ts';
 import { KeyboardMouse } from './input/keyboardMouse.ts';
@@ -20,6 +21,7 @@ interface Options {
   readonly seed: number;
   readonly level: number;
   readonly agent: AgentMode | null;
+  readonly comfort: Comfort;
 }
 
 function readOptions(): Options {
@@ -33,6 +35,7 @@ function readOptions(): Options {
     seed: wholeNumber('seed') ?? Math.floor(Math.random() * MAX_SEED),
     level: Math.max(1, wholeNumber('level') ?? 1),
     agent: agent === 'flat' || agent === 'vr' ? agent : null,
+    comfort: parseComfort(params.get('comfort')),
   };
 }
 
@@ -74,6 +77,7 @@ async function startForAgent(options: Options, canvas: HTMLCanvasElement): Promi
   const app = new App(canvas, options.seed, options.level);
   // Agents can fire the moment they have the controls, and expect to see the same thing every time.
   await splatAtlasReady;
+  app.comfort = options.comfort;
   trackLevel(app);
   setScreen('playing');
   app.start();

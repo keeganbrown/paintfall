@@ -26,7 +26,7 @@ export const RELAXED = fingers(0.3, 0.27, 0.36, 0.42, 0.46, 0.25);
 const REACHING = fingers(0.05, 0.1, 0.13, 0.16, 0.17, 0.95);
 const GRIPPING = fingers(0.45, 0.46, 0.5, 0.52, 0.52, 0.5);
 /** Closed on nothing: tighter than a hold, as nothing is in the way. */
-const EMPTY_FIST = fingers(0.78, 0.82, 0.86, 0.88, 0.9, 0);
+const EMPTY_FIST = fingers(0.86, 1, 1.03, 1.04, 1.06, 0);
 const HOLDING_GUN = fingers(0.42, 0.2, 0.86, 0.88, 0.9, 0, 1);
 const GLIDING = fingers(0.02, 0.03, 0.02, 0.04, 0.06, 0.12);
 const FALLING = fingers(0.1, 0.12, 0.2, 0.24, 0.24, 0.8);

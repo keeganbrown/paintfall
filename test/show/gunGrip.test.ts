@@ -12,7 +12,7 @@ import { placeInVr } from '../../src/core/show/handPlacement.ts';
 import { AT_REST } from '../../src/core/show/spring.ts';
 import { stepTriggerPull } from '../../src/core/show/triggerPull.ts';
 import { createGunBody, createTrigger, placeTrigger } from '../../src/render/gunGeometry.ts';
-import { createHandBones, FINGER_SHAPES } from '../../src/render/handGeometry.ts';
+import { createHandBones, FINGER_SHAPES } from '../../src/render/handBones.ts';
 import { poseHand } from '../../src/render/handPose.ts';
 
 const MILLIMETRE = 0.001;

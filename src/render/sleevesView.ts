@@ -16,7 +16,6 @@ import { InkMaterial } from './inkMaterial.ts';
 import { type Ring, tube } from './tube.ts';
 
 const SLEEVE = new Color(0x1d1c23);
-const CLOTH_GLOSS = 0.05;
 
 /** How far behind the middle of the fist it begins, which is over the glove's cuff. Metres. */
 const HEM_AT = 0.092;
@@ -65,7 +64,7 @@ function createSleeve(hand: HandName): BufferGeometry {
  */
 export class SleevesView {
   readonly mesh: SkinnedMesh;
-  readonly #material = new InkMaterial({ color: SLEEVE, gloss: CLOTH_GLOSS });
+  readonly #material = new InkMaterial({ color: SLEEVE });
   readonly #bones = HAND_NAMES.flatMap(() => [new Bone(), new Bone()]);
 
   constructor() {

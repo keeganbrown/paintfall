@@ -133,10 +133,13 @@ test('what is kept for offline is one whole release or the other', async ({ page
   await page.goto(`${site.url}?seed=4`);
   await isReadyToPlay(page);
 
-  // Once every tab of the old one has closed, only the new one is left.
+  // Once every tab of the old one has closed, only the new one is left. The browser takes a moment to
+  // change over, and a tab opened before that keeps the old one, however often it is loaded again.
   await page.close();
-  const later = await context.newPage();
+  let later = await context.newPage();
   await expect(async () => {
+    await later.close();
+    later = await context.newPage();
     await later.goto(`${site.url}?seed=5`);
     expect(await releaseOf(later)).toMatch(/^second-/);
   }).toPass();

@@ -69,9 +69,10 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   climb; `Skyfall.targets` adds what is falling, for paint to hit. How often, how fast and how well
   aimed they are is all set by one curve in `storm.ts`, which gets harder with every level. Past level
   10 a new kind of trouble begins every other level: volleys in a row across the way ahead (11), wider
-  chasms and taller towers (13), pieces led to where someone is going (15), narrower islands (17), faster
-  and thicker falls of fewer pieces, so that the swarm comes sooner (19), and more giants
-  (21). No more than ten are ever in the air, so that all have shadows. If you change any of it, survey
+  chasms and taller towers (13), narrower islands (15), faster, thicker and closer falls of fewer pieces,
+  so that the swarm comes sooner (17), pieces led to where someone is going, even across a chasm (19), and
+  more giants (21). Chasms and islands change only a little, as people are safe over a chasm and pieces
+  find no footing on a small island: much more made the highest levels easier. No more than ten are ever in the air, so that all have shadows. If you change any of it, survey
   the autopilot. Where they may land is in `placement.ts`, which keeps the start, launch tower tops and exit clear so that a
   level can always be finished, and leaves no low gaps beside landmarks for climbers to get wedged in.
   Several pieces are ready at once, and whichever fits the next spot goes first, so shapes do not fall

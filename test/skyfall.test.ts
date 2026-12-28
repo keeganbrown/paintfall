@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { add, distanceBetween, sub, UP, type Vec3, vec3, ZERO } from '../src/core/math.ts';
 import { solidBottom } from '../src/core/world/heights.ts';
 import { generateLevel, type Level } from '../src/core/world/level.ts';
-import { findRest, looksHopeless } from '../src/core/world/placement.ts';
+import { findRest, type Island, looksHopeless } from '../src/core/world/placement.ts';
 import {
   type Drop,
   endangers,
@@ -183,6 +183,22 @@ describe('pieces falling from the sky', () => {
       return near.reduce((sum, { at }) => sum + at.z, 0) / near.length;
     };
     expect(meanZ(vec3(0, 0, -4))).toBeLessThan(meanZ(ZERO) - 1.5);
+  });
+
+  it('wait beyond a chasm at high levels for whoever is about to land there', () => {
+    const waiting = (number: number, velocity: Vec3): number =>
+      [1, 2, 3, 4].reduce((sum, seed) => {
+        const level = generateLevel(seed, number);
+        const { center, halfLength } = level.islands[1] as Island;
+        const edge = vec3(center.x, center.y + 6, center.z + halfLength);
+        const sky = new Skyfall(level);
+        const quarry = { origin: add(edge, vec3(0, 0, 3)), velocity };
+        for (let t = DT; t < 30; t += DT) sky.advance(t, quarry);
+        return sum + sky.drops.filter(({ at }) => distanceBetween(at, edge) < 9).length;
+      }, 0);
+    const gliding = vec3(0, -1, -7);
+    expect(waiting(40, gliding)).toBeGreaterThan(2 * waiting(40, ZERO));
+    expect(waiting(10, gliding)).toBe(waiting(10, ZERO));
   });
 });
 

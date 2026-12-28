@@ -50,7 +50,7 @@ describe('levels past the tenth', () => {
   const giants = (number: number): number => stormOf(number).hugeShare;
 
   it('get worse in one new way after another', () => {
-    const troubles = [volleys, chasms, leading, narrowness, haste, giants];
+    const troubles = [volleys, chasms, narrowness, haste, leading, giants];
     expect(troubles.map(beginningOf)).toEqual([11, 13, 15, 17, 19, 21]);
   });
 

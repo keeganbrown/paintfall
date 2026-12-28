@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { add, distanceBetween, sub, UP, type Vec3, vec3, ZERO } from '../src/core/math.ts';
 import { solidBottom } from '../src/core/world/heights.ts';
 import { generateLevel, type Level } from '../src/core/world/level.ts';
-import { findRest } from '../src/core/world/placement.ts';
+import { findRest, looksHopeless } from '../src/core/world/placement.ts';
 import {
   type Drop,
   endangers,
@@ -12,6 +12,7 @@ import {
 } from '../src/core/world/skyfall.ts';
 import { moveSolid, type Solid, solidBounds, solidDistance } from '../src/core/world/solids.ts';
 import { createSurface, Terrain } from '../src/core/world/surface.ts';
+import { MAX_CASTERS } from '../src/render/shadowUniforms.ts';
 
 const DT = 1 / 60;
 const FAR_AWAY = vec3(0, -100, 0);
@@ -46,6 +47,17 @@ describe('where a piece comes to rest', () => {
     expect(findRest([lintel, leg], 5, 0, terrain)?.height).toBeCloseTo(1);
   });
 
+  it('can be told at a glance for most large pieces with nowhere to stand, and rarely wrongly', () => {
+    const large: Solid = { ...slab, half: vec3(5, 0.5, 5) };
+    const isHopeless = (x: number, highest: number): boolean =>
+      looksHopeless([large], x, 0, terrain, highest);
+    expect(isHopeless(-8, 12)).toBe(false);
+    expect(isHopeless(5, 2)).toBe(true);
+    expect(isHopeless(100, 12)).toBe(true);
+    // Small ones are left to be checked properly.
+    expect(looksHopeless([slab], 100, 0, terrain, 12)).toBe(false);
+  });
+
   it('is nowhere when there is only chasm beneath', () => {
     expect(findRest([slab], 100, 0, terrain)).toBeNull();
   });
@@ -73,6 +85,9 @@ function rain(level: Level, seconds: number, target: Vec3 = level.spawn): Skyfal
   for (let t = DT; t < seconds; t += DT) sky.advance(t, { origin: target, velocity: ZERO });
   return sky;
 }
+
+/** In the open, a few steps from the shelter. */
+const outsideOf = ({ spawn }: Level): Vec3 => vec3(spawn.x, spawn.y, spawn.z - 10);
 
 describe('pieces falling from the sky', () => {
   it('come down steadily, then stay for good', () => {
@@ -113,7 +128,10 @@ describe('pieces falling from the sky', () => {
   });
 
   it('come thicker and faster in later levels', () => {
-    const drops = (number: number) => rain(generateLevel(3, number), 40).drops;
+    const drops = (number: number) => {
+      const level = generateLevel(3, number);
+      return rain(level, 40, outsideOf(level)).drops;
+    };
     const counts = [1, 2, 4, 6, 8, 12, 50].map((number) => drops(number).length);
     expect(counts).toEqual([...counts].sort((a, b) => a - b));
     expect(counts.at(-1)).toBeGreaterThan((counts[0] as number) * 5);
@@ -166,6 +184,44 @@ describe('pieces falling from the sky', () => {
     };
     expect(meanZ(vec3(0, 0, -4))).toBeLessThan(meanZ(ZERO) - 1.5);
   });
+});
+
+describe('volleys', () => {
+  /** How often three pieces set off in quicker succession than they do one at a time. */
+  const volleysOn = (number: number): number =>
+    [1, 2, 3, 4].reduce((sum, seed) => {
+      const level = generateLevel(seed, number);
+      const { drops } = rain(level, 40, outsideOf(level));
+      const starts = drops.map(({ startedAt }) => startedAt);
+      return sum + starts.filter((at, i) => (starts[i + 2] ?? Infinity) - at < 0.4).length;
+    }, 0);
+
+  it('come at high levels, and not before', () => {
+    expect(volleysOn(10)).toBe(0);
+    expect(volleysOn(25)).toBeGreaterThan(10);
+  });
+
+  it('never put more in the air than can have shadows', () => {
+    for (const number of [10, 20, 30, 50]) {
+      const level = generateLevel(5, number);
+      const sky = new Skyfall(level);
+      let most = 0;
+      for (let t = DT; t < 60; t += DT) {
+        sky.advance(t, { origin: outsideOf(level), velocity: ZERO });
+        most = Math.max(most, sky.falling.length);
+      }
+      expect(most).toBeLessThanOrEqual(MAX_CASTERS);
+    }
+  });
+});
+
+it('every piece casts a shadow for half a second or more before it lands, at any level', () => {
+  for (const number of [1, 10, 20, 30, 50, 200]) {
+    const [drop] = rain(generateLevel(3, number), 12).drops;
+    if (!drop) throw new Error('nothing fell');
+    const landsAt = drop.startedAt + drop.fallTime;
+    expect(shadowStrength(heightOf(drop, landsAt - 0.5))).toBeGreaterThan(0);
+  }
 });
 
 describe('being under a falling piece', () => {

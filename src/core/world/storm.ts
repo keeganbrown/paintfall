@@ -8,8 +8,23 @@ export type Storm = Readonly<{
   aimedShare: number;
   /** How near, in metres. */
   aimRadius: number;
+  /** The share of those aimed at exactly where someone will be when they land. */
+  ledShare: number;
   /** How many pieces the level has ready. */
   pieces: number;
+  /** The share of pieces that bring a volley with them, and how many more that is. */
+  volleyShare: number;
+  volleySize: number;
+  /** The share of pieces that are enormous. */
+  hugeShare: number;
+}>;
+
+/** How a level is laid out. */
+export type Landscape = Readonly<{
+  /** Metres between islands. Towers are as much taller as it takes to cross. */
+  chasm: number;
+  /** How wide islands are, compared to those of early levels. */
+  breadth: number;
 }>;
 
 /** Level 1. */
@@ -23,16 +38,62 @@ const HALFWAY = 2;
 const STORM_LENGTH = 240;
 const MAX_PIECES = 320;
 
+/**
+ * The last level that is only more of the same. After it a new kind of trouble begins every other level,
+ * and each is as bad as it gets, or nearly, by level 30.
+ */
+const LAST_FAMILIAR = 10;
+const WORST = 30;
+/** Meanwhile, what was already getting worse does so more slowly. */
+const SLOWER = 0.7;
+
+/** Several pieces at once, in a row across the way ahead. Rare to begin with, and then ever more often. */
+const VOLLEYS = { from: LAST_FAMILIAR, share: 0.5, curve: 1.7, fewest: 2, most: 3 };
+/** Chasms widen from the start, and again from here on, with taller towers to cross them from. */
+const CHASM = { from: 12, first: 13, step: 2, wide: 26, widest: 35 };
+/** Pieces aimed at where someone will be if they keep going, not just somewhere on the way there. */
+const LEADING = { from: 14, most: 0.5 };
+/** Narrower islands, with less room to dodge. */
+const NARROWING = { from: 16, narrowest: 0.85 };
+/** Pieces fall faster and closer together, and there are fewer, so that the swarm comes sooner. */
+const HASTE = { from: 18, fallTime: 0.66, interval: 0.72, pieces: 0.65 };
+/** More pieces that are too big to step out from under. */
+const GIANTS = { from: 20, fewest: 0.08, most: 0.15 };
+
+/** How far some trouble has come: from 0 at one level to 1 at `WORST`, and very slowly on from there. */
+function progress(levelNumber: number, { from }: { from: number }): number {
+  const share = Math.max(0, levelNumber - from) / (WORST - from);
+  return share <= 1 ? share : 1 + 0.1 * (1 - 1 / share);
+}
+
 export function stormOf(levelNumber: number): Storm {
-  const hardness = (levelNumber - 1) / (levelNumber - 1 + HALFWAY);
+  const past = Math.max(0, levelNumber - LAST_FAMILIAR);
+  const steps = levelNumber - past * (1 - SLOWER) - 1;
+  const hardness = steps / (steps + HALFWAY);
   const between = (from: number, to: number): number => from + (to - from) * hardness;
   // By ratio, so that the gap shortens by a similar share each level.
-  const interval = GENTLEST.interval * (FIERCEST.interval / GENTLEST.interval) ** hardness;
+  const steady = GENTLEST.interval * (FIERCEST.interval / GENTLEST.interval) ** hardness;
+  const haste = progress(levelNumber, HASTE);
+  const interval = steady * HASTE.interval ** haste;
+  const volleys = progress(levelNumber, VOLLEYS);
+  const giants = progress(levelNumber, GIANTS);
   return {
     interval,
-    fallTime: between(GENTLEST.fallTime, FIERCEST.fallTime),
+    fallTime: between(GENTLEST.fallTime, FIERCEST.fallTime) * HASTE.fallTime ** haste,
     aimedShare: between(GENTLEST.aimedShare, FIERCEST.aimedShare),
     aimRadius: between(GENTLEST.aimRadius, FIERCEST.aimRadius),
-    pieces: Math.min(MAX_PIECES, Math.ceil(STORM_LENGTH / interval)),
+    ledShare: LEADING.most * progress(levelNumber, LEADING),
+    pieces: Math.ceil(Math.min(MAX_PIECES, STORM_LENGTH / interval) * HASTE.pieces ** haste),
+    volleyShare: VOLLEYS.share * volleys ** VOLLEYS.curve,
+    hugeShare: GIANTS.fewest + (GIANTS.most - GIANTS.fewest) * giants,
+    volleySize: Math.round(VOLLEYS.fewest + (VOLLEYS.most - VOLLEYS.fewest) * volleys),
+  };
+}
+
+export function landscapeOf(levelNumber: number): Landscape {
+  const early = Math.min(CHASM.first + CHASM.step * (levelNumber - 1), CHASM.wide);
+  return {
+    chasm: early + (CHASM.widest - CHASM.wide) * progress(levelNumber, CHASM),
+    breadth: 1 - (1 - NARROWING.narrowest) * progress(levelNumber, NARROWING),
   };
 }

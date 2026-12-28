@@ -5,6 +5,7 @@ import {
   distanceBetween,
   horizontal,
   length,
+  normalize,
   sub,
   UP,
   type Vec3,
@@ -21,6 +22,7 @@ import {
   ISLAND_INTERIOR,
   type Island,
   keepsWayClear,
+  looksHopeless,
   makesPocket,
   type Shape,
   sparesShelter,
@@ -84,6 +86,16 @@ const FIRST_DROP_AT = 4;
 
 /** Spots to try near the player before settling for anywhere. */
 const AIMED_ATTEMPTS = 20;
+/** Pieces that are led land within this share of the usual distance. */
+const LED_CLOSER = 0.5;
+/** Metres from one piece of a volley to the next, and from where someone will be to the row of them. */
+const VOLLEY_SPACING = 3.6;
+const VOLLEY_AHEAD = 1.2;
+const VOLLEY_SPREAD = 0.9;
+/** Pieces in the air that can all have shadows. */
+const MOST_AT_ONCE = 10;
+/** Spots to try for each piece of a volley before leaving a gap in it. */
+const VOLLEY_ATTEMPTS = 3;
 /** Spots to glance at per step. */
 const GLANCES = 4;
 /** How many of the next pieces are ready at once. Whichever fits a spot goes first. */
@@ -180,6 +192,9 @@ export class Skyfall {
   #queue: readonly Waiting[];
   #nextDropAt = FIRST_DROP_AT;
   #aimedAttemptsLeft = 0;
+  /** Where the rest of a volley is still to come down, and the tries left for the next of it. */
+  #volley: readonly Spot[] = [];
+  #volleyAttemptsLeft = 0;
   #proposal: Proposal | null = null;
 
   constructor(level: Level) {
@@ -218,7 +233,8 @@ export class Skyfall {
   advance(time: number, quarry: Quarry): void {
     this.#lastTime = this.#time;
     this.#time = time;
-    if (time >= this.#nextDropAt) this.#release(quarry);
+    const isDue = time >= this.#nextDropAt || this.#volley.length > 0;
+    if (isDue && this.#falling.length < MOST_AT_ONCE) this.#release(quarry);
     else this.#prepare();
     for (const drop of this.landed) this.#bodies.delete(drop);
     this.#moved = this.#falling;
@@ -340,14 +356,23 @@ export class Skyfall {
       return;
     }
     if (this.#proposal) {
-      this.#consider(this.#proposal);
+      this.#consider(this.#proposal, quarry);
+      return;
+    }
+    if (this.#volley.length > 0 && this.#volleyAttemptsLeft-- === 0) {
+      this.#aimNextOfVolley(this.#volley.slice(1));
       return;
     }
     const candidate = this.#findCandidate(quarry);
     if (!candidate) return;
     const { piece, spot } = candidate;
     const { island, x, z } = spot;
-    const rest = findRest(piece.shape, x, z, this.#settled, island.center.y + MAX_PILE);
+    const highest = island.center.y + MAX_PILE;
+    if (looksHopeless(piece.shape, x, z, this.#settled, highest)) {
+      this.#refuse(piece);
+      return;
+    }
+    const rest = findRest(piece.shape, x, z, this.#settled, highest);
     const at = vec3(x, rest?.height ?? 0, z);
     const isFit =
       rest?.isSteady &&
@@ -359,11 +384,40 @@ export class Skyfall {
     }
     const solids = moveAll(piece.shape, at);
     this.#proposal = { piece, at, solids, waysOut: this.#waysOut(quarry, solids) };
-    this.#consider(this.#proposal);
+    this.#consider(this.#proposal, quarry);
+  }
+
+  /**
+   * More pieces, all at once, in a row across the way that someone is going: the first over them, or
+   * where they will be, and the rest to either side.
+   */
+  #beginVolley({ origin, velocity }: Quarry): void {
+    const { route, islands } = this.#level;
+    const { fallTime, volleySize } = this.#storm;
+    const there = addScaled(origin, horizontal(velocity), fallTime);
+    const goal = route.find(({ z }) => z < origin.z - 1) ?? (route.at(-1) as Vec3);
+    const onward = normalize(horizontal(sub(goal, there)), vec3(0, 0, -1));
+    const across = vec3(-onward.z, 0, onward.x);
+    const middle = addScaled(there, onward, VOLLEY_AHEAD);
+    const places = Array.from({ length: volleySize }, (_, i) => {
+      const place = (i % 2 === 0 ? 1 : -1) * Math.ceil(i / 2);
+      return addScaled(middle, across, place * VOLLEY_SPACING);
+    });
+    this.#aimNextOfVolley(
+      places.flatMap((place) => {
+        const island = islands.find((candidate) => isOver(candidate, place));
+        return island ? [{ island, x: place.x, z: place.z }] : [];
+      }),
+    );
+  }
+
+  #aimNextOfVolley(rest: readonly Spot[]): void {
+    this.#volley = rest;
+    this.#volleyAttemptsLeft = VOLLEY_ATTEMPTS;
   }
 
   /** Lets a piece go, unless it would shut the player in. That can take several steps to find out. */
-  #consider({ piece, at, solids, waysOut }: Proposal): void {
+  #consider({ piece, at, solids, waysOut }: Proposal, quarry: Quarry): void {
     const [way, ...others] = waysOut;
     const hasWay = way?.search(PLACES_PER_STEP) ?? null;
     if (way && hasWay === null) return;
@@ -387,6 +441,13 @@ export class Skyfall {
     this.#bodies.set(drop, new Cluster(drop.solids));
     this.#falling = [...this.#falling, drop];
     this.#queue = this.#queue.filter((other) => other !== piece);
+    if (this.#volley.length > 0) {
+      this.#aimNextOfVolley(this.#volley.slice(1));
+      return;
+    }
+    const { volleyShare } = this.#storm;
+    const hasRoom = this.#falling.length + this.#storm.volleySize <= MOST_AT_ONCE;
+    if (hasRoom && volleyShare > 0 && this.#rng.next() < volleyShare) this.#beginVolley(quarry);
     this.#aimedAttemptsLeft = this.#rng.next() < this.#storm.aimedShare ? AIMED_ATTEMPTS : 0;
     // Counted from when this piece was due, not when a spot was found, so that delays do not add up.
     this.#nextDropAt += this.#storm.interval * this.#rng.range(0.7, 1.3);
@@ -439,9 +500,16 @@ export class Skyfall {
 
   #pickSpot({ origin, velocity }: Quarry): Spot {
     const { islands } = this.#level;
+    const next = this.#volley[0];
+    if (next) {
+      const spread = (): number => this.#rng.range(-VOLLEY_SPREAD, VOLLEY_SPREAD);
+      return { island: next.island, x: next.x + spread(), z: next.z + spread() };
+    }
     // Anywhere from where the player is to where they will be when it lands, if they keep going.
-    const lead = this.#rng.next() * this.#storm.fallTime;
-    const target = addScaled(origin, velocity, lead);
+    const { ledShare, fallTime } = this.#storm;
+    const isLed = ledShare > 0 && this.#rng.next() < ledShare;
+    const target = addScaled(origin, velocity, isLed ? fallTime : this.#rng.next() * fallTime);
+    const aimRadius = this.#storm.aimRadius * (isLed ? LED_CLOSER : 1);
     const beneath = islands.find((island) => isOver(island, origin));
     if (!beneath || this.#aimedAttemptsLeft === 0) {
       const island = this.#rng.pick(islands);
@@ -450,7 +518,7 @@ export class Skyfall {
     }
     this.#aimedAttemptsLeft--;
     const angle = this.#rng.range(0, 2 * Math.PI);
-    const distance = this.#storm.aimRadius * Math.sqrt(this.#rng.next());
+    const distance = aimRadius * Math.sqrt(this.#rng.next());
     const { center } = beneath;
     const halfWidth = beneath.halfWidth * ISLAND_INTERIOR;
     const halfLength = beneath.halfLength * ISLAND_INTERIOR;

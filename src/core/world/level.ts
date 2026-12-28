@@ -24,7 +24,7 @@ import {
   type Way,
 } from './placement.ts';
 import { type Bounds, mergeBounds, moveSolid, type Solid, solidBounds } from './solids.ts';
-import { stormOf } from './storm.ts';
+import { landscapeOf, stormOf } from './storm.ts';
 import { Terrain } from './surface.ts';
 
 /**
@@ -49,7 +49,6 @@ export interface Level extends Way {
 /** A short enough drop that dying is quick, but long enough to see it coming. */
 const KILL_DEPTH = 15;
 const MAX_ISLANDS = 6;
-const MAX_CHASM = 26;
 /**
  * Launch towers are tall enough to cross from while covering only this many metres forward for each
  * metre down. A good glide goes more than twice as far, which leaves room for error or for overshooting
@@ -67,8 +66,9 @@ const PILE_HEADROOM = 12;
 
 export function generateLevel(seed: number, number = 1): Level {
   const rng = createRng(seed * 7919 + number);
-  const chasm = Math.min(11 + 2 * number, MAX_CHASM);
-  const islands = layOutIslands(rng, Math.min(2 + number, MAX_ISLANDS), chasm);
+  const { chasm, breadth } = landscapeOf(number);
+  const { pieces, hugeShare } = stormOf(number);
+  const islands = layOutIslands(rng, Math.min(2 + number, MAX_ISLANDS), chasm, breadth);
   const first = islands[0];
   const last = islands[islands.length - 1] as Island;
 
@@ -95,7 +95,7 @@ export function generateLevel(seed: number, number = 1): Level {
     seed,
     number,
     solids,
-    shapes: Array.from({ length: stormOf(number).pieces }, () => buildPiece(rng)),
+    shapes: Array.from({ length: pieces }, () => buildPiece(rng, hugeShare)),
     islands,
     ...way,
     bounds: { ...bounds, max: add(bounds.max, vec3(0, PILE_HEADROOM, 0)) },
@@ -103,7 +103,12 @@ export function generateLevel(seed: number, number = 1): Level {
   };
 }
 
-function layOutIslands(rng: Rng, count: number, chasm: number): [Island, ...Island[]] {
+function layOutIslands(
+  rng: Rng,
+  count: number,
+  chasm: number,
+  breadth: number,
+): [Island, ...Island[]] {
   const islands: Island[] = [];
   let nearEdgeZ = 0;
   let x = 0;
@@ -112,11 +117,12 @@ function layOutIslands(rng: Rng, count: number, chasm: number): [Island, ...Isla
     const y = i === 0 ? 0 : rng.range(-4, 1.5);
     islands.push({
       center: vec3(x, y, nearEdgeZ - halfLength),
-      halfWidth: rng.range(14, 18),
+      halfWidth: rng.range(14, 18) * breadth,
       halfLength,
     });
     nearEdgeZ -= 2 * halfLength + chasm;
-    x += rng.range(-6, 6);
+    // Narrow islands stray less, so that the next is always straight ahead of a launch tower.
+    x += rng.range(-6, 6) * breadth ** 2;
   }
   return islands as [Island, ...Island[]];
 }

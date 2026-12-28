@@ -6,7 +6,11 @@ import { SPAWN_EYE_HEIGHT } from '../src/core/world/placement.ts';
 import { createSurface, raycast } from '../src/core/world/surface.ts';
 
 const DOWN = scale(UP, -1);
-const cases = Array.from({ length: 60 }, (_, seed) => ({ seed, number: 1 + (seed % 6) }));
+const cases = [
+  ...Array.from({ length: 60 }, (_, seed) => ({ seed, number: 1 + (seed % 6) })),
+  // Where chasms are widest, and islands narrowest.
+  ...Array.from({ length: 40 }, (_, seed) => ({ seed, number: 15 + 5 * (seed % 8) })),
+];
 
 it('is deterministic per seed and level number', () => {
   expect(generateLevel(5, 2)).toEqual(generateLevel(5, 2));

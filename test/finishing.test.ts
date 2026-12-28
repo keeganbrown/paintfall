@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Game } from '../src/core/game.ts';
+import { distanceBetween } from '../src/core/math.ts';
 import { Autopilot } from '../src/core/pilot/autopilot.ts';
 import { FlatPilot, IDLE_CONTROLS } from '../src/core/pilot/flatPilot.ts';
-import { headPosition } from '../src/core/player/player.ts';
+import { headPosition, spawnPlayer, stepPlayer } from '../src/core/player/player.ts';
+import { generateLevel } from '../src/core/world/level.ts';
+import { Terrain } from '../src/core/world/surface.ts';
 
 const DT = 1 / 60;
 
@@ -42,5 +45,38 @@ describe('finishing levels', () => {
     expect(game.journey.metres).toBeGreaterThan(50);
     expect(modes).toContain('climbing');
     expect(modes).toContain('gliding');
+  });
+});
+
+describe('levels that are nearly impossible', () => {
+  const cases = Array.from({ length: 16 }, (_, seed) => ({ seed, number: 20 + 5 * (seed % 7) }));
+
+  // Hardly anyone survives these, so this is only about the way: chasms, towers and islands.
+  it.each(cases)('seed $seed level $number has a way to the door', ({ seed, number }) => {
+    const level = generateLevel(seed, number);
+    const terrain = new Terrain(level.solids);
+    const pilot = new FlatPilot();
+    const autopilot = new Autopilot();
+    let player = spawnPlayer(level.spawn);
+    let time = 0;
+    while (distanceBetween(player.origin, level.exit) > 1.5 && time < 240) {
+      time += DT;
+      const calm = {
+        level,
+        player,
+        surface: terrain,
+        levelTime: time,
+        sky: { terrain, threatTo: () => null },
+        swarm: { isLoose: false, flying: [] },
+      } as unknown as Game;
+      player = stepPlayer(
+        player,
+        pilot.pose(autopilot.steer(calm, DT), player, terrain, DT),
+        terrain,
+        DT,
+      );
+      if (player.origin.y < level.killY) expect.fail(`fell at ${time}`);
+    }
+    expect(time).toBeLessThan(240);
   });
 });

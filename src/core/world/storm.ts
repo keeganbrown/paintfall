@@ -8,7 +8,7 @@ export type Storm = Readonly<{
   aimedShare: number;
   /** How near, in metres. */
   aimRadius: number;
-  /** The share of those that are led exactly: they come down right where someone is going to be. */
+  /** The share of those aimed at exactly where someone will be when they land. */
   ledShare: number;
   /** How many pieces the level has ready. */
   pieces: number;
@@ -38,36 +38,36 @@ const HALFWAY = 2;
 const STORM_LENGTH = 240;
 const MAX_PIECES = 320;
 
-/** The last level that is only more of the same. After it, things get worse in new ways. */
-const LAST_FAIR_WARNING = 10;
-/** Volleys begin on the level after, and by the second of these are as common as they get. */
-const VOLLEYS = { from: LAST_FAIR_WARNING, to: 30, share: 0.5, fewest: 2, most: 5 };
-/** Rare to begin with, and then ever more often. */
-const VOLLEY_CURVE = 1.3;
-/** Meanwhile, what was getting worse already does so more slowly. */
-const SLOWER = 0.4;
-/** Pieces fall this much faster, and closer together, by `to`. Then they go on getting worse, but slowly. */
-const HASTE = { from: 16, to: 30, fallTime: 0.66, interval: 0.72 };
+/**
+ * The last level that is only more of the same. After it a new kind of trouble begins every other level,
+ * and each is as bad as it gets, or nearly, by level 30.
+ */
+const LAST_FAMILIAR = 10;
+const WORST = 30;
+/** Meanwhile, what was already getting worse does so more slowly. */
+const SLOWER = 0.7;
 
-/** Then come pieces too big to step out from under. */
-const GIANTS = { from: 20, to: 30, fewest: 0.08, most: 0.2 };
+/** Several pieces at once, in a row across the way ahead. Rare to begin with, and then ever more often. */
+const VOLLEYS = { from: LAST_FAMILIAR, share: 0.5, curve: 1.5, fewest: 2, most: 5 };
+/** Chasms widen from the start, and again from here on, with taller towers to cross them from. */
+const CHASM = { from: 12, first: 13, step: 2, wide: 26, widest: 35 };
+/** Pieces aimed at where someone will be if they keep going, not just somewhere on the way there. */
+const LEADING = { from: 14, most: 0.8 };
+/** Narrower islands, with less room to dodge. */
+const NARROWING = { from: 16, narrowest: 0.8 };
+/** Pieces fall faster and closer together. The sky empties sooner for it, which brings the swarm. */
+const HASTE = { from: 18, fallTime: 0.66, interval: 0.72 };
+/** More pieces that are too big to step out from under. */
+const GIANTS = { from: 20, fewest: 0.08, most: 0.2 };
 
-/** At last the sky knows where people are going. */
-const LEADING = { from: 18, to: 30, most: 0.8 };
-
-/** Chasms widen from the start, and again later on, when islands narrow too. */
-const CHASM = { first: 13, step: 2, wide: 26, widest: 35 };
-const STRETCH = { from: 12, to: 30 };
-const NARROWING = { from: 18, to: 30, narrowest: 0.8 };
-
-/** From 0 at one level to 1 at another, and very slowly on from there. */
-function progress(levelNumber: number, { from, to }: { from: number; to: number }): number {
-  const share = Math.max(0, levelNumber - from) / (to - from);
+/** How far some trouble has come: from 0 at one level to 1 at `WORST`, and very slowly on from there. */
+function progress(levelNumber: number, { from }: { from: number }): number {
+  const share = Math.max(0, levelNumber - from) / (WORST - from);
   return share <= 1 ? share : 1 + 0.1 * (1 - 1 / share);
 }
 
 export function stormOf(levelNumber: number): Storm {
-  const past = Math.max(0, levelNumber - LAST_FAIR_WARNING);
+  const past = Math.max(0, levelNumber - LAST_FAMILIAR);
   const steps = levelNumber - past * (1 - SLOWER) - 1;
   const hardness = steps / (steps + HALFWAY);
   const between = (from: number, to: number): number => from + (to - from) * hardness;
@@ -84,7 +84,7 @@ export function stormOf(levelNumber: number): Storm {
     aimRadius: between(GENTLEST.aimRadius, FIERCEST.aimRadius),
     ledShare: LEADING.most * progress(levelNumber, LEADING),
     pieces: Math.min(MAX_PIECES, Math.ceil(STORM_LENGTH / interval)),
-    volleyShare: VOLLEYS.share * volleys ** VOLLEY_CURVE,
+    volleyShare: VOLLEYS.share * volleys ** VOLLEYS.curve,
     hugeShare: GIANTS.fewest + (GIANTS.most - GIANTS.fewest) * giants,
     volleySize: Math.round(VOLLEYS.fewest + (VOLLEYS.most - VOLLEYS.fewest) * volleys),
   };
@@ -93,7 +93,7 @@ export function stormOf(levelNumber: number): Storm {
 export function landscapeOf(levelNumber: number): Landscape {
   const early = Math.min(CHASM.first + CHASM.step * (levelNumber - 1), CHASM.wide);
   return {
-    chasm: early + (CHASM.widest - CHASM.wide) * progress(levelNumber, STRETCH),
+    chasm: early + (CHASM.widest - CHASM.wide) * progress(levelNumber, CHASM),
     breadth: 1 - (1 - NARROWING.narrowest) * progress(levelNumber, NARROWING),
   };
 }

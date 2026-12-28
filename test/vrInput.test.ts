@@ -33,12 +33,14 @@ it('tells how far the trigger is pulled, but only counts it as pulled past halfw
   expect(read(0.8)).toMatchObject({ pull: 0.8, trigger: true });
 });
 
-it('counts controllers as something to play with, but not bare hands', () => {
-  const sessionWith = (...inputSources: object[]) => ({ inputSources }) as unknown as XRSession;
-  const controller = { gamepad: {} };
-  // Meta's browser gives hands a gamepad too, for the pinch.
-  const hand = { gamepad: {}, hand: {} };
-  expect(hasControllers(sessionWith())).toBe(false);
-  expect(hasControllers(sessionWith(hand, hand))).toBe(false);
-  expect(hasControllers(sessionWith(hand, controller))).toBe(true);
+it('tells controllers from bare hands, however those are described', () => {
+  const session = (source: object) => ({
+    inputSources: [{ gamepad: {}, profiles: [], ...source }] as unknown as XRInputSourceArray,
+  });
+  const touch = { profiles: ['meta-quest-touch-plus', 'generic-trigger-squeeze-thumbstick'] };
+  expect(hasControllers(session(touch))).toBe(true);
+  expect(hasControllers(session({ profiles: ['oculus-hand', 'generic-trigger'] }))).toBe(false);
+  expect(hasControllers(session({ profiles: ['generic-hand-select'] }))).toBe(false);
+  expect(hasControllers(session({ ...touch, hand: {} }))).toBe(false);
+  expect(hasControllers({ inputSources: [] as unknown as XRInputSourceArray })).toBe(false);
 });

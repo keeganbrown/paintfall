@@ -2,9 +2,8 @@ import type { Matrix4 } from 'three';
 import { clamp, smoothstep } from '../core/math.ts';
 import { FINGERS, type Finger } from '../core/show/fingers.ts';
 import { boneOf, FINGER_SHAPES, knuckleOf, lengthOf, PALM_BONE, sculptedAt } from './handBones.ts';
-import { GROOVE_SPACING } from './inkMaterial.ts';
 import { blend, type Sculpt } from './sculpt.ts';
-import { NO_GROOVE } from './tube.ts';
+import { GROOVE_SPACING } from './tube.ts';
 
 type Point = readonly [number, number, number];
 
@@ -216,6 +215,7 @@ export type SkinPoint = Readonly<{
   bones: readonly (readonly [bone: number, share: number])[];
   /** See `dip` in the ink material. */
   dip: number;
+  /** How far from the groove, in the units of `trim`. It can be beyond where the next would be. */
   groove: number;
   gloss: number;
 }>;
@@ -275,6 +275,7 @@ function bendWith(
 }
 
 /** Cloth is satin, the panel set into its back smoother, and the palm brushed. */
+const FAR_FROM_GROOVE = 2;
 const GLOSS = { palm: 0.08, back: 0.2, panel: 0.42 };
 
 /** One groove, round the panel on the back of the hand. Everything else is left plain. */
@@ -285,10 +286,10 @@ function tailoringAt(
   facingUp: number,
 ): Pick<SkinPoint, 'groove' | 'gloss'> {
   const back = mixed(GLOSS.palm, GLOSS.back, smoothstep(-0.5, 0.5, facingUp));
-  if (facingUp < 0.1 || y < 0.031) return { groove: NO_GROOVE, gloss: back };
+  if (facingUp < 0.1 || y < 0.031) return { groove: FAR_FROM_GROOVE, gloss: back };
   const panel = panelDistance(x, z);
   return {
-    groove: clamp(panel / GROOVE_SPACING, -NO_GROOVE, NO_GROOVE),
+    groove: panel / GROOVE_SPACING,
     gloss: mixed(GLOSS.panel, back, smoothstep(-0.001, 0.001, panel)),
   };
 }

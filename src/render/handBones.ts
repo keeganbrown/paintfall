@@ -28,9 +28,9 @@ const PALM_TOP = 0.03;
 export const FINGER_SHAPES: Readonly<Record<Finger, FingerShape>> = {
   thumb: {
     root: new Vector3(-0.021, 0.02, 0.042),
-    yaw: 0.72,
-    droop: 0.2,
-    roll: 1,
+    yaw: 0.64,
+    droop: 0.28,
+    roll: 0.75,
     bones: [0.037, 0.027, 0.021],
     radius: 0.0116,
     sculpted: { yaw: 0.46, droop: 0.52, roll: 0.55 },

@@ -198,7 +198,7 @@ describe('volleys', () => {
 
   it('come at high levels, and not before', () => {
     expect(volleysOn(10)).toBe(0);
-    expect(volleysOn(25)).toBeGreaterThan(20);
+    expect(volleysOn(25)).toBeGreaterThan(10);
   });
 
   it('never put more in the air than can have shadows', () => {

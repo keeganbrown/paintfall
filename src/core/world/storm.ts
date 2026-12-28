@@ -48,13 +48,13 @@ const WORST = 30;
 const SLOWER = 0.7;
 
 /** Several pieces at once, in a row across the way ahead. Rare to begin with, and then ever more often. */
-const VOLLEYS = { from: LAST_FAMILIAR, share: 0.5, curve: 1.5, fewest: 2, most: 5 };
+const VOLLEYS = { from: LAST_FAMILIAR, share: 0.5, curve: 1.7, fewest: 2, most: 3 };
 /** Chasms widen from the start, and again from here on, with taller towers to cross them from. */
 const CHASM = { from: 12, first: 13, step: 2, wide: 26, widest: 35 };
 /** Pieces aimed at where someone will be if they keep going, not just somewhere on the way there. */
-const LEADING = { from: 14, most: 0.8 };
+const LEADING = { from: 14, most: 0.5 };
 /** Narrower islands, with less room to dodge. */
-const NARROWING = { from: 16, narrowest: 0.8 };
+const NARROWING = { from: 16, narrowest: 0.85 };
 /** Pieces fall faster and closer together, and there are fewer, so that the swarm comes sooner. */
 const HASTE = { from: 18, fallTime: 0.66, interval: 0.72, pieces: 0.65 };
 /** More pieces that are too big to step out from under. */

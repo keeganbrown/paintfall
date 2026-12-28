@@ -75,6 +75,9 @@ function rain(level: Level, seconds: number, target: Vec3 = level.spawn): Skyfal
   return sky;
 }
 
+/** In the open, a few steps from the shelter. */
+const outsideOf = ({ spawn }: Level): Vec3 => vec3(spawn.x, spawn.y, spawn.z - 10);
+
 describe('pieces falling from the sky', () => {
   it('come down steadily, then stay for good', () => {
     const level = generateLevel(3, 1);
@@ -114,7 +117,10 @@ describe('pieces falling from the sky', () => {
   });
 
   it('come thicker and faster in later levels', () => {
-    const drops = (number: number) => rain(generateLevel(3, number), 40).drops;
+    const drops = (number: number) => {
+      const level = generateLevel(3, number);
+      return rain(level, 40, outsideOf(level)).drops;
+    };
     const counts = [1, 2, 4, 6, 8, 12, 50].map((number) => drops(number).length);
     expect(counts).toEqual([...counts].sort((a, b) => a - b));
     expect(counts.at(-1)).toBeGreaterThan((counts[0] as number) * 5);
@@ -170,28 +176,18 @@ describe('pieces falling from the sky', () => {
 });
 
 describe('volleys', () => {
-  const SEEDS = [1, 2, 3, 4];
-  const ahead = (level: Level): Vec3 => vec3(level.spawn.x, level.spawn.y, level.spawn.z - 10);
-
-  /** Groups of pieces that set off together. */
-  const groups = (number: number): Drop[][] =>
-    SEEDS.flatMap((seed) => {
+  /** How often three pieces set off in quicker succession than they do one at a time. */
+  const volleysOn = (number: number): number =>
+    [1, 2, 3, 4].reduce((sum, seed) => {
       const level = generateLevel(seed, number);
-      const found: Drop[][] = [];
-      for (const drop of rain(level, 40, ahead(level)).drops) {
-        const last = found.at(-1);
-        const isTogether = last && drop.startedAt - (last.at(-1) as Drop).startedAt < 0.1;
-        if (isTogether) last.push(drop);
-        else found.push([drop]);
-      }
-      return found;
-    });
-  const inThrees = (number: number): number =>
-    groups(number).filter((group) => group.length >= 3).length;
+      const { drops } = rain(level, 40, outsideOf(level));
+      const starts = drops.map(({ startedAt }) => startedAt);
+      return sum + starts.filter((at, i) => (starts[i + 2] ?? Infinity) - at < 0.4).length;
+    }, 0);
 
   it('come at high levels, and not before', () => {
-    expect(inThrees(10)).toBe(0);
-    expect(inThrees(25)).toBeGreaterThan(5);
+    expect(volleysOn(10)).toBe(0);
+    expect(volleysOn(25)).toBeGreaterThan(20);
   });
 
   it('never put more in the air than can have shadows', () => {
@@ -200,7 +196,7 @@ describe('volleys', () => {
       const sky = new Skyfall(level);
       let most = 0;
       for (let t = DT; t < 60; t += DT) {
-        sky.advance(t, { origin: ahead(level), velocity: ZERO });
+        sky.advance(t, { origin: outsideOf(level), velocity: ZERO });
         most = Math.max(most, sky.falling.length);
       }
       expect(most).toBeLessThanOrEqual(MAX_CASTERS);

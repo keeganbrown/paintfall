@@ -66,8 +66,8 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   ahead for someone in flight, and is what players see, hear and feel. `Swarm.warningTo` is the same for darts, in the last 0.9 s.
 - **When a level runs out of pieces, the swarm comes** (`core/world/swarm.ts`): small red darts that burst
   on the first thing they meet, until the player dies or leaves. `Skyfall.isSpent` sets it off, some 200
-  to 250 s in. `furyAt` holds every number: from 1.6 darts a second to 21 over four minutes, with later
-  levels starting further along. Where a dart will burst is settled as it is let loose, as nothing moves
+  to 250 s in, or after some two and a half minutes by level 30. `furyAt` holds every number: from 1.6
+  darts a second to 21 over four minutes, with later levels starting further along. Where a dart will burst is settled as it is let loose, as nothing moves
   any more. A blast kills within `BLAST_RADIUS` unless something solid is in between, so shelter helps,
   but as it builds the swarm leans in further and feels for ways in (`#wayIn`). Darts for climbers land
   wider, as they cannot dodge. If you change its numbers, survey how the autopilot fares, running, walking
@@ -194,8 +194,10 @@ npm run pilot -- --vr --seed 3 \
   the level it started at, which is `&level=` if given.
   `state().journey` says how far the run has got and how the last one ended (`death`).
 - `pilot.autopilot()` plays toward the exit by itself in either mode. It is good for reaching a
-  later point quickly. It dodges what it can, but is crushed on about a quarter of its tries at
-  level 10 and over half by level 50, so its failing does not prove that a level is impossible.
+  later point quickly. It dodges what it can, at once, but still gets through level 10 on only about 70%
+  of its tries, level 20 on 30% and level 30 on 5%, so its failing does not prove that a level is
+  impossible. Made to take 0.6 s to react, as people do, it gets through 50%, 13% and 1.5%, which is what
+  the levels are tuned by.
 
 ## Testing
 

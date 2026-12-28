@@ -2,9 +2,10 @@ import { Color, Group, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { GameSound } from './audio/gameSound.ts';
 import { type Clock, RealTimeClock } from './clock.ts';
 import { apertureOf, type Comfort, type Narrowing, OPEN, stepNarrowing } from './core/comfort.ts';
+import { ALL_WELL, stepWatch } from './core/controllerWatch.ts';
 import { Game, type GameEvent } from './core/game.ts';
 import { hintFor, learnFrom, NOTHING_LEARNT } from './core/lessons.ts';
-import { levelCard } from './core/levelCard.ts';
+import { legibility, levelCard } from './core/levelCard.ts';
 import {
   add,
   distanceBetween,
@@ -27,7 +28,7 @@ import { type Veil, veilOver } from './core/veil.ts';
 import type { Level } from './core/world/level.ts';
 import { shadowStrength } from './core/world/skyfall.ts';
 import { Haptics } from './input/haptics.ts';
-import { VrInput } from './input/vrInput.ts';
+import { hasControllers, VrInput } from './input/vrInput.ts';
 import { createLevelBuilder } from './levelBuilder.ts';
 import { LevelsAhead } from './levelsAhead.ts';
 import { BodyView } from './render/bodyView.ts';
@@ -36,6 +37,7 @@ import { ComfortView } from './render/comfortView.ts';
 import { EffectsView } from './render/effectsView.ts';
 import { ExitView } from './render/exitView.ts';
 import { FIELD_OF_VIEW, FlatCamera } from './render/flatCamera.ts';
+import { NoticeView } from './render/noticeView.ts';
 import { SignView } from './render/signView.ts';
 import { SwarmView } from './render/swarmView.ts';
 import { VeilView } from './render/veilView.ts';
@@ -75,6 +77,8 @@ export class App {
   onLevelStarted: (level: Level) => void = () => {};
   /** Called every frame with how far the ink between levels has closed, from 0 to 1. */
   onVeil: (closed: number) => void = () => {};
+  /** When the game can be drawn without a pause. */
+  readonly ready: Promise<void>;
 
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, NEAR, FAR);
@@ -85,6 +89,7 @@ export class App {
   readonly #flatCamera = new FlatCamera(this.#camera);
   readonly #wind = new WindView();
   readonly #card = new CardView();
+  readonly #notice = new NoticeView('Pick up your controllers.');
   readonly #sign = new SignView();
   readonly #swarm = new SwarmView();
   readonly #comfortView = new ComfortView();
@@ -102,6 +107,10 @@ export class App {
   #narrowing: Narrowing = OPEN;
   #lessons = NOTHING_LEARNT;
   #cardDismissedAt: number | null = null;
+  #controllers = ALL_WELL;
+  #wasHeldUp = false;
+  /** How far ink had closed over the view when it was last drawn. */
+  #veiled = 0;
   #lastFrameAt = 0;
   /** Drawing once behind the cover, when everything is ready to, saves a pause when it lifts. */
   #isDueRehearsal = false;
@@ -125,6 +134,7 @@ export class App {
       this.#effects.group,
       this.#wind.mesh,
       this.#card.mesh,
+      this.#notice.mesh,
       this.#sign.mesh,
       this.#swarm.group,
       this.#comfortView.mesh,
@@ -146,7 +156,7 @@ export class App {
     });
 
     // Shaders take a while to compile, and what first appears mid-game must not hold up a frame.
-    void this.renderer.compileAsync(this.#scene, this.#camera).then(() => {
+    this.ready = this.renderer.compileAsync(this.#scene, this.#camera).then(() => {
       this.#isDueRehearsal = true;
     });
   }
@@ -169,6 +179,14 @@ export class App {
     return session !== null && session.visibilityState !== 'visible';
   }
 
+  /**
+   * Whether the game should wait for a player in a headset, who cannot do anything about it just now.
+   * Ink is left to lift first, as there would be nothing else to see.
+   */
+  get isHeldUp(): boolean {
+    return this.isInterrupted || (this.#controllers.isMissing && this.#veiled === 0);
+  }
+
   /** How far the view has closed in for comfort, from 0 to 1. */
   get narrowed(): number {
     return this.isInVr && this.comfort !== 'off' ? this.#narrowing.closed : 0;
@@ -189,8 +207,12 @@ export class App {
       requiredFeatures: ['local-floor'],
     });
     session.addEventListener('visibilitychange', () => {
-      if (this.isInterrupted) this.sound.pause();
-      else this.sound.play();
+      if (this.isHeldUp) this.sound.pause();
+      else this.sound.resume();
+    });
+    // A game that opened straight into VR has had no press yet, without which browsers stay silent.
+    session.addEventListener('selectstart', () => {
+      if (!this.isHeldUp) this.sound.resume();
     });
     session.addEventListener('end', () => this.sound.pause());
     await this.renderer.xr.setSession(session);
@@ -203,6 +225,7 @@ export class App {
   #frame(time: number, frame: XRFrame | undefined): void {
     const elapsed = (time - this.#lastFrameAt) / 1000;
     this.#lastFrameAt = time;
+    this.#watchControllers(frame, elapsed);
     const steps = this.clock.steps(elapsed);
     for (const dt of steps) {
       this.beforeStep(dt);
@@ -231,6 +254,17 @@ export class App {
     if (this.isCovered && !this.#isDueRehearsal) return;
     this.#isDueRehearsal = false;
     this.#draw(steps.reduce((sum, dt) => sum + dt, 0));
+  }
+
+  #watchControllers(frame: XRFrame | undefined, elapsed: number): void {
+    const isMissing = frame !== undefined && !this.isInterrupted && !hasControllers(frame.session);
+    this.#controllers = stepWatch(this.#controllers, isMissing, elapsed);
+    const { isHeldUp } = this;
+    if (this.isInVr && isHeldUp !== this.#wasHeldUp) {
+      if (isHeldUp) this.sound.pause();
+      else this.sound.resume();
+    }
+    this.#wasHeldUp = isHeldUp;
   }
 
   /** How fast the player really moved: walking into a wall is not walking. */
@@ -320,6 +354,7 @@ export class App {
         hue,
         danger,
         isInVr,
+        isAway: this.isInterrupted || this.#controllers.isMissing,
         halfWidth,
         rise,
         time,
@@ -335,8 +370,11 @@ export class App {
     if (length(horizontal(sub(head, spawn))) > MOVED_OFF) this.#dismissCard();
     const heading = player.yaw + yawOf(this.#input.head.orientation);
     this.#swarm.update(swarm, levelTime, eyes, heading);
+    // Only one thing is said at a time.
+    const { notice } = this.#controllers;
+    this.#notice.update(notice * legibility(veil.closed), eyes, heading);
     this.#card.update(
-      { levelTime, dismissedAt: this.#cardDismissedAt, veiled: veil.closed },
+      { levelTime, dismissedAt: this.#cardDismissedAt, veiled: Math.max(veil.closed, notice) },
       eyes,
       heading,
       !isInVr && halfWidth < NARROW_VIEW,
@@ -346,6 +384,7 @@ export class App {
     const comfort = isInVr ? this.comfort : 'off';
     this.#comfortView.update(apertureOf(comfort, { closed, danger, veiled: veil.closed }), danger);
     this.#veil.update(veil, eyes);
+    this.#veiled = veil.closed;
     this.onVeil(veil.closed);
     this.#exit.update(this.game.time, head);
     this.#world.update(sky, levelTime, threat?.drop ?? null);

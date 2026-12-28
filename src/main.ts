@@ -118,7 +118,7 @@ function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
   // The first level waits until the player is through the title's door.
   const isWaiting = (): boolean =>
     !player.isActive || document.body.dataset.state === ('entering' satisfies ScreenName);
-  app.clock = new RealTimeClock(() => (app.isInVr ? app.isInterrupted : isWaiting()));
+  app.clock = new RealTimeClock(() => (app.isInVr ? app.isHeldUp : isWaiting()));
 
   const title = new TitlePage(element('title-paint'), element('title'), element('menu'));
   let hasStarted = false;

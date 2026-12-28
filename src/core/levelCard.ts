@@ -95,6 +95,8 @@ export function cardOpacity({ levelTime, dismissedAt, veiled }: Reading): number
   const fadeIn = smoothstep(DELAY, readable, levelTime);
   const fadeOut = 1 - smoothstep(shown, shown + FADE_OUT, levelTime);
   const dismissal = levelTime < dismissed ? 1 : 1 - (levelTime - dismissed) / DISMISSAL;
-  const unveiled = 1 - smoothstep(0, GONE_BY, veiled);
-  return Math.max(0, Math.min(fadeIn, fadeOut, dismissal)) * unveiled;
+  return Math.max(0, Math.min(fadeIn, fadeOut, dismissal)) * legibility(veiled);
 }
+
+/** How much of any words to show, from 0 to 1, as ink closes over the view behind them. */
+export const legibility = (veiled: number): number => 1 - smoothstep(0, GONE_BY, veiled);

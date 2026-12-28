@@ -66,7 +66,7 @@ const LEAST_ERROR = 0.22;
  * Someone climbing cannot dodge, but is hard to get at against a wall. In metres: how far off they can be
  * at first, how far off they can be however long it goes on, and the least share of that.
  */
-const CLIMBERS_LUCK = { atFirst: 3.2, always: 1.3, least: 0.45 };
+const CLIMBERS_LUCK = { atFirst: 3, always: 0.6, least: 0.45 };
 /** What someone is aimed at: a share of the way from their feet to their eyes. */
 const HEART = 0.7;
 
@@ -111,7 +111,7 @@ export class Hunter {
   /** Where it was before the last step. */
   readonly #was: MutableVec;
   /** How it misjudges the player, from -1 to 1, and where in the circle it waits. */
-  readonly #error: number;
+  #error: number;
   readonly #circleFrom: number;
   readonly #approach: Approach;
   #isSwooping: boolean;
@@ -216,8 +216,13 @@ export class Hunter {
     if (this.#isOverSomething) this.#goal.y += OVER;
   }
 
-  #look(quarry: Quarry, { terrain, ways }: Air): void {
+  #look(quarry: Quarry, { terrain, ways, fury }: Air): void {
     this.#sinceLook = 0;
+    if (terrain.distance(aim) < SIGHT) {
+      // There is a wall on that side of them, so if it is to be wrong, it is about the other.
+      this.#error = -this.#error;
+      aimAt(quarry, this.#error, this.at, fury);
+    }
     this.#canSee = !quarry.isHeld && isClear(terrain, this.at, aim, SIGHT);
     const isNear = distance(this.at, quarry.head) < NEEDS_WAY_WITHIN;
     this.needsWay = !this.#canSee && isNear && this.mood !== 'striking';

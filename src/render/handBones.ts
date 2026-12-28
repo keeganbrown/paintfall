@@ -16,8 +16,11 @@ type FingerShape = Readonly<{
   /** Lengths of its three bones, from the palm out. */
   bones: readonly [number, number, number];
   radius: number;
-  /** The yaw it is sculpted at: splayed, so that there is room between it and the next. */
-  splay: number;
+  /**
+   * How it points in the sculpt. Fingers are splayed, so that there is room between them, and the
+   * thumb is midway between all the ways it is held, so that its web is never dragged far.
+   */
+  sculpted: Readonly<{ yaw: number; droop: number; roll: number }>;
 }>;
 
 const PALM_TOP = 0.03;
@@ -30,7 +33,7 @@ export const FINGER_SHAPES: Readonly<Record<Finger, FingerShape>> = {
     roll: 1,
     bones: [0.037, 0.027, 0.021],
     radius: 0.0116,
-    splay: 0.72,
+    sculpted: { yaw: 0.46, droop: 0.52, roll: 0.55 },
   },
   index: {
     root: new Vector3(-0.0278, PALM_TOP, -0.024),
@@ -39,7 +42,7 @@ export const FINGER_SHAPES: Readonly<Record<Finger, FingerShape>> = {
     roll: 0,
     bones: [0.041, 0.0255, 0.0195],
     radius: 0.0097,
-    splay: 0.3,
+    sculpted: { yaw: 0.3, droop: 0, roll: 0 },
   },
   middle: {
     root: new Vector3(-0.0092, PALM_TOP + 0.0015, -0.028),
@@ -48,7 +51,7 @@ export const FINGER_SHAPES: Readonly<Record<Finger, FingerShape>> = {
     roll: 0,
     bones: [0.0435, 0.0285, 0.0205],
     radius: 0.0099,
-    splay: 0.08,
+    sculpted: { yaw: 0.08, droop: 0, roll: 0 },
   },
   ring: {
     root: new Vector3(0.0096, PALM_TOP + 0.0005, -0.025),
@@ -57,7 +60,7 @@ export const FINGER_SHAPES: Readonly<Record<Finger, FingerShape>> = {
     roll: 0,
     bones: [0.0405, 0.0265, 0.0198],
     radius: 0.0095,
-    splay: -0.13,
+    sculpted: { yaw: -0.13, droop: 0, roll: 0 },
   },
   little: {
     root: new Vector3(0.0268, PALM_TOP - 0.0025, -0.017),
@@ -66,7 +69,7 @@ export const FINGER_SHAPES: Readonly<Record<Finger, FingerShape>> = {
     roll: 0,
     bones: [0.0325, 0.02, 0.018],
     radius: 0.0084,
-    splay: -0.36,
+    sculpted: { yaw: -0.36, droop: 0, roll: 0 },
   },
 };
 
@@ -78,8 +81,9 @@ export const AIM_ORDER = 'YXZ';
 
 /** Where a straight finger starts and points in the sculpt. */
 export function sculptedAt(finger: Finger): Matrix4 {
-  const { root, splay, droop, roll } = FINGER_SHAPES[finger];
-  const pointing = new Quaternion().setFromEuler(new Euler(-droop, splay, roll, AIM_ORDER));
+  const { root, sculpted } = FINGER_SHAPES[finger];
+  const { yaw, droop, roll } = sculpted;
+  const pointing = new Quaternion().setFromEuler(new Euler(-droop, yaw, roll, AIM_ORDER));
   return new Matrix4().compose(root, pointing, new Vector3(1, 1, 1));
 }
 

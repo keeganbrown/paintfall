@@ -42,7 +42,7 @@ describe('the view over uneven ground', () => {
   it('never strays far from the player, however long the stairs', () => {
     const path = Array.from({ length: 200 }, (_, i) => at(-0.28 * Math.floor(i / 7)));
     viewed(path).forEach((y, i) => {
-      expect(Math.abs(y - (path[i + 1] as Player).origin.y)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(y - (path[i + 1] as Player).origin.y)).toBeLessThanOrEqual(0.7);
     });
   });
 

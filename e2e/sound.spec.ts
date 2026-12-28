@@ -252,7 +252,7 @@ test('the swarm hums, louder and higher the fiercer it is, but never loudly', as
 
 test('the swarm at its worst stays clean, and warnings stand out', async ({ page }) => {
   // A world in which the autopilot lasts that long.
-  const [seconds, game] = [16, { seed: 13, level: 3, swarm: 220 }];
+  const [seconds, game] = [16, { seed: 1, level: 3, swarm: 220 }];
   const everything = await record(page, seconds, playGame, game);
   const warnings = await record(page, seconds, playGame, { ...game, only: 'warned' });
   expect(peakOf(everything)).toBeLessThan(0.95);

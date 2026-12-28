@@ -11,8 +11,8 @@ export const LEVEL: Footing = 0;
 
 /** How quickly the view catches up, per second. */
 const CATCHES_UP = 14;
-/** Enough to run down stairs. Any further behind, and the player would seem to be somewhere else. */
-const MOST = 0.5;
+/** Enough for the highest step up. Any further behind, and the player would seem to be elsewhere. */
+const MOST = 0.7;
 
 /** `before` and `after` are the player either side of one step of the game. */
 export function easeFooting(footing: Footing, before: Player, after: Player, dt: number): Footing {

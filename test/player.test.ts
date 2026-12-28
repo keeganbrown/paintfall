@@ -109,6 +109,25 @@ describe('a player who has leaned in under something low, over a step', () => {
   });
 });
 
+describe('walking into something low', () => {
+  const ledge = (height: number): Solid[] => [floor, slabAt(vec3(0, 0, -3), 3, height, 2)];
+  const walkAt = (height: number): Player =>
+    simulate(spawnPlayer(vec3(0, 0, 0)), 1, ledge(height), walking);
+
+  it.each([0.3, 0.5, 0.7, 0.85])('steps up onto it if it is %f m high', (height) => {
+    const { origin, mode } = walkAt(height);
+    expect(origin.y).toBeCloseTo(height, 1);
+    expect(origin.z).toBeLessThan(-2);
+    expect(mode).toBe('grounded');
+  });
+
+  it.each([1, 1.3])('has to climb it if it is %f m high', (height) => {
+    const { origin } = walkAt(height);
+    expect(origin.y).toBeCloseTo(0);
+    expect(origin.z).toBeGreaterThan(-1);
+  });
+});
+
 describe('walking', () => {
   it.each([1 / 120, 1 / 72, 1 / 20])('covers ground at walk speed with dt %f', (dt) => {
     const end = simulate(spawnPlayer(vec3(0, 0, 10)), 2, [floor], walking, dt);

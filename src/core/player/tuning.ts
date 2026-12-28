@@ -9,8 +9,8 @@ export const AIR_ACCELERATION = 6;
 export const JUMP_SPEED = 4.2;
 export const SNAP_TURN = Math.PI / 6;
 
-/** Obstacles up to this height are stepped onto without climbing. */
-export const STEP_HEIGHT = 0.35;
+/** Obstacles up to this height, and a little more, are stepped onto without climbing: about waist high. */
+export const STEP_HEIGHT = 0.8;
 /** How fast the body rises onto a step or a ledge it has climbed over. */
 export const RISE_SPEED = 4;
 export const BODY_RADIUS = 0.25;

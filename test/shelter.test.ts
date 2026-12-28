@@ -58,9 +58,12 @@ describe.each(levels)(
       const sky = new Skyfall(level);
       const heads = STANCES.flatMap((stance) => EYES.map((eyes) => ({ stance, eyes })));
       const player = { mode: 'grounded', velocity: ZERO, origin: level.spawn } as const;
+      let steps = 0;
       for (let t = DT; t < 300; t += DT) {
         sky.advance(t, player);
         if (sky.falling.length === 0 && sky.landed.length === 0) continue;
+        // Hits have to be looked for on every step, but a warning lasts for many.
+        const isWarningDue = ++steps % 10 === 0;
         for (const { stance, eyes } of heads) {
           const body = [0.15, 0.6, 1].map((share) => above(stance, share * eyes));
           if (sky.hits(body)) expect.fail(`hit at ${t}`);

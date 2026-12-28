@@ -27,6 +27,10 @@ export interface Way {
 export const SPAWN_EYE_HEIGHT = 1.6;
 const EXIT_EYE_LINE = 1.2;
 const SPAWN_CLEARANCE = 4;
+/** Further than the roof reaches from the middle, by enough to stand in beside whatever has landed. */
+const SHELTER_CLEARANCE = 3.3;
+/** Parts higher than this above the floor are on the roof, however far they have sunk into it. */
+const SHELTERED_BELOW = 2.3;
 const ROUTE_CLEARANCE = 2.2;
 const SIGHT_CLEARANCE = 1;
 /** Pieces land within this fraction of the way to an island's edges. */
@@ -188,14 +192,30 @@ export const viewOfExit = (spawn: Vec3, exit: Vec3): { eye: Vec3; door: Vec3 } =
   door: add(exit, vec3(0, EXIT_EYE_LINE, 0)),
 });
 
-/** Whether a shape put down at (x, z) leaves the start and the route uncovered, however high up it is. */
-export const keepsWayClear = (shape: Shape, x: number, z: number, { spawn, route }: Way): boolean =>
+/** Whether a shape put down at (x, z) leaves the route uncovered, however high up it is. */
+export const keepsWayClear = (shape: Shape, x: number, z: number, { route }: Way): boolean =>
+  route.every((point) => gapBetween(shape, x, z, point) > ROUTE_CLEARANCE);
+
+/** Whether a shape put down at (x, z) leaves plenty of room around the start, for a level to begin with. */
+export const keepsStartOpen = (shape: Shape, x: number, z: number, { spawn }: Way): boolean =>
+  gapBetween(shape, x, z, spawn) > SPAWN_CLEARANCE;
+
+/** Metres across the map from a shape put down at (x, z) to a point. */
+const gapBetween = (shape: Shape, x: number, z: number, point: Vec3): number =>
+  footprintsOf(shape).reduce(
+    (gap, footprint) => Math.min(gap, footprintDistance(footprint, point.x - x, point.z - z)),
+    Number.POSITIVE_INFINITY,
+  );
+
+/**
+ * Whether a shape at rest leaves whoever is at the start alone. It may come right up to their shelter, and
+ * land on its roof, but no part of it may be under there with them.
+ */
+export const sparesShelter = (shape: Shape, at: Vec3, { spawn }: Way): boolean =>
   footprintsOf(shape).every(
     (footprint) =>
-      footprintDistance(footprint, spawn.x - x, spawn.z - z) > SPAWN_CLEARANCE &&
-      route.every(
-        (point) => footprintDistance(footprint, point.x - x, point.z - z) > ROUTE_CLEARANCE,
-      ),
+      at.y + footprint.bottom > spawn.y + SHELTERED_BELOW ||
+      footprintDistance(footprint, spawn.x - at.x, spawn.z - at.z) > SHELTER_CLEARANCE,
   );
 
 /** Whether solids leave the exit in plain view of a player at the start. */

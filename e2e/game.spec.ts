@@ -301,8 +301,11 @@ test.describe('on a flat screen', () => {
   }) => {
     await open(page, 'flat', 3);
     const before = await drive(page, async (pilot) => {
-      pilot.hold({ pitch: -10 });
-      return pilot.run(7);
+      // Out from under the shelter, whose roof would hide what bursts on it.
+      pilot.hold({ pitch: -10, moveY: 1 });
+      await pilot.run(1.2);
+      pilot.hold({ moveY: 0 });
+      return pilot.run(6);
     });
     expect(before.swarm).toEqual({ isLoose: false, intensity: 0, flying: 0, nearest: null });
     expect(await countPaintedPixels(page)).toBeLessThan(RESTING_COLOUR);

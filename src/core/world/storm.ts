@@ -10,6 +10,9 @@ export type Storm = Readonly<{
   aimRadius: number;
   /** How many pieces the level has ready. */
   pieces: number;
+  /** The share of pieces that bring a volley with them, and how many more that is. */
+  volleyShare: number;
+  volleySize: number;
 }>;
 
 /** Level 1. */
@@ -23,16 +26,34 @@ const HALFWAY = 2;
 const STORM_LENGTH = 240;
 const MAX_PIECES = 320;
 
+/** The last level that is only more of the same. After it, things get worse in new ways. */
+const LAST_FAIR_WARNING = 10;
+/** Volleys begin on the level after, and by the second of these are as common as they get. */
+const VOLLEYS = { from: LAST_FAIR_WARNING, to: 30, share: 0.5, fewest: 2, most: 5 };
+/** Pieces fall this much faster, and closer together, by `to`. Then they go on getting worse, but slowly. */
+const HASTE = { from: 15, to: 30, fallTime: 0.72, interval: 0.75 };
+
+/** From 0 at one level to 1 at another, and very slowly on from there. */
+function progress(levelNumber: number, { from, to }: { from: number; to: number }): number {
+  const share = Math.max(0, levelNumber - from) / (to - from);
+  return share <= 1 ? share : 1 + 0.1 * (1 - 1 / share);
+}
+
 export function stormOf(levelNumber: number): Storm {
   const hardness = (levelNumber - 1) / (levelNumber - 1 + HALFWAY);
   const between = (from: number, to: number): number => from + (to - from) * hardness;
   // By ratio, so that the gap shortens by a similar share each level.
-  const interval = GENTLEST.interval * (FIERCEST.interval / GENTLEST.interval) ** hardness;
+  const steady = GENTLEST.interval * (FIERCEST.interval / GENTLEST.interval) ** hardness;
+  const haste = progress(levelNumber, HASTE);
+  const interval = steady * HASTE.interval ** haste;
+  const volleys = progress(levelNumber, VOLLEYS);
   return {
     interval,
-    fallTime: between(GENTLEST.fallTime, FIERCEST.fallTime),
+    fallTime: between(GENTLEST.fallTime, FIERCEST.fallTime) * HASTE.fallTime ** haste,
     aimedShare: between(GENTLEST.aimedShare, FIERCEST.aimedShare),
     aimRadius: between(GENTLEST.aimRadius, FIERCEST.aimRadius),
     pieces: Math.min(MAX_PIECES, Math.ceil(STORM_LENGTH / interval)),
+    volleyShare: VOLLEYS.share * volleys,
+    volleySize: Math.round(VOLLEYS.fewest + (VOLLEYS.most - VOLLEYS.fewest) * volleys),
   };
 }

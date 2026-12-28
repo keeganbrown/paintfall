@@ -1,12 +1,19 @@
 import { BufferGeometry, Float32BufferAttribute, Uint16BufferAttribute } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, smoothstep } from '../core/math.ts';
-import { HAND, skinAt } from './handSculpt.ts';
+import { HAND, type SkinPoint, skinAt } from './handSculpt.ts';
 import { type Cuts, meshOf } from './sculpt.ts';
-import { edge, finished, type Ring, ring, tube } from './tube.ts';
+import { thinned } from './thinned.ts';
+import { edge, finished, NO_GROOVE, type Ring, ring, tube } from './tube.ts';
 
 /** Fine across the fingers, so that they are round, and longer along them. Longest over the palm. */
-const CUTS: Cuts = [0.0034, 0.0034, (z) => 0.0043 + 0.0022 * smoothstep(-0.045, -0.01, z)];
+const CUTS: Cuts = [0.0027, 0.0027, (z) => 0.0033 + 0.0019 * smoothstep(-0.045, -0.01, z)];
+/** What is left once it has been thinned where it is flat. */
+const MOST_TRIANGLES = 7250;
+/** How much a point is worth keeping for helping skin to bend, as metres of shape. */
+const WORTH_OF_BENDING = 0.0025;
+/** Everything this near a groove is kept, as it is drawn by what lies either side of it. */
+const BY_GROOVE = 0.9;
 const CUFF_SIDES = 36;
 
 /** How far out to look for whatever keeps light off a point. Metres. */
@@ -24,8 +31,26 @@ function shadeAt(p: readonly number[], n: readonly number[]): number {
   return 1 - (SHADE_STRENGTH * blocked.reduce((sum, b) => sum + b, 0)) / SHADE_REACHES.length;
 }
 
+/** How differently two points of skin move, from 0 to 2. */
+function bendingBetween({ bones: a }: SkinPoint, { bones: b }: SkinPoint): number {
+  const shareIn = (bones: SkinPoint['bones'], bone: number): number =>
+    bones.find(([other]) => other === bone)?.[1] ?? 0;
+  const gone = a.reduce((sum, [bone, share]) => sum + Math.abs(share - shareIn(b, bone)), 0);
+  return gone + b.reduce((sum, [bone, share]) => sum + (shareIn(a, bone) ? 0 : share), 0);
+}
+
 function glove(): BufferGeometry {
-  const { positions, normals, indices } = meshOf(HAND, CUTS);
+  const fine = meshOf(HAND, CUTS);
+  const skins = Array.from({ length: fine.positions.length / 3 }, (_, i) => {
+    const [x = 0, y = 0, z = 0] = fine.positions.subarray(3 * i);
+    return skinAt(x, y, z, fine.normals[3 * i + 1] ?? 0);
+  });
+  const worthOf = (from: number, to: number): number => {
+    const [a, b] = [skins[from] as SkinPoint, skins[to] as SkinPoint];
+    if (Math.abs(a.groove) < BY_GROOVE) return Number.POSITIVE_INFINITY;
+    return WORTH_OF_BENDING * bendingBetween(a, b);
+  };
+  const { positions, normals, indices, kept } = thinned(fine, MOST_TRIANGLES, worthOf);
   const bones: number[] = [];
   const shares: number[] = [];
   const dips: number[] = [];
@@ -33,14 +58,14 @@ function glove(): BufferGeometry {
   for (let i = 0; i < positions.length; i += 3) {
     const p = positions.subarray(i, i + 3);
     const n = normals.subarray(i, i + 3);
-    const skin = skinAt(p[0] ?? 0, p[1] ?? 0, p[2] ?? 0, n[1] ?? 0);
+    const skin = skins[kept[i / 3] as number] as SkinPoint;
     for (let k = 0; k < 4; k++) {
       const [bone, share] = skin.bones[k] ?? [0, 0];
       bones.push(bone);
       shares.push(share);
     }
     dips.push(skin.dip);
-    trims.push(skin.groove, skin.gloss, shadeAt([...p], [...n]), 1);
+    trims.push(clamp(skin.groove, -NO_GROOVE, NO_GROOVE), skin.gloss, shadeAt([...p], [...n]), 1);
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));

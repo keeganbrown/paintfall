@@ -131,8 +131,9 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   themselves in paint when `GRAB_REACH` says there is something to hold; red is kept for danger.
   The gun (`render/gunGeometry.ts`) and the hand's hold on it (`render/handPose.ts`) are made to fit
   each other to the millimetre: change both together, and `test/show/gunGrip.test.ts` checks them.
-  The glove is sculpted as a distance field (`render/handSculpt.ts`) and meshed once at page load by
-  `render/sculpt.ts`; its fingers are splayed in the sculpt so that they do not fuse. Everything black
+  The glove is sculpted as a distance field (`render/handSculpt.ts`) and meshed by `render/sculpt.ts`
+  and thinned where it is flat by `render/thinned.ts`, in a worker as the page opens
+  (`render/bodyModels.ts`). Hands grow in if that is late, and nothing waits for them. Its fingers are splayed in the sculpt so that they do not fuse. Everything black
   shares one shader (`render/inkMaterial.ts`), which reflects an imagined studio to show its shape.
 - **Paint** (`core/paint/splatStore.ts`, `render/paintShader.ts`): splats are listed per 2 m cell in
   a texture, newest first, at the position they have once their piece has landed, so paint falls with

@@ -2,12 +2,12 @@ import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Vector3 } fro
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, smoothstep } from '../core/math.ts';
 import { FIST_PITCH } from '../core/show/handPlacement.ts';
-import { GROOVE_SPACING } from './inkMaterial.ts';
 import {
   type Detail,
   edge,
   type Finish,
   finished,
+  GROOVE_SPACING,
   NEVER_DIPPED,
   NO_GROOVE,
   type Ring,
@@ -39,8 +39,13 @@ const LACQUER: Finish = { gloss: 1 };
 const METAL: Finish = { gloss: 0.72, tone: 2.6 };
 const RUBBER: Finish = { gloss: 0.06, tone: 1.5 };
 
+/** How far its sides are drawn in, along a shallow flute that follows the line where it parts. */
+const fluteAt = (z: number): number =>
+  0.125 * smoothstep(0.038, 0.012, z) * smoothstep(-0.099, -0.07, z);
+
 /** A slice of the shell, which is round on top and hangs down to a keel. */
 const hull = (z: number, width: number, height: number, depth: number, isEdge = false): Ring => ({
+  flute: fluteAt(z),
   z,
   width,
   height,

@@ -46,6 +46,9 @@ const RESTING_COLOUR = 1500;
 /** The middle of a 960 by 540 window, clear of the player's hands. */
 const STRAIGHT_AHEAD = { x: 350, y: 60, width: 220, height: 280 };
 
+/** Where the player's hands are. */
+const BOTTOM_HALF = { x: 0, y: 270, width: 960, height: 270 };
+
 /** Counts pixels straight ahead as pale as falling pieces and their shadows. */
 const countPaleGreyAhead = (page: Page): Promise<number> =>
   countPixels(page, (brightest, darkest) => darkest > 170 && brightest < 248, STRAIGHT_AHEAD);
@@ -531,6 +534,17 @@ test.describe('on a flat screen', () => {
     await page.waitForFunction(() => window.pilot !== undefined);
     await paintGround(page);
     expect(await countPaintedPixels(page)).toBeGreaterThan(20_000);
+  });
+
+  test('hands and gun show even if the worker that sculpts them cannot be loaded', async ({
+    page,
+  }) => {
+    await page.route('**/bodyModelsWorker*', (route) => route.abort());
+    await page.goto('/?agent=flat&seed=4');
+    await page.waitForFunction(() => window.pilot !== undefined);
+    await drive(page, (pilot) => pilot.run(1));
+    const isInk = (brightest: number): boolean => brightest < 90;
+    expect(await countPixels(page, isInk, BOTTOM_HALF)).toBeGreaterThan(10_000);
   });
 
   test('paint outlives the graphics card forgetting everything', async ({ page }) => {

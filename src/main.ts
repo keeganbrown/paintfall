@@ -5,6 +5,7 @@ import { VR_CONTROLS } from './core/vrControls.ts';
 import type { FlatSource } from './input/flatSource.ts';
 import { KeyboardMouse } from './input/keyboardMouse.ts';
 import { TouchScreen } from './input/touchScreen.ts';
+import { bodyModelsReady } from './render/bodyModels.ts';
 import { splatAtlasReady } from './render/splatAtlas.ts';
 import { offerComfort } from './title/comfortSetting.ts';
 import { isStoreApp } from './title/storeApp.ts';
@@ -81,7 +82,7 @@ async function startForAgent(options: Options, canvas: HTMLCanvasElement): Promi
       : null;
   const app = new App(canvas, options.seed, options.level);
   // Agents can fire the moment they have the controls, and expect to see the same thing every time.
-  await splatAtlasReady;
+  await Promise.all([splatAtlasReady, bodyModelsReady]);
   app.comfort = options.comfort;
   trackLevel(app);
   setScreen('playing');

@@ -27,5 +27,21 @@
       "sizes": "512x512",
       "purpose": "maskable"
     }
+  ],
+  "screenshots": [
+    {
+      "src": "screenshots/paint.jpg",
+      "type": "image/jpeg",
+      "sizes": "1280x720",
+      "form_factor": "wide",
+      "label": "Columns, a dome and a tower, shown by the paint on them"
+    },
+    {
+      "src": "screenshots/glide.jpg",
+      "type": "image/jpeg",
+      "sizes": "1280x720",
+      "form_factor": "wide",
+      "label": "Gliding toward the door, over ground with paint on it"
+    }
   ]
 }

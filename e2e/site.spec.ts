@@ -5,7 +5,8 @@ import { buildRelease, FOLDER, PublishedSite } from './publishedSite.ts';
 /** Where the site lives once published. Pages elsewhere can only point at it with this. */
 const PUBLIC_ADDRESS = 'https://keeganbrown.github.io/whiteout/';
 
-type Icon = Readonly<{ src: string; sizes: string; purpose: string }>;
+type Picture = Readonly<{ src: string; sizes: string }>;
+type Icon = Picture & Readonly<{ purpose: string }>;
 
 let first: string;
 let second: string;
@@ -50,10 +51,10 @@ test('everything the page and manifest point to is there, in its folder', async 
   });
   const manifestAt = new URL('manifest.webmanifest', site.url).href;
   const manifest = await (await page.request.get(manifestAt)).json();
-  const icons: readonly Icon[] = manifest.icons;
+  const pictures: readonly Picture[] = [...manifest.icons, ...manifest.screenshots];
   const all = [
     ...links,
-    ...icons.map(({ src }) => new URL(src, manifestAt).href),
+    ...pictures.map(({ src }) => new URL(src, manifestAt).href),
     new URL('privacy.html', site.url).href,
   ];
   expect(links).toContain(manifestAt);
@@ -77,7 +78,7 @@ test('the manifest is one that browsers and stores accept', async ({ page }) => 
     const sizes = icons.filter((icon) => icon.purpose === purpose).map((icon) => icon.sizes);
     expect(sizes.sort()).toEqual(['192x192', '512x512']);
   }
-  for (const { src, sizes } of icons) {
+  for (const { src, sizes } of [...icons, ...(manifest.screenshots as Picture[])]) {
     const real = await page.evaluate(async (url) => {
       const { width, height } = await createImageBitmap(await (await fetch(url)).blob());
       return `${width}x${height}`;

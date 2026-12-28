@@ -2,15 +2,19 @@
  * Makes the icons, and the pictures the game is shown with elsewhere, out of the game itself. Run it
  * after changing how the title page, the door or paint look. Run with --help for usage.
  */
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { type Browser, chromium } from '@playwright/test';
 import { createServer } from 'vite';
+import type { SceneName } from './pictures/scenes.ts';
 
 const USAGE = `Usage: npm run pictures -- <what>...
 
   icons    public/icons: for the manifest and home screens
   covers   docs/store: the title page, at the sizes stores ask for
-  share    public/share.png: for links in messages`;
+  share    public/share.png: for links in messages, and public/screenshots: for the manifest,
+           from the scenes in docs/store
+  scenes   docs/store: five moments of play, as seen in the headset (a few minutes)
+  scene:<name>   only that one of them`;
 
 /** Published with the site. */
 const ICONS = [
@@ -42,6 +46,16 @@ const COVERS: readonly Cover[] = [
   cover('docs/store/mini-landscape.png', 1080, 360, 1, { word: 0.7, middle: 0.6 }),
 ];
 const SHARE = cover('public/share.png', 1200, 630, 1, { word: 0.8, middle: 0.58 });
+
+/** In the order that stores should show them. */
+const SCENE_NAMES: readonly SceneName[] = ['paint', 'climb', 'glide', 'sky', 'door'];
+/** Those that say most in a small picture. */
+const INSTALL_SCENES: readonly SceneName[] = ['paint', 'glide'];
+const SCENE_SIZE = { width: 2560, height: 1440 };
+/** Eyes see further round than is comfortable on a flat screen, so pictures are cut from the middle. */
+const EYE_MARGIN = 1.3;
+/** Getting to a scene takes minutes at full size. */
+const PLAYED_SMALLER = 8;
 
 /** Seconds for the opening burst to land, spread and run. */
 const OPENING = 6;
@@ -98,6 +112,68 @@ async function makeCover(browser: Browser, site: string, cover: Cover): Promise<
   await page.close();
 }
 
+/** What one eye sees. The headset is emulated; everything else is the game as it is played. */
+async function makeScene(browser: Browser, site: string, name: SceneName): Promise<void> {
+  const { width, height } = SCENE_SIZE;
+  const eye = { width: Math.round(width * EYE_MARGIN), height: Math.round(height * EYE_MARGIN) };
+  const whole = { width: eye.width * 2, height: eye.height };
+  const small = { width: whole.width / PLAYED_SMALLER, height: whole.height / PLAYED_SMALLER };
+  const page = await browser.newPage({ viewport: small, deviceScaleFactor: 1 });
+  const module = '/scripts/pictures/scenes.ts';
+  await page.route('**/blank', (route) => route.fulfill({ contentType: 'text/html', body: '' }));
+  await page.goto(`${site}blank`);
+  const { seed, level } = await page.evaluate(
+    async ([module, name]) => {
+      const { SCENES } = (await import(module)) as typeof import('./pictures/scenes.ts');
+      return { seed: SCENES[name].seed, level: SCENES[name].level };
+    },
+    [module, name] as const,
+  );
+  await page.goto(`${site}?agent=vr&seed=${seed}&level=${level}`);
+  await page.waitForFunction(() => window.pilot !== undefined);
+  await page.evaluate(
+    async ([module, name]) => {
+      const { pilot } = window;
+      if (!pilot) throw new Error('Nobody is playing.');
+      const { SCENES } = (await import(module)) as typeof import('./pictures/scenes.ts');
+      await pilot.enterVr();
+      await SCENES[name].play(pilot);
+      // A session keeps the size it began with, and no time passes between two of them.
+      await pilot.exitVr();
+    },
+    [module, name] as const,
+  );
+  await page.setViewportSize(whole);
+  await page.waitForFunction(
+    (width) => document.querySelector<HTMLCanvasElement>('#view')?.width === width,
+    whole.width,
+  );
+  await page.evaluate(() => window.pilot?.enterVr());
+  const x = Math.round((eye.width - width) / 2);
+  const y = Math.round((eye.height - height) / 2);
+  const picture = await page.screenshot({ clip: { x, y, width, height } });
+  await save(sceneFile(name), picture);
+  await page.close();
+}
+
+/** Small copies for browsers to show when they offer to install the game. */
+async function shrinkScenes(browser: Browser): Promise<void> {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await mkdir('public/screenshots', { recursive: true });
+  for (const name of INSTALL_SCENES) {
+    const picture = (await readFile(sceneFile(name))).toString('base64');
+    await page.setContent(
+      `<body style="margin:0"><img width="1280" src="data:image/png;base64,${picture}">`,
+    );
+    const small = await page.screenshot({ type: 'jpeg', quality: 82 });
+    await save(`public/screenshots/${name}.jpg`, small);
+  }
+  await page.close();
+}
+
+const sceneFile = (name: SceneName): string =>
+  `docs/store/screenshot-${SCENE_NAMES.indexOf(name) + 1}-${name}.png`;
+
 async function save(path: string, picture: Buffer): Promise<void> {
   await writeFile(path, picture);
   console.log(`${path}  ${Math.round(picture.length / 1024)} kB`);
@@ -121,6 +197,10 @@ try {
   if (wanted.has('icons')) await makeIcons(browser, site);
   const covers = [...(wanted.has('covers') ? COVERS : []), ...(wanted.has('share') ? [SHARE] : [])];
   for (const each of covers) await makeCover(browser, site, each);
+  for (const name of SCENE_NAMES) {
+    if (wanted.has('scenes') || wanted.has(`scene:${name}`)) await makeScene(browser, site, name);
+  }
+  if (wanted.has('share')) await shrinkScenes(browser);
 } finally {
   await browser.close();
   await server.close();

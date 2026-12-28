@@ -35,8 +35,8 @@ describe('what the hands feel', () => {
     expect(strengthOf({ type: 'landed', speed: 12 })).toBeGreaterThan(
       strengthOf({ type: 'landed', speed: 2 }),
     );
-    expect(strengthOf({ type: 'warned', secondsLeft: 0.2 })).toBeGreaterThan(
-      strengthOf({ type: 'warned', secondsLeft: 3 }),
+    expect(strengthOf({ type: 'warned', secondsLeft: 0.2, side: 0 })).toBeGreaterThan(
+      strengthOf({ type: 'warned', secondsLeft: 3, side: 0 }),
     );
   });
 
@@ -52,6 +52,12 @@ describe('what the hands feel', () => {
     expect(pulseOf(burstAt(10), HEAD)).toBeNull();
   });
 
+  it('warns the hand on the side that something is coming from', () => {
+    const warnedOn = (side: number) =>
+      pulseOf({ type: 'warned', secondsLeft: 0.5, side }, HEAD)?.hand;
+    expect([-0.9, 0, 0.9].map(warnedOn)).toEqual(['left', 'both', 'right']);
+  });
+
   it('leaves footsteps to the ears', () => {
     expect(pulseOf({ type: 'footfall', foot: 'left', vigour: 1 }, HEAD)).toBeNull();
   });
@@ -61,7 +67,7 @@ describe('what the hands feel', () => {
       { type: 'landed', speed: 99 },
       { type: 'thrown', speed: 99 },
       { type: 'buffeted', airspeed: 99 },
-      { type: 'warned', secondsLeft: -1 },
+      { type: 'warned', secondsLeft: -1, side: 0 },
       { type: 'died', level: 1, cause: 'crushed' },
       landingAt(0),
     ];

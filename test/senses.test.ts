@@ -5,6 +5,7 @@ import { STANDING, stepGait } from '../src/core/player/gait.ts';
 import { type Player, spawnPlayer } from '../src/core/player/player.ts';
 import { type Cue, Senses } from '../src/core/player/senses.ts';
 import { WALK_SPEED } from '../src/core/player/tuning.ts';
+import type { Hunter } from '../src/core/world/hunter.ts';
 import type { Drop, Skyfall } from '../src/core/world/skyfall.ts';
 import type { Solid } from '../src/core/world/solids.ts';
 import { createSurface } from '../src/core/world/surface.ts';
@@ -148,4 +149,24 @@ describe('moving through the air', () => {
     expect(only('buffeted', cues).length).toBeLessThan(10);
     expect(only('wingsFolded', cues)).toHaveLength(1);
   });
+});
+
+it('says which side something that hunts the player is on, whichever way they face', () => {
+  const hunted = {
+    warningTo: () => ({ hunter: { at: vec3(6, 1.6, 0) } as Hunter, secondsLeft: 0.5 }),
+  };
+  const sideOf = (yaw: number): number => {
+    const [cue] = new Senses()
+      .step(
+        { player: { ...player, yaw }, surface, sky: clearSky, swarm: hunted },
+        RESTING_INPUT,
+        STANDING,
+        DT,
+      )
+      .filter(({ type }) => type === 'warned');
+    return cue?.type === 'warned' ? cue.side : Number.NaN;
+  };
+  expect(sideOf(0)).toBeCloseTo(1);
+  expect(sideOf(Math.PI)).toBeCloseTo(-1);
+  expect(sideOf(-Math.PI / 2)).toBeCloseTo(0);
 });

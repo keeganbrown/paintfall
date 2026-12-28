@@ -25,7 +25,7 @@ import {
   RESTING_INPUT,
 } from '../core/player/bodyInput.ts';
 import { headPosition, toWorld } from '../core/player/player.ts';
-import { secondsToImpact } from '../core/player/senses.ts';
+import { dangerTo } from '../core/player/senses.ts';
 import { heightOf } from '../core/world/skyfall.ts';
 import { raycast } from '../core/world/surface.ts';
 import type { EmulatedHeadset } from './emulatedHeadset.ts';
@@ -209,7 +209,7 @@ export class PilotApi {
     const { game, input, isInVr } = this.#app;
     const { player, level, surface, sky, swarm, levelTime } = game;
     const eye = headPosition(player, input);
-    const dangerIn = secondsToImpact(game, eye);
+    const danger = dangerTo(game, eye);
     const toExit = rotateY(sub(level.exit, eye), -(player.yaw + yawOf(input.head.orientation)));
     const hand = (name: HandName) => {
       const position = toWorld(player, input.hands[name].position);
@@ -235,7 +235,7 @@ export class PilotApi {
       gunHand: game.gunHand,
       splats: game.paint.total,
       /** Seconds until something lands on the player if they stay put; null if they are safe. */
-      dangerIn: dangerIn === null ? null : round(dangerIn),
+      dangerIn: danger && round(danger.secondsLeft),
       sky: {
         landed: sky.drops.length - sky.falling.length,
         stillToCome: sky.stillToCome,

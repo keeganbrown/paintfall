@@ -33,6 +33,7 @@ export type Sound = Playing & Readonly<{ recipe: Recipe }>;
 /** Hands and feet are a little to either side of the head. */
 const HAND_PAN = 0.35;
 const FOOT_PAN = 0.15;
+const WARNING_PAN = 0.7;
 const SPLAT_REACH = { near: 3, fade: 1 };
 const POP_REACH = { near: 3, fade: 1.3, range: 32 };
 /** They leave from high overhead, and must be heard to. */
@@ -70,7 +71,7 @@ export function soundsOf(event: GameEvent | Cue): readonly Sound[] {
     case 'wingsFolded':
       return [{ recipe: WINGS_FOLD }];
     case 'warned':
-      return [warning(urgencyOf(event.secondsLeft))];
+      return [warning(urgencyOf(event.secondsLeft), event.side)];
     case 'died':
       return [{ recipe: LAST_SOUNDS[event.cause] }];
     case 'swarmBegan':
@@ -122,8 +123,10 @@ const fling = (force: number): Sound => ({
   pitch: 0.75 + 0.35 * force,
 });
 
-const warning = (urgency: number): Sound => ({
+/** From the side that it is about, though never only there: it has to be heard. */
+const warning = (urgency: number, side: number): Sound => ({
   recipe: WARNING,
+  place: { pan: WARNING_PAN * side },
   volume: 0.6 + 0.4 * urgency,
   pitch: 1 + 0.35 * urgency,
 });

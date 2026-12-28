@@ -12,6 +12,7 @@ const TREMOR_RANGE = 14;
 /** One of the swarm bursting within this many metres is felt as a tap. */
 const BLAST_FELT = 7;
 const HARD_LANDING = 16;
+const TO_ONE_SIDE = 0.4;
 
 /** What the player's hands feel of something that happened. The head is where they are. */
 export function pulseOf(event: GameEvent | Cue, head: Vec3): Pulse | null {
@@ -37,7 +38,11 @@ export function pulseOf(event: GameEvent | Cue, head: Vec3): Pulse | null {
     case 'buffeted':
       return both(clamp((0.07 * event.airspeed) / GLIDE_SPEED, 0, 0.16), 30);
     case 'warned':
-      return both(0.35 + 0.45 * urgencyOf(event.secondsLeft), 35);
+      return {
+        hand: handOn(event.side),
+        strength: 0.35 + 0.45 * urgencyOf(event.secondsLeft),
+        ms: 35,
+      };
     case 'pieceLanded': {
       const nearness = clamp(1 - distanceBetween(event.drop.at, head) / TREMOR_RANGE, 0, 1);
       return nearness > 0 ? both(0.65 * nearness, 40 + 60 * nearness) : null;
@@ -58,6 +63,10 @@ export function pulseOf(event: GameEvent | Cue, head: Vec3): Pulse | null {
       return null;
   }
 }
+
+/** Which hand to feel something in that is clearly to one side, or both if it is not. */
+const handOn = (side: number): HandName | 'both' =>
+  Math.abs(side) < TO_ONE_SIDE ? 'both' : side < 0 ? 'left' : 'right';
 
 const both = (strength: number, ms: number): Pulse => ({ hand: 'both', strength, ms });
 

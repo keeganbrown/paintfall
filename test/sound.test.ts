@@ -106,7 +106,9 @@ describe('what the player hears of what they do', () => {
   });
 
   it('warns more loudly and shrilly as time runs out', () => {
-    const [early, late] = [3, 0.3].map((secondsLeft) => soundOf({ type: 'warned', secondsLeft }));
+    const [early, late] = [3, 0.3].map((secondsLeft) =>
+      soundOf({ type: 'warned', secondsLeft, side: 0 }),
+    );
     expect(late?.volume).toBeGreaterThan(early?.volume ?? 9);
     expect(late?.pitch).toBeGreaterThan(early?.pitch ?? 9);
   });

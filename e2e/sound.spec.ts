@@ -77,7 +77,7 @@ test('what the player does is heard in proportion, and never harshly', async ({ 
     hardLanding: { type: 'landed', speed: 16 },
     throw: { type: 'thrown', speed: 7 },
     wings: { type: 'glideStarted' },
-    warning: { type: 'warned', secondsLeft: 0.5 },
+    warning: { type: 'warned', secondsLeft: 0.5, side: 0 },
     arrival: { type: 'levelCleared', level: 1 },
     laterArrival: { type: 'levelCleared', level: 12 },
     crushed: { type: 'died', level: 1, cause: 'crushed' },

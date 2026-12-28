@@ -69,7 +69,7 @@ const PACK_SPREAD = 0.3;
 /** Ways to try before coming in from somewhere that the player cannot see. */
 const SIDES_TRIED = 8;
 /** Distances at which they might be seen coming, best first, and the room there has to be around that. */
-const IN_VIEW = [20, 14, 9, 6] as const;
+const IN_VIEW = [34, 22, 14, 9, 6] as const;
 const ROOM = 0.3;
 /** Metres that being on quite the wrong side counts for, in choosing a speck. */
 const WRONG_SIDE = 40;

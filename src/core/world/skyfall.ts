@@ -85,6 +85,8 @@ const FIRST_DROP_AT = 4;
 
 /** Spots to try near the player before settling for anywhere. */
 const AIMED_ATTEMPTS = 20;
+/** Pieces that are led land within this share of the usual distance. */
+const LED_CLOSER = 0.5;
 /** Metres from one piece of a volley to the next, and from where someone will be to the row of them. */
 const VOLLEY_SPACING = 3.6;
 const VOLLEY_AHEAD = 1.2;
@@ -190,7 +192,7 @@ export class Skyfall {
   #nextDropAt = FIRST_DROP_AT;
   #aimedAttemptsLeft = 0;
   /** Where the rest of a volley is still to come down, and the tries left for the next of it. */
-  #volley: readonly Vec3[] = [];
+  #volley: readonly Spot[] = [];
   #volleyAttemptsLeft = 0;
   #proposal: Proposal | null = null;
 
@@ -356,6 +358,10 @@ export class Skyfall {
       this.#consider(this.#proposal, quarry);
       return;
     }
+    if (this.#volley.length > 0 && this.#volleyAttemptsLeft-- === 0) {
+      this.#aimNextOfVolley(this.#volley.slice(1));
+      return;
+    }
     const candidate = this.#findCandidate(quarry);
     if (!candidate) return;
     const { piece, spot } = candidate;
@@ -380,22 +386,26 @@ export class Skyfall {
    * where they will be, and the rest to either side.
    */
   #beginVolley({ origin, velocity }: Quarry): void {
-    const { route } = this.#level;
+    const { route, islands } = this.#level;
     const { fallTime, volleySize } = this.#storm;
     const there = addScaled(origin, horizontal(velocity), fallTime);
     const goal = route.find(({ z }) => z < origin.z - 1) ?? (route.at(-1) as Vec3);
     const onward = normalize(horizontal(sub(goal, there)), vec3(0, 0, -1));
     const across = vec3(-onward.z, 0, onward.x);
     const middle = addScaled(there, onward, VOLLEY_AHEAD);
+    const places = Array.from({ length: volleySize }, (_, i) => {
+      const place = (i % 2 === 0 ? 1 : -1) * Math.ceil(i / 2);
+      return addScaled(middle, across, place * VOLLEY_SPACING);
+    });
     this.#aimNextOfVolley(
-      Array.from({ length: volleySize }, (_, i) => {
-        const place = (i % 2 === 0 ? 1 : -1) * Math.ceil(i / 2);
-        return addScaled(middle, across, place * VOLLEY_SPACING);
+      places.flatMap((place) => {
+        const island = islands.find((candidate) => isOver(candidate, place));
+        return island ? [{ island, x: place.x, z: place.z }] : [];
       }),
     );
   }
 
-  #aimNextOfVolley(rest: readonly Vec3[]): void {
+  #aimNextOfVolley(rest: readonly Spot[]): void {
     this.#volley = rest;
     this.#volleyAttemptsLeft = VOLLEY_ATTEMPTS;
   }
@@ -485,10 +495,15 @@ export class Skyfall {
   #pickSpot({ origin, velocity }: Quarry): Spot {
     const { islands } = this.#level;
     const next = this.#volley[0];
-    if (next) return this.#spotInVolley(next);
+    if (next) {
+      const spread = (): number => this.#rng.range(-VOLLEY_SPREAD, VOLLEY_SPREAD);
+      return { island: next.island, x: next.x + spread(), z: next.z + spread() };
+    }
     // Anywhere from where the player is to where they will be when it lands, if they keep going.
-    const lead = this.#rng.next() * this.#storm.fallTime;
-    const target = addScaled(origin, velocity, lead);
+    const { ledShare, fallTime } = this.#storm;
+    const isLed = ledShare > 0 && this.#rng.next() < ledShare;
+    const target = addScaled(origin, velocity, isLed ? fallTime : this.#rng.next() * fallTime);
+    const aimRadius = this.#storm.aimRadius * (isLed ? LED_CLOSER : 1);
     const beneath = islands.find((island) => isOver(island, origin));
     if (!beneath || this.#aimedAttemptsLeft === 0) {
       const island = this.#rng.pick(islands);
@@ -497,7 +512,7 @@ export class Skyfall {
     }
     this.#aimedAttemptsLeft--;
     const angle = this.#rng.range(0, 2 * Math.PI);
-    const distance = this.#storm.aimRadius * Math.sqrt(this.#rng.next());
+    const distance = aimRadius * Math.sqrt(this.#rng.next());
     const { center } = beneath;
     const halfWidth = beneath.halfWidth * ISLAND_INTERIOR;
     const halfLength = beneath.halfLength * ISLAND_INTERIOR;
@@ -506,17 +521,6 @@ export class Skyfall {
       x: clamp(target.x + distance * Math.cos(angle), center.x - halfWidth, center.x + halfWidth),
       z: clamp(target.z + distance * Math.sin(angle), center.z - halfLength, center.z + halfLength),
     };
-  }
-
-  #spotInVolley(place: Vec3): Spot {
-    const islands = this.#level.islands;
-    const spread = (): number => this.#rng.range(-VOLLEY_SPREAD, VOLLEY_SPREAD);
-    const spot = { x: place.x + spread(), z: place.z + spread() };
-    const island = islands.find((candidate) =>
-      isOver(candidate, vec3(spot.x, candidate.center.y, spot.z)),
-    );
-    if (--this.#volleyAttemptsLeft <= 0 || !island) this.#aimNextOfVolley(this.#volley.slice(1));
-    return { island: island ?? islands[0], ...spot };
   }
 }
 

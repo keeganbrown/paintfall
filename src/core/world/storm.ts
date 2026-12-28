@@ -8,6 +8,8 @@ export type Storm = Readonly<{
   aimedShare: number;
   /** How near, in metres. */
   aimRadius: number;
+  /** The share of those that are led exactly: they come down right where someone is going to be. */
+  ledShare: number;
   /** How many pieces the level has ready. */
   pieces: number;
   /** The share of pieces that bring a volley with them, and how many more that is. */
@@ -43,12 +45,15 @@ const VOLLEYS = { from: LAST_FAIR_WARNING, to: 30, share: 0.5, fewest: 2, most: 
 /** Rare to begin with, and then ever more often. */
 const VOLLEY_CURVE = 1.6;
 /** Meanwhile, what was getting worse already does so more slowly. */
-const SLOWER = 0.25;
+const SLOWER = 0.4;
 /** Pieces fall this much faster, and closer together, by `to`. Then they go on getting worse, but slowly. */
 const HASTE = { from: 16, to: 30, fallTime: 0.66, interval: 0.72 };
 
 /** Then come pieces too big to step out from under. */
 const GIANTS = { from: 20, to: 30, fewest: 0.08, most: 0.3 };
+
+/** At last the sky knows where people are going. */
+const LEADING = { from: 18, to: 30, most: 0.8 };
 
 /** Chasms widen from the start, and again later on, when islands narrow too. */
 const CHASM = { first: 13, step: 2, wide: 26, widest: 35 };
@@ -77,6 +82,7 @@ export function stormOf(levelNumber: number): Storm {
     fallTime: between(GENTLEST.fallTime, FIERCEST.fallTime) * HASTE.fallTime ** haste,
     aimedShare: between(GENTLEST.aimedShare, FIERCEST.aimedShare),
     aimRadius: between(GENTLEST.aimRadius, FIERCEST.aimRadius),
+    ledShare: LEADING.most * progress(levelNumber, LEADING),
     pieces: Math.min(MAX_PIECES, Math.ceil(STORM_LENGTH / interval)),
     volleyShare: VOLLEYS.share * volleys ** VOLLEY_CURVE,
     hugeShare: GIANTS.fewest + (GIANTS.most - GIANTS.fewest) * giants,

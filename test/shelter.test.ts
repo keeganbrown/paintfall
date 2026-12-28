@@ -93,7 +93,7 @@ const piecesNear = (seed: number, ahead: number) => {
 };
 
 it('pieces land on its roof, and close beside it, rather than keeping their distance', () => {
-  const [inside, outside] = [1, 2, 3]
+  const [inside, outside] = [1, 2, 3, 4, 5, 6]
     .map((seed) => [piecesNear(seed, 0), piecesNear(seed, 5)])
     .reduce(([a = [], b = []], [c = [], d = []]) => [
       [...a, ...c],

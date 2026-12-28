@@ -144,7 +144,7 @@ type Footing = Readonly<{
 type Underside = Footing & Readonly<{ sample: Footing | null }>;
 
 /** A shape with more soles than this is large, and one in so many of them is a fair sample. */
-const MANY_SOLES = 120;
+const MANY_SOLES = 200;
 const SAMPLE_EVERY = 5;
 
 /**

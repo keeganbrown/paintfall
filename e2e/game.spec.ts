@@ -653,6 +653,12 @@ test.describe('on a flat screen', () => {
     expect(await screens()).toEqual(['title', 'immersed', 'paused', 'immersed', 'paused']);
   });
 
+  test('the title page leads to the privacy page', async ({ page }) => {
+    await page.goto('/?seed=3');
+    await page.getByRole('link', { name: 'Privacy' }).click();
+    await expect(page.getByRole('heading', { name: 'Privacy policy' })).toBeVisible();
+  });
+
   test('where there is a headset, VR is the only way in, unless it will not start', async ({
     page,
   }) => {

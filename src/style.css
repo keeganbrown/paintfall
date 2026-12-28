@@ -171,6 +171,28 @@ hgroup p {
   display: none;
 }
 
+/* Where the level is written during a game: the corner furthest from anything else to press. */
+#privacy {
+  position: absolute;
+  top: env(safe-area-inset-top);
+  right: env(safe-area-inset-right);
+  padding: 1rem 1.25rem;
+  font-size: 0.8125rem;
+  color: var(--quiet);
+  text-decoration: none;
+}
+
+#privacy:is(:hover, :focus-visible) {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+#privacy:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -6px;
+}
+
 /* A row of choices like a switch, each big enough to hit with a controller's ray. */
 #comfort:not([hidden]) {
   display: grid;

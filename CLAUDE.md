@@ -17,12 +17,25 @@ way by shooting paint at it, climbing it, and gliding over it. Also playable on 
 | Run for a headset (HTTPS, on the LAN) | `npm run dev:quest`                              |
 | Production build                      | `npm run build`                                  |
 | Play from the command line            | `npm run pilot -- --help`                        |
+| Remake icons and store pictures       | `npm run pictures -- --help`                     |
 
 ## Publishing
 
 Merging to `main` publishes to <https://keeganbrown.github.io/whiteout/>. `.github/workflows/ci.yml`
 runs lint, types, all tests and the build on every pull request and on `main`, and publishes only if
-they pass on `main`. The site is a static folder; there is no backend.
+they pass on `main`. The site is a static folder; there is no backend. `docs/meta-submission.md` says
+how to get it in front of Meta Quest players, and what is ready for that.
+
+- **Whoever has a connection must always get the newest release.** `offline/serviceWorker.js` keeps the
+  game for starting quickly and offline, but takes the page itself from the site every time; only files
+  whose names change with their contents come from what is kept. `offline/plugin.ts` lists them at build
+  time. `e2e/site.spec.ts` builds two releases and moves a player from one to the other: keep it so. To
+  withdraw the worker, publish one that deletes its caches and calls `registration.unregister()`;
+  merely removing it leaves it with whoever has it. Development and agents never use it.
+- **`public/privacy.html` makes promises**: no accounts, no analytics, nothing sent. If the game ever stores
+  or requests anything new, change that page first.
+- **The public address is written out** in `index.html`, `public/privacy.html`, `e2e/site.spec.ts` and `docs/`, as
+  link previews need it. Everything else is relative, and works in any folder.
 
 ## Architecture
 

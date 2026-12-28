@@ -11,6 +11,8 @@ import { CALM, shake, stepTremor, type Tremor } from '../core/show/tremor.ts';
 import { prefersReducedMotion } from './motionPreference.ts';
 
 export const FIELD_OF_VIEW = 75;
+/** The share of the view that is clear of its edges. */
+const INSIDE = 0.9;
 /** Degrees by which the view widens at a full glide. */
 const GLIDE_WIDENING = 7;
 const WIDENING_RATE = 2.2;
@@ -31,6 +33,12 @@ export class FlatCamera {
   /** Half the width of the view, one metre away. */
   get halfWidth(): number {
     return Math.tan(MathUtils.degToRad(FIELD_OF_VIEW / 2)) * this.#camera.aspect;
+  }
+
+  /** What is well inside the view: half its width and height, one metre away. */
+  get inView(): Readonly<{ halfWidth: number; halfHeight: number }> {
+    const halfHeight = INSIDE * Math.tan(MathUtils.degToRad(FIELD_OF_VIEW / 2));
+    return { halfWidth: halfHeight * this.#camera.aspect, halfHeight };
   }
 
   react(event: GameEvent, head: Vec3, yaw: number): void {

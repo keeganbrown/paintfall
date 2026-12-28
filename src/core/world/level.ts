@@ -121,7 +121,8 @@ function layOutIslands(
       halfLength,
     });
     nearEdgeZ -= 2 * halfLength + chasm;
-    x += rng.range(-6, 6);
+    // Narrow islands stray less, so that the next is always straight ahead of a launch tower.
+    x += rng.range(-6, 6) * breadth ** 2;
   }
   return islands as [Island, ...Island[]];
 }

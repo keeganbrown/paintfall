@@ -39,7 +39,7 @@ describe('long storms', () => {
     },
   );
 
-  it.each([1, 4, 6, 8])('never block the way out of level %i', (number) => {
+  it.each([1, 4, 6, 8, 15, 25, 40])('never block the way out of level %i', (number) => {
     const level = generateLevel(number * 11, number);
     expectWayOut(level, rain(level, vec3(level.spawn.x, 0, level.spawn.z - 12)));
   });

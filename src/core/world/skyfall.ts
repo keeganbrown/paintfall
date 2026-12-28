@@ -94,7 +94,7 @@ const VOLLEY_SPREAD = 0.9;
 /** Pieces in the air that can all have shadows. */
 const MOST_AT_ONCE = 10;
 /** Spots to try for each piece of a volley before leaving a gap in it. */
-const VOLLEY_ATTEMPTS = 8;
+const VOLLEY_ATTEMPTS = 3;
 /** Spots to glance at per step. */
 const GLANCES = 4;
 /** How many of the next pieces are ready at once. Whichever fits a spot goes first. */

@@ -168,6 +168,55 @@ describe('pieces falling from the sky', () => {
   });
 });
 
+describe('volleys', () => {
+  const HOW_MANY = 10;
+  const SEEDS = [1, 2, 3, 4];
+  const ahead = (level: Level): Vec3 => vec3(level.spawn.x, level.spawn.y, level.spawn.z - 10);
+
+  /** Groups of pieces that set off together. */
+  const groups = (number: number): Drop[][] =>
+    SEEDS.flatMap((seed) => {
+      const level = generateLevel(seed, number);
+      const found: Drop[][] = [];
+      for (const drop of rain(level, 40, ahead(level)).drops) {
+        const last = found.at(-1);
+        const isTogether = last && drop.startedAt - (last.at(-1) as Drop).startedAt < 0.1;
+        if (isTogether) last.push(drop);
+        else found.push([drop]);
+      }
+      return found;
+    });
+  const inThrees = (number: number): number =>
+    groups(number).filter((group) => group.length >= 3).length;
+
+  it('come at high levels, and not before', () => {
+    expect(inThrees(10)).toBe(0);
+    expect(inThrees(25)).toBeGreaterThan(5);
+  });
+
+  it('never put more in the air than can have shadows', () => {
+    for (const number of [10, 20, 30, 50]) {
+      const level = generateLevel(5, number);
+      const sky = new Skyfall(level);
+      let most = 0;
+      for (let t = DT; t < 60; t += DT) {
+        sky.advance(t, { origin: ahead(level), velocity: ZERO });
+        most = Math.max(most, sky.falling.length);
+      }
+      expect(most).toBeLessThanOrEqual(HOW_MANY);
+    }
+  });
+});
+
+it('every piece casts a shadow for half a second or more before it lands, at any level', () => {
+  for (const number of [1, 10, 20, 30, 50, 200]) {
+    const [drop] = rain(generateLevel(3, number), 12).drops;
+    if (!drop) throw new Error('nothing fell');
+    const landsAt = drop.startedAt + drop.fallTime;
+    expect(shadowStrength(heightOf(drop, landsAt - 0.5))).toBeGreaterThan(0);
+  }
+});
+
 describe('being under a falling piece', () => {
   const level = generateLevel(3, 1);
 

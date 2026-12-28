@@ -18,6 +18,8 @@ const CELLS = LAYER * HEIGHT;
 /** Room there must be around the middle of a cell, and halfway to the next. */
 const ROOM = 0.3;
 const SQUEEZE = 0.2;
+/** With this much, there is plenty in the cells around it as well. */
+const VAST = CELL * Math.SQRT2 + CELL + SQUEEZE;
 
 /** Cells to look at per step, each time counting for much more if its room has yet to be measured. */
 const WORK_PER_STEP = 1000;
@@ -112,7 +114,7 @@ export class Wayfinder {
     [this.#current, this.#next] = [this.#next, this.#current];
   }
 
-  /** Whether a place is near enough to be on the map. */
+  /** Whether the way from here would be known by now, if there were one. */
   covers(p: Vec3): boolean {
     return this.#current.isReady && indexOf(this.#current, p) >= 0;
   }
@@ -129,10 +131,10 @@ export class Wayfinder {
     for (const strides of STRIDES) {
       let cell = start;
       for (let i = 0; i < strides; i++) cell = this.#onward(cell);
-      this.#middleOf(this.#current, cell, out);
+      this.#middleOf(this.#best, cell, out);
       if (isClear(this.#terrain, p, out, SQUEEZE)) return true;
     }
-    this.#middleOf(this.#current, start, out);
+    this.#middleOf(this.#best, start, out);
     return true;
   }
 
@@ -209,7 +211,24 @@ export class Wayfinder {
     const gap = this.#terrain.distance(spot);
     const room = gap < ROOM ? SHUT : gap > CELL + SQUEEZE ? WIDE : OPEN;
     this.#cells[world] = (this.#cells[world] as number) | room;
+    if (gap > VAST) this.#markAround(world);
     return room;
+  }
+
+  /** In the open, one look is enough for everything next to a cell too. */
+  #markAround(world: number): void {
+    const { x: width, y: height } = this.#size;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 2) continue;
+          const near = world + dx + width * (dy + height * dz);
+          if (((this.#cells[near] ?? OPEN) & 3) === UNKNOWN) {
+            this.#cells[near] = (this.#cells[near] as number) | WIDE;
+          }
+        }
+      }
+    }
   }
 
   #isJoined(lower: number, upper: number, bits: number): boolean {
@@ -247,17 +266,21 @@ export class Wayfinder {
 
   /** The cell on the way that is nearest its end, out of those here and next to here, or -1. */
   #nearestOnWay(p: Vec3): number {
-    const flood = this.#current;
-    if (!flood.isReady) return -1;
+    const flood = this.#best;
     const here = indexOf(flood, p);
     if (here < 0) return -1;
     if (flood.steps[here] !== 0) return here;
     return this.#onward(here);
   }
 
+  /** The first way ever worked out is of use as far as it has got. */
+  get #best(): Flood {
+    return this.#current.isReady ? this.#current : this.#next;
+  }
+
   /** The best of a cell and those that share a face with it. */
   #onward(cell: number): number {
-    const { steps } = this.#current;
+    const { steps } = this.#best;
     const x = cell % WIDTH;
     const y = Math.floor(cell / LAYER);
     const z = Math.floor(cell / WIDTH) % WIDTH;

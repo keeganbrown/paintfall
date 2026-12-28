@@ -25,7 +25,8 @@ import { createRng, type Rng } from './rng.ts';
 import { generateLevel, type Level } from './world/level.ts';
 import { type Drop, Skyfall } from './world/skyfall.ts';
 import type { Terrain } from './world/surface.ts';
-import { type Dart, Swarm } from './world/swarm.ts';
+import type { Hunter } from './world/hunter.ts';
+import { type Burst, Swarm } from './world/swarm.ts';
 
 /** Things that happened during a step which the shell may want to show, or make felt. */
 export type GameEvent =
@@ -41,8 +42,9 @@ export type GameEvent =
   | Readonly<{ type: 'pieceLanded'; drop: Drop }>
   /** The sky has run out of pieces, and something worse has begun. */
   | Readonly<{ type: 'swarmBegan' }>
-  | Readonly<{ type: 'dartLoosed'; dart: Dart }>
-  | Readonly<{ type: 'dartBurst'; dart: Dart }>
+  /** One of the flock has peeled off, and is after the player. */
+  | Readonly<{ type: 'hunterLeft'; hunter: Hunter }>
+  | Readonly<{ type: 'hunterBurst'; burst: Burst }>
   /** They were trapped with no way out, and are about to be put down somewhere close by. */
   | Readonly<{ type: 'rescued' }>
   | Readonly<{ type: 'levelCleared'; level: number }>
@@ -178,7 +180,7 @@ export class Game {
       this.#die('crushed', input, events);
       return events;
     }
-    if (this.#stirSwarm(input, events) && this.#rescuedAt === null) {
+    if (this.#stirSwarm(input, events)) {
       this.#die('swarmed', input, events);
       return events;
     }
@@ -215,11 +217,12 @@ export class Game {
     const wasLoose = this.#swarm.isLoose;
     const hasBegun = this.#swarm.startedAt < Number.POSITIVE_INFINITY;
     if (this.#sky.isSpent && !hasBegun) this.#swarm.begin(this.levelTime);
-    this.#swarm.advance(this.levelTime, this.#player);
+    const head = headPosition(this.#player, input);
+    this.#swarm.advance(this.levelTime, head, this.#player, this.#rescuedAt !== null);
     if (this.#swarm.isLoose && !wasLoose) events.push({ type: 'swarmBegan' });
-    for (const dart of this.#swarm.loosed) events.push({ type: 'dartLoosed', dart });
-    for (const dart of this.#swarm.burst) events.push({ type: 'dartBurst', dart });
-    return this.#swarm.strikes(headPosition(this.#player, input), this.#player);
+    for (const hunter of this.#swarm.left) events.push({ type: 'hunterLeft', hunter });
+    for (const burst of this.#swarm.burst) events.push({ type: 'hunterBurst', burst });
+    return this.#swarm.hasStruck;
   }
 
   /** From just above the feet to the eyes. */
@@ -307,7 +310,11 @@ export class Game {
     const stillFlying: Paintball[] = [];
     for (const ball of this.#balls) {
       const flight = flyPaintball(ball, this.#sky.targets, dt);
-      if (flight.hit) {
+      const reached = flight.hit ? flight.position : flight.ball.position;
+      const burst = this.#swarm.shoot(ball.position, reached, ball.hue);
+      if (burst) {
+        events.push({ type: 'hunterBurst', burst });
+      } else if (flight.hit) {
         const { position, normal } = flight;
         const { splatRadius: radius, hue } = ball;
         const direction = normalize(ball.velocity);

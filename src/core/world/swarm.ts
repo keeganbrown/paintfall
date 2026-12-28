@@ -1,218 +1,130 @@
-import {
-  add,
-  addScaled,
-  clamp,
-  distanceBetween,
-  horizontal,
-  scale,
-  sub,
-  type Vec3,
-  vec3,
-} from '../math.ts';
+import { clamp, type Vec3 } from '../math.ts';
 import type { Player } from '../player/player.ts';
-import { BODY_RADIUS } from '../player/tuning.ts';
 import { createRng, type Rng } from '../rng.ts';
+import { ease } from '../show/spring.ts';
+import { FLOCK_SIZE, hasGathered, placeInFlock, streamOf } from './flock.ts';
+import { type Air, Hunter, type Quarry } from './hunter.ts';
 import type { Level } from './level.ts';
-import { raycast, type Terrain } from './surface.ts';
+import type { Terrain } from './surface.ts';
+import { type MutableVec, Wayfinder } from './wayfinder.ts';
 
-/**
- * A drop of red ink on its way down in a straight line. Where it will burst is settled as it is let
- * loose, since nothing in the world moves any more by then.
- */
-export type Dart = Readonly<{
-  /** They are numbered from one, in the order they are let loose. */
-  number: number;
-  from: Vec3;
-  /** Where it bursts, and which way the surface there faces. */
-  at: Vec3;
-  normal: Vec3;
-  /** Level time. */
-  loosedAt: number;
-  flightTime: number;
-}>;
-
-/** How hard the swarm presses at one moment. */
+/** How hard the swarm presses. */
 export type Fury = Readonly<{
-  /** From 0 to 1, which everything else follows. */
-  intensity: number;
-  perSecond: number;
-  /** They come in flights, this many seconds apart. */
+  /** Seconds between one pack leaving the flock and the next, and how many are in it. */
   interval: number;
-  /** Seconds each is in the air, with its mark showing where it will burst. */
-  flightTime: number;
-  /** The share that are meant for the player, and how near they come down, in metres. */
-  aimedShare: number;
-  aimRadius: number;
-  /** How far from straight down they may come in, in radians. */
-  lean: number;
+  pack: number;
+  /** Metres per second. */
+  speed: number;
+  /** How sharply they can turn while they hunt, and once they have begun to strike: m/s². */
+  agility: number;
+  strikeAgility: number;
+  /** How far they may misjudge someone on the move, as a share of how far they ever do. */
+  error: number;
 }>;
 
-/** A dart that will kill someone if they carry on as they are. */
-export type Peril = Readonly<{ dart: Dart; secondsLeft: number }>;
+/** A hunter that is about to kill someone, unless they do something about it. */
+export type Peril = Readonly<{ hunter: Hunter; secondsLeft: number }>;
 
-/** Whoever the swarm is after. */
+/** Someone being hunted, and where their head is. */
 export type Prey = Pick<Player, 'origin' | 'velocity' | 'mode'>;
 
-/** An upright body, for being hit. */
-export type Body = Readonly<{ feet: Vec3; height: number }>;
+/** One that has just burst. */
+export type Burst = Readonly<{
+  at: Vec3;
+  /** Which way it was going. */
+  course: Vec3;
+  /** The colour of the paint that hit it, if that is what did it. */
+  hue: number | null;
+}>;
 
-/** Anyone this near to where one bursts is dead, unless there is something in between. */
-export const BLAST_RADIUS = 1.25;
-export const DART_RADIUS = 0.17;
-/** At most this many are in the air at once. */
-export const MOST_DARTS = 64;
-/** They set off this far from where they burst. */
-const FLIGHT_LENGTH = 62;
-/** How far past the height of the player's feet to look for something to burst on. */
-const BEYOND = 25;
+/** At most this many are out of the flock at once. */
+export const MOST_HUNTERS = 40;
 
-const GENTLEST = {
-  ...{ perSecond: 1.6, interval: 5, flightTime: 2.1 },
-  ...{ aimedShare: 0.2, aimRadius: 6, lean: 0.14 },
-};
-const FIERCEST = {
-  ...{ perSecond: 21, interval: 2.4, flightTime: 1.25 },
-  ...{ aimedShare: 0.42, aimRadius: 3, lean: 0.85 },
-};
-/** Seconds from the gentlest to the fiercest. */
-const BUILDS_OVER = 240;
-/** How far along later levels begin: they get ever closer to this, and are halfway at HALFWAY. */
-const HARSHEST_OPENING = 0.35;
-const HALFWAY = 2;
+/** Seconds for the player to take in what is happening before the first one comes. */
+const PRELUDE = 5;
+/** The pace goes up by one in this many seconds, and never stops going up. */
+const QUICKENS_OVER = 80;
+/** Where later levels begin: they get ever closer to this, and are halfway there at HALFWAY. */
+const HARSHEST_OPENING = 0.7;
+const HALFWAY = 3;
+/** The pace at which the flock is all there, and the sound of it is at its worst. */
+const FULL_CRY = 3.5;
 
-/** Seconds for the player to take in what is happening before the first is let loose. */
-const PRELUDE = 3;
-/** The rest of the time between one flight and the next is a breath. */
-const FLIGHT_SHARE = 0.65;
-/** Climbers are slow and see little but wall, so darts meant for them land this much wider. */
-const CLIMBERS_ROOM = 2.2;
-/** The rest of a flight comes down anywhere within this distance of the player. */
-const SCATTER_RADIUS = 26;
-/** Darts in a flight stray from its direction by up to this much, in radians, either way. */
-const STRAY = 0.05;
-/** Ways down to try before letting one go to waste over a chasm. */
-const ATTEMPTS = 3;
-/** At its fiercest, ways in to try for a dart meant for someone under cover. */
-const WAYS_IN = 6;
-/** Those may come in from this far off straight down, in radians, which is through doorways. */
-const STEEPEST_LEAN = 1.15;
+/** Seconds between those of one pack. */
+const IN_PACK = 0.22;
+/** They set off from about this far away, if any are. */
+const SETS_OFF_FROM = 42;
+/** How many specks to look at when choosing one. */
+const CHOICES = 16;
+/** The first few come from the way the player is likely to be facing, to show what they do. */
+const SHOWN_COMING = 3;
+/** Seconds for another speck to take the place of one that has left. */
+export const REFILL = { after: 2.5, over: 1 };
+
+/** Seconds for the first of the flock to gather, and the share of it that has by then. */
+const GATHERS_IN = 5;
+const FIRST_SHARE = 0.45;
+/** Per second: how closely the flock keeps after the player. */
+const FOLLOWS = 0.6;
+
+/** Climbing at this speed, in metres per second, is a real effort. */
+const FULL_CLIMB = 0.9;
+/** Per second: how soon that counts, and how soon it is forgotten. */
+const CLIMB = { shows: 5, fades: 0.7 };
 
 /** Warnings come this long before a hit: soon enough to dodge, late enough to be rare. */
 const FOREWARNED = 0.9;
-/** A blast is taken to come from this far off the surface, so that small bumps do not stop it. */
-const BLAST_LIFT = 0.25;
-/** Where a blast can catch a body, as fractions of its height. */
-const VITALS = [0.15, 0.6, 1];
 
-export function furyAt(levelNumber: number, seconds: number): Fury {
-  const opening = (HARSHEST_OPENING * (levelNumber - 1)) / (levelNumber - 1 + HALFWAY);
-  const intensity = clamp(opening + seconds / BUILDS_OVER, 0, 1);
-  const between = (key: keyof typeof GENTLEST): number =>
-    GENTLEST[key] + (FIERCEST[key] - GENTLEST[key]) * intensity;
+/** `pace` starts at 0 on the first level, and goes up for ever. */
+export function furyAt(pace: number): Fury {
   return {
-    intensity,
-    perSecond: between('perSecond'),
-    interval: between('interval'),
-    flightTime: between('flightTime'),
-    aimedShare: between('aimedShare'),
-    aimRadius: between('aimRadius'),
-    lean: between('lean'),
+    interval: 5 / (1 + 0.7 * pace),
+    pack: 1 + Math.floor(0.9 * pace),
+    speed: 12 + 5.5 * pace,
+    agility: 26 + 16 * pace,
+    strikeAgility: 5 + 7 * pace,
+    error: clamp(1 - pace / 3, 0, 1),
   };
 }
 
-/**
- * When, between two times, a dart touches a body that is at `body` now and moving at `velocity`, or
- * null if it does not.
- */
-export function meetingOf(
-  { from, at, loosedAt, flightTime }: Dart,
-  { feet, height }: Body,
-  velocity: Vec3,
-  [now, until]: readonly [number, number],
-): number | null {
-  const end = Math.min(until, loosedAt + flightTime);
-  if (end < now) return null;
-  // As seen from the body, the dart starts here and moves like this.
-  const motion = 1 / flightTime;
-  const flown = (now - loosedAt) * motion;
-  const [vx, vy, vz] = [
-    (at.x - from.x) * motion - velocity.x,
-    (at.y - from.y) * motion - velocity.y,
-    (at.z - from.z) * motion - velocity.z,
-  ];
-  const x = from.x + (at.x - from.x) * flown - feet.x;
-  const y = from.y + (at.y - from.y) * flown - feet.y;
-  const z = from.z + (at.z - from.z) * flown - feet.z;
-  // It is level with the body only between these times.
-  if (vy >= 0) return null;
-  const first = Math.max(0, (height - y) / vy);
-  const last = Math.min(end - now, -y / vy);
-  if (first > last) return null;
-  const nearest = clamp(-(x * vx + z * vz) / Math.max(vx * vx + vz * vz, 1e-9), first, last);
-  const gap = Math.hypot(x + vx * nearest, z + vz * nearest);
-  return gap < BODY_RADIUS + DART_RADIUS ? now + nearest : null;
-}
-
-/** Whether a body is near enough to a dart as it bursts, with nothing solid in between. */
-export function isInBlast({ at, normal }: Dart, { feet, height }: Body, terrain: Terrain): boolean {
-  const heart = addScaled(at, normal, BLAST_LIFT);
-  return VITALS.some((share) => {
-    const target = vec3(feet.x, feet.y + height * share, feet.z);
-    const gap = distanceBetween(at, target);
-    if (gap >= BLAST_RADIUS) return false;
-    const toTarget = sub(target, heart);
-    const reach = distanceBetween(target, heart);
-    return raycast(terrain, heart, scale(toTarget, 1 / Math.max(reach, 1e-6)), reach) === null;
-  });
-}
-
-/** When a dart will get someone who carries on at `velocity`, if that is soon. */
-export function hitTime(
-  dart: Dart,
-  body: Body,
-  velocity: Vec3,
-  now: number,
-  terrain: Terrain,
-): number | null {
-  const horizon = now + FOREWARNED;
-  const met = meetingOf(dart, body, velocity, [now, horizon]);
-  if (met !== null) return met;
-  const burstsAt = dart.loosedAt + dart.flightTime;
-  if (burstsAt > horizon) return null;
-  const feet = addScaled(body.feet, velocity, burstsAt - now);
-  return isInBlast(dart, { ...body, feet }, terrain) ? burstsAt : null;
-}
-
-type Path = Pick<Dart, 'from' | 'at' | 'normal'>;
-
-/** One flight of darts, which come in together from one side. */
-type Flight = { heading: number; lean: number; aimedShare: number; left: number; gap: number };
+export const paceAt = (levelNumber: number, seconds: number): number =>
+  (HARSHEST_OPENING * (levelNumber - 1)) / (levelNumber - 1 + HALFWAY) + seconds / QUICKENS_OVER;
 
 /**
- * What the sky turns to once it has run out of pieces: small red darts that burst where they land. It
- * builds until nobody could stand it for long, and only ends with the player's death or their exit.
+ * What the sky turns to once it has run out of pieces: a flock of specks, wheeling overhead. One after
+ * another they peel off, turn red, and hunt the player down. It gets faster for as long as it goes on,
+ * and only ends with the player's death or their exit.
  */
 export class Swarm {
+  /** Where the flock is, and when each speck last left it, in seconds since the swarm began. */
+  readonly middle: MutableVec = { x: 0, y: 0, z: 0 };
+  readonly leftAt = new Float32Array(FLOCK_SIZE).fill(Number.NEGATIVE_INFINITY);
   readonly #terrain: Terrain;
+  readonly #ways: Wayfinder;
   readonly #levelNumber: number;
   readonly #rng: Rng;
-  readonly #flying: Dart[] = [];
+  readonly #hunters: Hunter[] = [];
   /** Kept from step to step, so that nothing is thrown away while nothing happens. */
-  readonly #loosed: Dart[] = [];
-  readonly #burst: Dart[] = [];
+  readonly #left: Hunter[] = [];
+  readonly #burst: Burst[] = [];
   #startedAt = Number.POSITIVE_INFINITY;
   #time = 0;
-  #lastTime = 0;
   #count = 0;
-  #flight: Flight = { heading: 0, lean: 0, aimedShare: 0, left: 0, gap: 0 };
-  #nextFlightAt = 0;
-  #nextDartAt = 0;
+  #hasStruck = false;
+  #isPlaced = false;
+  #climbing = 0;
+  #nextPackAt = 0;
+  #nextInPackAt = 0;
+  #leftInPack = 0;
+  /** The last to leave, which the rest of its pack are taken from beside. */
+  #leader = 0;
 
   /** `terrain` must not change once the swarm is loose. */
-  constructor({ seed, number }: Pick<Level, 'seed' | 'number'>, terrain: Terrain) {
+  constructor(level: Pick<Level, 'seed' | 'number' | 'bounds'>, terrain: Terrain) {
     this.#terrain = terrain;
-    this.#levelNumber = number;
-    this.#rng = createRng(seed * 15485863 + number);
+    this.#ways = new Wayfinder(terrain, level.bounds);
+    this.#levelNumber = level.number;
+    this.#rng = createRng(level.seed * 15485863 + level.number);
   }
 
   get isLoose(): boolean {
@@ -222,174 +134,198 @@ export class Swarm {
   get startedAt(): number {
     return this.#startedAt;
   }
-  /** From 0 to 1. */
+  /** Seconds since it began. */
+  get age(): number {
+    return this.#time - this.#startedAt;
+  }
+  /** Goes up for ever. */
+  get pace(): number {
+    return this.isLoose ? paceAt(this.#levelNumber, this.age) : 0;
+  }
+  /** From 0 to 1, for whatever has to stop somewhere. */
   get intensity(): number {
-    return this.isLoose ? this.#fury.intensity : 0;
+    return Math.min(1, this.pace / FULL_CRY);
   }
-  /** Everything in the air. */
-  get flying(): readonly Dart[] {
-    return this.#flying;
+  /** The share of the flock that is there. */
+  get gathered(): number {
+    const first = FIRST_SHARE * clamp(this.age / GATHERS_IN, 0, 1);
+    return first + (1 - FIRST_SHARE) * this.intensity;
   }
-  /** Those let loose during the last step. */
-  get loosed(): readonly Dart[] {
-    return this.#loosed;
+  /** Every speck that has left the flock and has yet to burst. */
+  get hunters(): readonly Hunter[] {
+    return this.#hunters;
   }
-  /** Those that came to the end of their flight during the last step. */
-  get burst(): readonly Dart[] {
+  /** Those that left it during the last step. */
+  get left(): readonly Hunter[] {
+    return this.#left;
+  }
+  /** Those that burst during the last step. */
+  get burst(): readonly Burst[] {
     return this.#burst;
+  }
+  /** Whether one got the player during the last step. */
+  get hasStruck(): boolean {
+    return this.#hasStruck;
   }
 
   /** It can be made as fierce as it would be `seconds` after it began, for agents and tests. */
   begin(time: number, seconds = 0): void {
     this.#startedAt = time - seconds;
-    this.#nextFlightAt = time + PRELUDE;
+    this.#nextPackAt = time + PRELUDE;
   }
 
-  /** Moves on to `time`, in seconds since the level began. */
-  advance(time: number, prey: Prey): void {
-    this.#lastTime = this.#time;
+  /** Moves on to `time`, in seconds since the level began. While `isHeld`, none of them will strike. */
+  advance(time: number, head: Vec3, prey: Prey, isHeld = false): void {
+    const dt = time - this.#time;
     this.#time = time;
-    this.#loosed.length = 0;
+    this.#left.length = 0;
     this.#burst.length = 0;
+    this.#hasStruck = false;
     if (!this.isLoose) return;
-    this.#land();
-    if (time >= this.#nextFlightAt) this.#muster();
-    while (this.#flight.left > 0 && time >= this.#nextDartAt) {
-      this.#flight.left--;
-      this.#nextDartAt += this.#flight.gap * this.#rng.range(0.4, 1.6);
-      this.#loose(prey);
+    this.#follow(head, dt);
+    this.#watch(prey, dt);
+    if (time >= this.#nextPackAt) this.#muster();
+    while (this.#leftInPack > 0 && time >= this.#nextInPackAt) {
+      this.#leftInPack--;
+      this.#nextInPackAt += IN_PACK;
+      this.#sendOne(head, prey);
     }
+    this.#fly(head, prey, isHeld, dt);
   }
 
-  /** Whether someone was hit, or caught in a blast, during the last step. */
-  strikes(head: Vec3, { origin }: Pick<Prey, 'origin'>): boolean {
-    if (this.#flying.length + this.#burst.length === 0) return false;
-    const body = bodyOf(head, origin);
-    const step = [this.#lastTime, this.#time] as const;
-    const isMet = (dart: Dart): boolean => meetingOf(dart, body, STILL, step) !== null;
-    return (
-      this.#burst.some((dart) => isMet(dart) || isInBlast(dart, body, this.#terrain)) ||
-      this.#flying.some(isMet)
-    );
+  /** Bursts whichever is hit by paint that flew from one place to another during the last step. */
+  shoot(from: Vec3, to: Vec3, hue: number): Burst | null {
+    const index = this.#hunters.findIndex((hunter) => hunter.isHitBy(from, to));
+    const hunter = this.#hunters[index];
+    if (!hunter) return null;
+    this.#hunters.splice(index, 1);
+    return burstOf(hunter, hue);
   }
 
-  /** The first dart that will kill someone shortly, unless they change course. */
-  warningTo(head: Vec3, { origin, velocity }: Omit<Prey, 'mode'>): Peril | null {
-    const body = bodyOf(head, origin);
+  /** The first that will get someone shortly, unless they do something about it. */
+  warningTo(head: Vec3, prey: Pick<Prey, 'origin' | 'velocity'>): Peril | null {
     let soonest: Peril | null = null;
-    for (const dart of this.#flying) {
-      const hitAt = hitTime(dart, body, velocity, this.#time, this.#terrain);
-      if (hitAt === null) continue;
-      const secondsLeft = hitAt - this.#time;
-      if (!soonest || secondsLeft < soonest.secondsLeft) soonest = { dart, secondsLeft };
+    for (const hunter of this.#hunters) {
+      const secondsLeft = hunter.secondsTo(head, prey);
+      if (secondsLeft > (soonest?.secondsLeft ?? FOREWARNED)) continue;
+      soonest = { hunter, secondsLeft };
     }
     return soonest;
   }
 
-  get #fury(): Fury {
-    return furyAt(this.#levelNumber, this.#time - this.#startedAt);
+  /** It gathers over the player, and lags behind them after that. */
+  #follow(head: Vec3, elapsed: number): void {
+    const dt = this.#isPlaced ? elapsed : Number.POSITIVE_INFINITY;
+    this.#isPlaced = true;
+    this.middle.x = ease(this.middle.x, head.x, FOLLOWS, dt);
+    this.middle.y = ease(this.middle.y, head.y, FOLLOWS, dt);
+    this.middle.z = ease(this.middle.z, head.z, FOLLOWS, dt);
   }
 
-  /** Takes out whatever has come to the end of its flight, without making a new list every step. */
-  #land(): void {
-    let kept = 0;
-    for (const dart of this.#flying) {
-      if (this.#time >= dart.loosedAt + dart.flightTime) this.#burst.push(dart);
-      else this.#flying[kept++] = dart;
-    }
-    this.#flying.length = kept;
+  /** Climbers move in fits and starts, so it is what they do over a second or so that counts. */
+  #watch({ mode, velocity }: Prey, dt: number): void {
+    const speed = Math.hypot(velocity.x, velocity.y, velocity.z);
+    const effort = mode === 'climbing' ? clamp(speed / FULL_CLIMB, 0, 1) : 0;
+    this.#climbing = ease(this.#climbing, effort, effort > this.#climbing ? CLIMB.shows : CLIMB.fades, dt);
   }
 
   #muster(): void {
-    const { perSecond, interval, lean, aimedShare } = this.#fury;
-    const isFirst = this.#count === 0;
-    const left = Math.round(perSecond * interval);
-    this.#flight = {
-      heading: this.#rng.range(-Math.PI, Math.PI),
-      lean: lean * this.#rng.range(0.25, 1),
-      // The first shows what is coming, and is meant for nobody.
-      aimedShare: isFirst ? 0 : aimedShare,
-      left,
-      gap: (interval * FLIGHT_SHARE) / left,
+    const { interval, pack } = furyAt(this.pace);
+    this.#nextInPackAt = this.#nextPackAt;
+    this.#nextPackAt += interval * this.#rng.range(0.8, 1.2);
+    this.#leftInPack = this.#count === 0 ? 1 : pack;
+    this.#leader = -1;
+  }
+
+  /** Lets the best placed of a few specks go: a leader from about the right distance, or one beside it. */
+  #sendOne(head: Vec3, prey: Prey): void {
+    if (this.#hunters.length >= MOST_HUNTERS) return;
+    const { age, middle } = this;
+    let [chosen, least] = [-1, Number.POSITIVE_INFINITY];
+    for (let i = 0; i < CHOICES; i++) {
+      const speck = this.#rng.int(0, FLOCK_SIZE - 1);
+      if (!this.#isInFlock(speck)) continue;
+      placeInFlock(speck, age, middle, place);
+      const cost = this.#leader < 0 ? this.#costOf(head, prey) : this.#straying(speck);
+      if (cost < least) [chosen, least] = [speck, cost];
+    }
+    if (chosen < 0) return;
+    if (this.#leader < 0) this.#leader = chosen;
+    placeInFlock(chosen, age, middle, place);
+    placeInFlock(chosen, age + 0.01, middle, soon);
+    const course = {
+      x: (soon.x - place.x) / 0.01,
+      y: (soon.y - place.y) / 0.01,
+      z: (soon.z - place.z) / 0.01,
     };
-    this.#nextDartAt = this.#nextFlightAt;
-    this.#nextFlightAt += interval;
+    const hunter = new Hunter(++this.#count, this.#time, { ...place }, course, this.#rng);
+    this.leftAt[chosen] = age;
+    this.#hunters.push(hunter);
+    this.#left.push(hunter);
   }
 
-  #loose(prey: Prey): void {
-    if (this.#flying.length === MOST_DARTS) return;
-    const { flightTime } = this.#fury;
-    const path = this.#aim(prey);
-    if (!path) return;
-    const dart: Dart = { number: ++this.#count, ...path, loosedAt: this.#time, flightTime };
-    this.#flying.push(dart);
-    this.#loosed.push(dart);
+  #isInFlock(speck: number): boolean {
+    const since = this.age - (this.leftAt[speck] as number);
+    return since > REFILL.after + REFILL.over && hasGathered(speck, this.gathered);
   }
 
-  /** A way down that ends on something, near where the player is heading or somewhere around them. */
-  #aim(prey: Prey): Path | null {
-    const { heading, lean, aimedShare } = this.#flight;
-    const isAimed = this.#rng.next() < aimedShare;
-    for (let i = 0; i < ATTEMPTS; i++) {
-      const target = this.#pickTarget(prey, isAimed);
-      const path = this.#pathTo(target, heading, lean);
-      if (!path) continue;
-      const isBlocked = distanceBetween(path.at, target) > BLAST_RADIUS;
-      const isUnderCover = isAimed && isBlocked && prey.mode === 'grounded';
-      return (isUnderCover && this.#wayIn(target)) || path;
+  /** How badly placed a speck at `place` is to lead a pack. */
+  #costOf(head: Vec3, { velocity }: Prey): number {
+    const [dx, dy, dz] = [place.x - head.x, place.y - head.y, place.z - head.z];
+    const reach = Math.hypot(dx, dy, dz);
+    const cost = Math.abs(reach - SETS_OFF_FROM);
+    if (this.#count >= SHOWN_COMING) return cost;
+    // Levels run toward -Z, which is where someone who is not moving is most likely to look.
+    const isMoving = Math.hypot(velocity.x, velocity.z) > 1;
+    const [ax, az] = isMoving ? [velocity.x, velocity.z] : [0, -1];
+    const ahead = (dx * ax + dz * az) / (Math.hypot(ax, az) * Math.max(Math.hypot(dx, dz), 1e-6));
+    return cost + 40 * (1 - ahead);
+  }
+
+  /** How far a speck at `place` is from the leader of the pack. */
+  #straying(speck: number): number {
+    placeInFlock(this.#leader, this.age, this.middle, soon);
+    const apart = Math.hypot(place.x - soon.x, place.y - soon.y, place.z - soon.z);
+    return apart + (streamOf(speck) === streamOf(this.#leader) ? 0 : 10);
+  }
+
+  #fly(head: Vec3, prey: Prey, isHeld: boolean, dt: number): void {
+    const { origin, velocity } = prey;
+    quarry.head = head;
+    quarry.feet = origin.y;
+    quarry.velocity = velocity;
+    quarry.climbing = this.#climbing;
+    quarry.isHeld = isHeld;
+    air.terrain = this.#terrain;
+    air.ways = this.#ways;
+    air.time = this.#time;
+    air.fury = furyAt(this.pace);
+    if (this.#hunters.some((hunter) => hunter.needsWay)) this.#ways.update(head);
+    let kept = 0;
+    for (const hunter of this.#hunters) {
+      const end = hunter.step(quarry, air, dt);
+      if (end === 'struck') this.#hasStruck = true;
+      if (end) this.#burst.push(burstOf(hunter, null));
+      else this.#hunters[kept++] = hunter;
     }
-    return null;
-  }
-
-  /** Feels for a way round whatever the player is sheltering behind. It tries harder as time goes on. */
-  #wayIn(target: Vec3): Path | null {
-    const { intensity } = this.#fury;
-    for (let i = 0; i < Math.round(WAYS_IN * intensity); i++) {
-      const path = this.#pathTo(target, this.#angle(), STEEPEST_LEAN * this.#rng.next());
-      if (path && distanceBetween(path.at, target) < BLAST_RADIUS) return path;
-    }
-    return null;
-  }
-
-  #pickTarget({ origin, velocity, mode }: Prey, isAimed: boolean): Vec3 {
-    const { flightTime, aimRadius } = this.#fury;
-    const nearby = aimRadius * (mode === 'climbing' ? CLIMBERS_ROOM : 1);
-    const spread = isAimed ? nearby : SCATTER_RADIUS;
-    // Anywhere from where the player is to where they will be when it lands, if they keep going.
-    const middle = addScaled(origin, horizontal(velocity), this.#rng.next() * flightTime);
-    return add(middle, awayBy(spread * Math.sqrt(this.#rng.next()), this.#angle()));
-  }
-
-  /** The way down toward a target from one side, as far as the first thing it meets. */
-  #pathTo(target: Vec3, heading: number, lean: number): Path | null {
-    const direction = downward(heading + this.#stray(), lean + this.#stray());
-    const start = addScaled(target, direction, -FLIGHT_LENGTH);
-    const reach = raycast(this.#terrain, start, direction, FLIGHT_LENGTH + BEYOND);
-    if (reach === null) return null;
-    const at = addScaled(start, direction, reach);
-    const from = addScaled(at, direction, -FLIGHT_LENGTH);
-    return { from, at, normal: this.#terrain.normal(at) };
-  }
-
-  #angle(): number {
-    return this.#rng.range(-Math.PI, Math.PI);
-  }
-
-  #stray(): number {
-    return this.#rng.range(-STRAY, STRAY);
+    this.#hunters.length = kept;
   }
 }
 
-const STILL = vec3(0, 0, 0);
-
-const bodyOf = (head: Vec3, { y }: Vec3): Body => ({
-  feet: vec3(head.x, y, head.z),
-  height: head.y - y,
+const burstOf = ({ at, velocity }: Hunter, hue: number | null): Burst => ({
+  at: { ...at },
+  course: { ...velocity },
+  hue,
 });
 
-const awayBy = (distance: number, angle: number): Vec3 =>
-  vec3(distance * Math.cos(angle), 0, distance * Math.sin(angle));
-
-/** `lean` radians from straight down, toward a compass heading. */
-const downward = (heading: number, lean: number): Vec3 =>
-  vec3(Math.sin(lean) * Math.cos(heading), -Math.cos(lean), Math.sin(lean) * Math.sin(heading));
+/** All of these are written to over and over, so that nothing is thrown away. */
+const place: MutableVec = { x: 0, y: 0, z: 0 };
+const soon: MutableVec = { x: 0, y: 0, z: 0 };
+const quarry: Quarry = {
+  head: place,
+  feet: 0,
+  velocity: place,
+  climbing: 0,
+  isHeld: false,
+};
+const air = {} as Air;

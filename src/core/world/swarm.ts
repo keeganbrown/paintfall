@@ -2,11 +2,12 @@ import { clamp, type Vec3 } from '../math.ts';
 import type { Player } from '../player/player.ts';
 import { createRng, type Rng } from '../rng.ts';
 import { ease } from '../show/spring.ts';
+import { isClear, type MutableVec } from './airMap.ts';
 import { FLOCK_SIZE, hasGathered, placeInFlock, streamOf } from './flock.ts';
 import { type Air, type Approach, Hunter, type Quarry, swoopFrom } from './hunter.ts';
 import type { Level } from './level.ts';
 import type { Terrain } from './surface.ts';
-import { isClear, type MutableVec, Wayfinder } from './wayfinder.ts';
+import { Wayfinder } from './wayfinder.ts';
 
 /** How hard the swarm presses. */
 export type Fury = Readonly<{

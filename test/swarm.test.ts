@@ -54,6 +54,7 @@ function survival(setup: Setup = {}, most = 120): number {
 }
 const median = (values: number[]): number =>
   values.sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
+const byValue = (a: number, b: number): number => a - b;
 const SEEDS = Array.from({ length: 9 }, (_, i) => i);
 
 describe('how hard the swarm presses', () => {
@@ -261,24 +262,38 @@ describe('someone who stays put', () => {
     box(vec3(1.6 + door / 4, 1.5, 3), vec3(1.6 - door / 4, 1.5, 0.2)),
   ];
 
-  it('is found in a room with a door', () => {
-    const inside = median(SEEDS.map((seed) => survival({ seed, solids: room(1.6) })));
-    expect(inside).toBeGreaterThan(8);
-    expect(inside).toBeLessThan(35);
+  it.each([1.6, 0.8, 0.5])('is found in a room with a way in %f m wide', (door) => {
+    const inside = SEEDS.map((seed) => survival({ seed, solids: room(door) })).sort(byValue);
+    expect(median(inside)).toBeLessThan(25);
+    expect(inside.at(-1)).toBeLessThan(45);
   });
 
-  it('is waited for outside, where there is no way in, but not for ever', () => {
-    const swarm = createSwarm({ solids: room(0), from: 60 });
-    let waiting = 0;
+  it('is waited for by more and more of them, close outside, where there is no way in', () => {
+    const swarm = createSwarm({ solids: room(0) });
+    const gathered: number[] = [];
+    let knocks = 0;
     let time = 0;
-    while (!swarm.hasStruck && time < 60) {
-      time += DT;
-      swarm.advance(time, EYES, standing());
-      waiting = Math.max(waiting, swarm.hunters.filter(({ mood }) => mood === 'waiting').length);
+    for (const until of [30, 60, 90]) {
+      for (; time < until; time += DT) {
+        swarm.advance(time, EYES, standing());
+        expect(swarm.hasStruck).toBe(false);
+        knocks += swarm.hunters.filter(({ hasKnocked }) => hasKnocked).length;
+      }
+      const near = swarm.hunters.filter(({ at }) => distanceBetween(at, EYES) < 7);
+      gathered.push(near.length);
     }
-    expect(waiting).toBeGreaterThan(2);
-    expect(time).toBeGreaterThan(15);
-    expect(time).toBeLessThan(30);
+    expect(gathered[0]).toBeGreaterThan(2);
+    expect(gathered[1]).toBeGreaterThan(gathered[0] as number);
+    expect(gathered[2]).toBeGreaterThan(gathered[1] as number);
+    expect(knocks).toBeGreaterThan(20);
+
+    // Out they come, by a back door.
+    const outside = vec3(0, 0, 8);
+    const shown = time;
+    for (; !swarm.hasStruck && time < shown + 10; time += DT) {
+      swarm.advance(time, add(outside, EYES), standing(outside));
+    }
+    expect(time - shown).toBeLessThan(2.5);
   });
 });
 

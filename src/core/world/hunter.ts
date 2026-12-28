@@ -1,8 +1,9 @@
 import { clamp, type Vec3 } from '../math.ts';
 import type { Rng } from '../rng.ts';
+import { isClear, type MutableVec } from './airMap.ts';
 import type { Terrain } from './surface.ts';
 import type { Fury } from './swarm.ts';
-import { isClear, type MutableVec, type Wayfinder } from './wayfinder.ts';
+import type { Wayfinder } from './wayfinder.ts';
 
 /** Someone being hunted. */
 export type Quarry = {
@@ -43,8 +44,6 @@ const BLAST = 0.75;
 const SWOOP = { seconds: 1.5, rise: 0.17, near: 4, atMost: 6.5 };
 /** Metres higher to go while something is in the way of that. */
 const OVER = 7;
-/** Seconds that one can keep up the chase, not counting any that it spends waiting. */
-const STAMINA = 9;
 /** Seconds from the player at which it commits itself. */
 const COMMITS = 0.55;
 /** How nearly it must be heading for them, as a cosine. */
@@ -75,13 +74,20 @@ const WARY = 1.1;
 /** Slower where it has to feel its way, and it can turn within about this many metres there. */
 const FEELING_SPEED = 0.62;
 const FEELING_TURN = 1;
+/** Slower still, in metres per second, where there is no more room than this either side of it. */
+const TIGHT = { room: 0.42, speed: 3.6, turn: 0.2 };
 /** Where one that is too far off to know the way makes for: this high above the player. */
 const OVERHEAD = 7;
 
 /** Those that cannot get in circle this far out, and this far above whatever is in the way. */
 const CIRCLE = { radius: 2.6, above: 1.6, turns: 1.7, speed: 0.55 };
-/** Seconds that one waits there before it soaks through whatever it is, as ink does. Nowhere is safe. */
-const SOAKS_THROUGH_AFTER = 8;
+/**
+ * Now and then one of those darts at whatever is in the way, to try it. In seconds: how often, and how
+ * long it keeps at it.
+ */
+const TRIES = { every: 3.4, for: 0.8, speed: 0.9 };
+/** Metres per second into a wall that can be heard. */
+const KNOCK = 2.5;
 /** While nothing may touch the player, they draw back this much further. */
 const DRAWS_BACK = 9;
 
@@ -108,6 +114,8 @@ export class Hunter {
   mood: Mood = 'leaving';
   /** Whether it is out of sight of the player, and near enough to need to know the way. */
   needsWay = false;
+  /** Whether it knocked against something during the last step. */
+  hasKnocked = false;
   /** Where it is making for. */
   readonly #goal: MutableVec = { x: 0, y: 0, z: 0 };
   /** Where it was before the last step. */
@@ -122,9 +130,6 @@ export class Hunter {
   /** Whether it is going slowly enough to turn in a small space, having come round something. */
   #isFeeling = false;
   #sinceLook: number;
-  #hunted = 0;
-  #waited = 0;
-  #isSoaking = false;
   #sinceMiss = 0;
   /** It cannot reach anything before it has gone this far. */
   #clearFor = 0;
@@ -151,6 +156,7 @@ export class Hunter {
 
   /** Flies on for `dt`, and says whether that was the end of it. */
   step(quarry: Quarry, air: Air, dt: number): End {
+    this.hasKnocked = false;
     this.#was.x = this.at.x;
     this.#was.y = this.at.y;
     this.#was.z = this.at.z;
@@ -197,9 +203,6 @@ export class Hunter {
       return;
     }
     if (this.mood === 'leaving' && air.time - this.leftAt >= TURNS_RED) this.mood = 'hunting';
-    if (this.mood === 'waiting') this.#waited += dt;
-    else if (!this.#isSwooping) this.#hunted += dt;
-    if (this.#waited > SOAKS_THROUGH_AFTER) this.#isSoaking = !quarry.isHeld;
     this.#sinceLook += dt;
     aimAt(quarry, this.#error, this.at, air.fury);
     if (this.#sinceLook >= LOOKS_EVERY) this.#look(quarry, air);
@@ -229,7 +232,7 @@ export class Hunter {
       this.#error = -this.#error;
       aimAt(quarry, this.#error, this.at, fury);
     }
-    this.#canSee = this.#isSoaking || (!quarry.isHeld && isClear(terrain, this.at, aim, SIGHT));
+    this.#canSee = !quarry.isHeld && isClear(terrain, this.at, aim, SIGHT);
     const isNear = distance(this.at, quarry.head) < NEEDS_WAY_WITHIN;
     this.needsWay = !this.#canSee && isNear && this.mood !== 'striking';
     if (this.mood === 'striking') return;
@@ -260,6 +263,10 @@ export class Hunter {
 
   /** Round and round, just outside whatever the player is in. */
   #circle({ head, isHeld }: Quarry, { terrain, time }: Air): void {
+    if (this.#isTrying(time) && !isHeld) {
+      copy(head, this.#goal);
+      return;
+    }
     const top = terrain.heightAt(head.x, head.z) ?? head.y;
     const angle = this.#circleFrom + CIRCLE.turns * time * (this.number % 2 === 0 ? 1 : -1);
     const back = isHeld ? DRAWS_BACK : 0;
@@ -267,6 +274,11 @@ export class Hunter {
     this.#goal.x = head.x + radius * Math.cos(angle);
     this.#goal.y = Math.max(top, head.y) + CIRCLE.above + 0.6 * this.#error + back;
     this.#goal.z = head.z + radius * Math.sin(angle);
+  }
+
+  /** Each in its own time, so that there is always one or another at it. */
+  #isTrying(time: number): boolean {
+    return (time + this.#circleFrom) % TRIES.every < TRIES.for;
   }
 
   /** It has to be going straight for the player, or it would never make the turn. */
@@ -293,34 +305,34 @@ export class Hunter {
   }
 
   /** Turns toward its goal, no more sharply than it can, and away from whatever is in the way. */
-  #steer({ terrain, fury }: Air, dt: number): void {
+  #steer({ terrain, fury, time }: Air, dt: number): void {
     if (this.mood === 'missed') return;
     const { at, velocity } = this;
     wish.x = this.#goal.x - at.x;
     wish.y = this.#goal.y - at.y;
     wish.z = this.#goal.z - at.z;
     normalize(wish);
-    if (this.mood !== 'striking' && !this.#isSoaking && this.#clearFor < WARY) {
-      this.#shyAway(terrain);
-    }
+    if (this.mood !== 'striking' && this.#clearFor < WARY) this.#shyAway(terrain);
 
     const speed = length(velocity);
-    const pace =
-      this.mood === 'leaving'
-        ? LEAVING_SPEED
-        : this.mood === 'waiting'
-          ? CIRCLE.speed
-          : this.#isFeeling
-            ? FEELING_SPEED
-            : 1;
+    const isTight = this.#isFeeling && this.#clearFor < TIGHT.room;
+    const wanted = isTight ? Math.min(TIGHT.speed, fury.speed) : fury.speed * this.#haste(time);
     const change = fury.speed * dt * QUICKENS;
-    const faster = speed + clamp(fury.speed * pace - speed, -2 * change, change);
+    const faster = speed + clamp(wanted - speed, isTight ? -8 * change : -2 * change, change);
+    const within = isTight ? TIGHT.turn : FEELING_TURN;
     const sharpest =
       this.mood === 'striking'
         ? fury.strikeAgility
-        : Math.max(fury.agility, this.#isFeeling ? speed ** 2 / FEELING_TURN : 0);
+        : Math.max(fury.agility, this.#isFeeling ? speed ** 2 / within : 0);
     turnToward(velocity, wish, (sharpest * dt) / Math.max(speed, 1));
     scaleTo(velocity, faster);
+  }
+
+  /** The share of its full speed that it goes at. */
+  #haste(time: number): number {
+    if (this.mood === 'leaving') return LEAVING_SPEED;
+    if (this.mood === 'waiting') return this.#isTrying(time) ? TRIES.speed : CIRCLE.speed;
+    return this.#isFeeling ? FEELING_SPEED : 1;
   }
 
   /** Takes out of its wish whatever would bring it nearer to something close by. */
@@ -348,18 +360,38 @@ export class Hunter {
       at.z += (velocity.z * dt) / strides;
       if (!quarry.isHeld && gapToBody(at, quarry) < REACH) return 'struck';
       this.#clearFor -= reach / strides;
-      if (this.#isSoaking || this.#clearFor > HUNTER_RADIUS) continue;
+      if (this.#clearFor > HUNTER_RADIUS) continue;
       this.#clearFor = terrain.distance(at);
-      if (this.#clearFor < HUNTER_RADIUS) return this.#blast(quarry, terrain);
+      if (this.#clearFor >= HUNTER_RADIUS) continue;
+      // Only one that has thrown itself at the player is going too hard to take a knock.
+      const isReckless = this.mood === 'striking' || this.mood === 'missed';
+      if (isReckless || this.#clearFor < TOO_DEEP) return this.#blast(quarry, terrain);
+      this.#slideOff(terrain);
     }
-    const isSpent = this.#hunted > STAMINA || this.#sinceMiss > GOES_ON;
-    return isSpent ? this.#blast(quarry, terrain) : null;
+    return this.#sinceMiss > GOES_ON ? this.#blast(quarry, terrain) : null;
+  }
+
+  /** Comes off whatever it has touched, and goes on along it. */
+  #slideOff(terrain: Terrain): void {
+    const { at, velocity } = this;
+    const away = terrain.normal(at);
+    const out = HUNTER_RADIUS - this.#clearFor + 0.005;
+    at.x += away.x * out;
+    at.y += away.y * out;
+    at.z += away.z * out;
+    this.#clearFor = HUNTER_RADIUS;
+    const into = -(velocity.x * away.x + velocity.y * away.y + velocity.z * away.z);
+    if (into <= 0) return;
+    this.hasKnocked ||= into > KNOCK;
+    velocity.x += away.x * into * BOUNCES;
+    velocity.y += away.y * into * BOUNCES;
+    velocity.z += away.z * into * BOUNCES;
   }
 
   #blast(quarry: Quarry, terrain: Terrain): End {
     if (quarry.isHeld || gapToBody(this.at, quarry) > BLAST) return 'spent';
     nearestOfBody(this.at, quarry, aim);
-    return this.#isSoaking || isClear(terrain, aim, this.#was, BLAST_ROOM) ? 'struck' : 'spent';
+    return isClear(terrain, aim, this.#was, BLAST_ROOM) ? 'struck' : 'spent';
   }
 }
 
@@ -374,6 +406,10 @@ const LEAVING_SPEED = 0.6;
 /** How quickly they get up to speed: the share of it gained in a second. */
 const QUICKENS = 1.2;
 const BLAST_ROOM = 0.03;
+/** Metres inside something, which it can only be if it was somehow put there. */
+const TOO_DEEP = -0.3;
+/** How much of its speed into a wall is turned back out: 1 would be none. */
+const BOUNCES = 1.4;
 
 /** Where one that comes in from `side` is seen to come from: `reach` metres off, and a little above. */
 export function swoopFrom(head: Vec3, side: number, reach: number, out: MutableVec): MutableVec {

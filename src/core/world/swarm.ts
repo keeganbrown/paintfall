@@ -63,12 +63,15 @@ const CHOICES = 40;
  * Radians either side of where the player is looking, that they come in from. The first few have to be
  * seen, to show what they do. After that, some may come from anywhere.
  */
-const SIDES = { atFirst: 0.35, later: 1, share: 0.75 };
+const SIDES = { atFirst: 0.35, later: 0.7, share: 0.8 };
 const SHOWN_COMING = 3;
 /** Those of one pack come in this much to either side of each other. */
 const PACK_SPREAD = 0.3;
 /** Ways to try before coming in from somewhere that the player cannot see. */
-const SIDES_TRIED = 8;
+const SIDES_TRIED = 11;
+const WIDER = 0.45;
+/** Metres of clear air that will do. */
+const FAR_ENOUGH = 14;
 /** Distances at which they might be seen coming, best first, and the room there has to be around that. */
 const IN_VIEW = [34, 22, 14, 9, 6] as const;
 const ROOM = 0.3;
@@ -259,27 +262,30 @@ export class Swarm {
     this.#leader = -1;
   }
 
-  /** Where they come in from: whichever of a few ways the player can see furthest. */
-  #chooseSide(head: Vec3, { gaze }: Prey): void {
-    const facing = Math.atan2(-gaze.x, -gaze.z);
-    const { atFirst, later, share } = SIDES;
-    this.#approach = { side: facing, reach: 0 };
-    for (let i = 0; i < SIDES_TRIED && this.#approach.reach < IN_VIEW[0]; i++) {
-      const isAnywhere = this.#count >= SHOWN_COMING && this.#rng.next() > share;
-      const spread = this.#count < SHOWN_COMING ? atFirst : isAnywhere ? Math.PI : later;
-      // Wider each time, for someone with their face to a wall.
-      const side = facing + this.#rng.range(-spread, spread) * (1 + 0.4 * i);
+  /** Where they come in from: as near to where the player is looking as they can be seen from. */
+  #chooseSide(head: Vec3, facing: number): void {
+    const isShown = this.#count < SHOWN_COMING;
+    const isAnywhere = !isShown && this.#rng.next() > SIDES.share;
+    const spread = isShown ? SIDES.atFirst : isAnywhere ? Math.PI : SIDES.later;
+    const first = this.#rng.range(-spread, spread);
+    const way = first < 0 ? -1 : 1;
+    this.#approach = { side: facing + first, reach: 0 };
+    for (let i = 0; i < SIDES_TRIED; i++) {
+      // Wider and wider, to one side and then the other, for someone with something in their face.
+      const turn = first + (i % 2 === 0 ? 1 : -1) * way * Math.ceil(i / 2) * WIDER;
+      const side = facing + turn;
       const reach = IN_VIEW.find((metres) =>
         isClear(this.#terrain, head, swoopFrom(head, side, metres, place), ROOM),
       );
       if (reach !== undefined && reach > this.#approach.reach) this.#approach = { side, reach };
+      if (this.#approach.reach >= FAR_ENOUGH) return;
     }
   }
 
   /** Lets the best placed of a few specks go: a leader from about the right distance, or one beside it. */
   #sendOne(head: Vec3, prey: Prey): void {
     if (this.#hunters.length >= MOST_HUNTERS) return;
-    if (this.#leader < 0) this.#chooseSide(head, prey);
+    if (this.#leader < 0) this.#chooseSide(head, headingOf(prey.gaze));
     const { age, middle } = this;
     let [chosen, least] = [-1, Number.POSITIVE_INFINITY];
     for (let i = 0; i < CHOICES; i++) {
@@ -335,6 +341,7 @@ export class Swarm {
     quarry.feet = origin.y;
     quarry.velocity = velocity;
     quarry.climbing = this.#climbing;
+    quarry.facing = headingOf(prey.gaze);
     quarry.isHeld = isHeld;
     air.terrain = this.#terrain;
     air.ways = this.#ways;
@@ -352,6 +359,8 @@ export class Swarm {
   }
 }
 
+const headingOf = ({ x, z }: Vec3): number => Math.atan2(-x, -z);
+
 const burstOf = ({ at, velocity }: Hunter, hue: number | null): Burst => ({
   at: { ...at },
   course: { ...velocity },
@@ -366,6 +375,7 @@ const quarry: Quarry = {
   feet: 0,
   velocity: place,
   climbing: 0,
+  facing: 0,
   isHeld: false,
 };
 const air = {} as Air;

@@ -13,6 +13,8 @@ export type Quarry = {
   velocity: Vec3;
   /** How much of a climb they are making, from 0, standing or hanging still, to 1. */
   climbing: number;
+  /** The compass heading that they are looking along. */
+  facing: number;
   /** Whether nothing is allowed to touch them for now. */
   isHeld: boolean;
 };
@@ -41,7 +43,9 @@ const BLAST = 0.75;
  * They swoop down first to where they can be seen coming: about this many seconds away from the player,
  * and this many metres up for each metre off. They take no longer over that than they have to.
  */
-const SWOOP = { seconds: 1.5, rise: 0.17, near: 4, atMost: 6.5 };
+const SWOOP = { seconds: 1.5, rise: 0.17, near: 4, atMost: 6.5, haste: 1.3, turns: 0.9 };
+/** Radians to either side of straight ahead within which they are sure to be seen. */
+const EASILY_SEEN = 0.6;
 /** Metres higher to go while something is in the way of that. */
 const OVER = 7;
 /** Seconds from the player at which it commits itself. */
@@ -123,7 +127,9 @@ export class Hunter {
   /** How it misjudges the player, from -1 to 1, and where in the circle it waits. */
   #error: number;
   readonly #circleFrom: number;
-  readonly #approach: Approach;
+  /** Which way it comes in from, and how far off it can be seen there. */
+  #side: number;
+  readonly #reach: number;
   #isSwooping: boolean;
   #isOverSomething = false;
   #canSee = false;
@@ -140,13 +146,19 @@ export class Hunter {
     this.leftAt = leftAt;
     this.at = at;
     this.velocity = velocity;
-    this.#approach = approach;
+    this.#side = approach.side;
+    this.#reach = approach.reach;
     this.#isSwooping = approach.reach > 0;
     this.#was = { ...at };
     this.#error = rng.range(-1, 1);
     this.#circleFrom = rng.range(0, 2 * Math.PI);
     // The first look is at once, so that it knows where to go.
     this.#sinceLook = LOOKS_EVERY;
+  }
+
+  /** Whether it is after the player, with nothing in the way. */
+  get isComing(): boolean {
+    return this.#canSee && (this.mood === 'hunting' || this.mood === 'striking');
   }
 
   /** From 0, as grey as the rest of the flock, to 1. */
@@ -167,7 +179,7 @@ export class Hunter {
 
   /** Seconds until it reaches someone who carries on as they are, or infinity if it is not going to. */
   secondsTo(head: Vec3, { origin, velocity }: Readonly<{ origin: Vec3; velocity: Vec3 }>): number {
-    if (!this.#canSee || (this.mood !== 'hunting' && this.mood !== 'striking')) return Infinity;
+    if (!this.isComing) return Infinity;
     const middle = origin.y + (head.y - origin.y) * HEART;
     const [x, y, z] = [head.x - this.at.x, middle - this.at.y, head.z - this.at.z];
     const vx = this.velocity.x - velocity.x;
@@ -207,16 +219,17 @@ export class Hunter {
     aimAt(quarry, this.#error, this.at, air.fury);
     if (this.#sinceLook >= LOOKS_EVERY) this.#look(quarry, air);
     if (this.mood === 'waiting') this.#circle(quarry, air);
-    else if (this.#isSwooping) this.#swoop(quarry, air);
+    else if (this.#isSwooping) this.#swoop(quarry, air, dt);
     else if (this.#canSee) copy(aim, this.#goal);
     if (this.mood === 'hunting' && !this.#isSwooping) this.#considerStriking(air);
     else if (this.mood === 'striking') this.#noticeMiss();
   }
 
   /** Down to where it can be seen, over whatever is in the way. */
-  #swoop({ head }: Quarry, { terrain, fury, time }: Air): void {
-    const reach = Math.min(this.#approach.reach, SWOOP.seconds * fury.speed);
-    swoopFrom(head, this.#approach.side, reach, this.#goal);
+  #swoop({ head, facing }: Quarry, { terrain, fury, time }: Air, dt: number): void {
+    const reach = Math.min(this.#reach, SWOOP.seconds * fury.speed);
+    this.#side = keptInView(this.#side, facing, SWOOP.turns * dt);
+    swoopFrom(head, this.#side, reach, this.#goal);
     const isLate = time - this.leftAt > SWOOP.atMost;
     if (isLate || distance(this.at, this.#goal) < SWOOP.near) this.#isSwooping = false;
     // Only looked into as often as anything else.
@@ -332,6 +345,7 @@ export class Hunter {
   #haste(time: number): number {
     if (this.mood === 'leaving') return LEAVING_SPEED;
     if (this.mood === 'waiting') return this.#isTrying(time) ? TRIES.speed : CIRCLE.speed;
+    if (this.#isSwooping) return SWOOP.haste;
     return this.#isFeeling ? FEELING_SPEED : 1;
   }
 
@@ -417,6 +431,13 @@ export function swoopFrom(head: Vec3, side: number, reach: number, out: MutableV
   out.y = head.y + reach * SWOOP.rise;
   out.z = head.z - reach * Math.cos(side);
   return out;
+}
+
+/** Moves a heading round by up to `most`, toward where someone facing along `facing` would see it. */
+function keptInView(heading: number, facing: number, most: number): number {
+  const off = heading - facing - 2 * Math.PI * Math.round((heading - facing) / (2 * Math.PI));
+  const beyond = Math.abs(off) - EASILY_SEEN;
+  return beyond <= 0 ? heading : heading - Math.sign(off) * Math.min(beyond, most);
 }
 
 /** Where to aim at someone on the move, written to `aim`. */

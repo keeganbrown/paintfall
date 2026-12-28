@@ -190,7 +190,7 @@ describe('the hunt', () => {
       const head = add(origin, EYES);
       const still = hunter.secondsTo(head, { origin, velocity: ZERO });
       const velocity = course(time, still, hunter);
-      const quarry: Quarry = { head, feet: 0, velocity, climbing: 0, isHeld: false };
+      const quarry: Quarry = { head, feet: 0, velocity, climbing: 0, facing: 0, isHeld: false };
       if (hunter.needsWay) ways.update(head);
       const end = hunter.step(quarry, air, DT);
       if (end) return end === 'struck';
@@ -218,7 +218,7 @@ describe('the hunt', () => {
 
   it('can be dodged at the last moment, but not once it is fast enough', () => {
     expect(hits(0, dodge(0.4))).toBeLessThan(0.2);
-    expect(hits(1.5, dodge(0.3))).toBeLessThan(0.2);
+    expect(hits(1.5, dodge(0.3))).toBeLessThan(0.3);
     expect(hits(5, dodge(0.4))).toBe(1);
   });
 

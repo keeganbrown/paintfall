@@ -58,7 +58,7 @@ const NARROWING = { from: 16, narrowest: 0.8 };
 /** Pieces fall faster and closer together. The sky empties sooner for it, which brings the swarm. */
 const HASTE = { from: 18, fallTime: 0.66, interval: 0.72 };
 /** More pieces that are too big to step out from under. */
-const GIANTS = { from: 20, fewest: 0.08, most: 0.2 };
+const GIANTS = { from: 20, fewest: 0.08, most: 0.15 };
 
 /** How far some trouble has come: from 0 at one level to 1 at `WORST`, and very slowly on from there. */
 function progress(levelNumber: number, { from }: { from: number }): number {

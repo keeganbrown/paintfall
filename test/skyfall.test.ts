@@ -12,6 +12,7 @@ import {
 } from '../src/core/world/skyfall.ts';
 import { moveSolid, type Solid, solidBounds, solidDistance } from '../src/core/world/solids.ts';
 import { createSurface, Terrain } from '../src/core/world/surface.ts';
+import { MAX_CASTERS } from '../src/render/shadowUniforms.ts';
 
 const DT = 1 / 60;
 const FAR_AWAY = vec3(0, -100, 0);
@@ -169,7 +170,6 @@ describe('pieces falling from the sky', () => {
 });
 
 describe('volleys', () => {
-  const HOW_MANY = 10;
   const SEEDS = [1, 2, 3, 4];
   const ahead = (level: Level): Vec3 => vec3(level.spawn.x, level.spawn.y, level.spawn.z - 10);
 
@@ -203,7 +203,7 @@ describe('volleys', () => {
         sky.advance(t, { origin: ahead(level), velocity: ZERO });
         most = Math.max(most, sky.falling.length);
       }
-      expect(most).toBeLessThanOrEqual(HOW_MANY);
+      expect(most).toBeLessThanOrEqual(MAX_CASTERS);
     }
   });
 });

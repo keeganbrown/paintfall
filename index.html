@@ -6,16 +6,42 @@
     <title>Whiteout</title>
     <meta name="description" content="Everything is white. The way out is a black door. You have paint." />
     <meta name="theme-color" content="#ffffff" />
+    <link rel="canonical" href="https://keeganbrown.github.io/whiteout/" />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Whiteout" />
     <meta property="og:title" content="Whiteout" />
     <meta property="og:description" content="Everything is white. The way out is a black door. You have paint." />
     <meta property="og:url" content="https://keeganbrown.github.io/whiteout/" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content="https://keeganbrown.github.io/whiteout/share.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The word Whiteout, shown by the paint thrown at it. Its I is a black door, with smoke rising from it." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "Whiteout",
+        "url": "https://keeganbrown.github.io/whiteout/",
+        "image": "https://keeganbrown.github.io/whiteout/share.png",
+        "description": "Everything is white. The way out is a black door. You have paint.",
+        "applicationCategory": "Game",
+        "operatingSystem": "Any with a modern web browser",
+        "gamePlatform": ["Web browser", "Meta Quest"],
+        "playMode": "https://schema.org/SinglePlayer",
+        "inLanguage": "en",
+        "isAccessibleForFree": true
+      }
+    </script>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="privacy-policy" href="./privacy.html" />
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23fff'/%3E%3Cpath fill='%2315141a' d='M7 3h18v3h-2v20h2v3H7v-3h2V6H7z'/%3E%3Cpath fill='%23fff' d='M14 13h4v8h-4z'/%3E%3C/svg%3E"
     />
     <link rel="stylesheet" href="/src/style.css" />
+    <script type="module" src="/src/offline.ts"></script>
   </head>
   <body data-state="title" data-veiled>
     <canvas id="view" role="img" aria-label="The game"></canvas>

@@ -22,7 +22,7 @@ export function learnFrom(lessons: Lessons, event: GameEvent): Lessons {
 export function hintFor({ falls, lastDeath, hasClearedDoor }: Lessons): string | null {
   if (hasClearedDoor) return null;
   if (lastDeath === 'crushed') return 'A red shadow is yours. Step out of it.';
-  if (lastDeath === 'swarmed') return 'Red marks burst. Do not stand still.';
+  if (lastDeath === 'swarmed') return 'Dodge the red ones late, or shoot them.';
   if (falls > 1) return 'Too far to jump. Climb high, and glide.';
   if (falls === 1) return 'The ground stops. Paint it to see where.';
   return 'Paint the ground before you trust it.';

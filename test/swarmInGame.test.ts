@@ -58,11 +58,10 @@ describe('when the sky runs out', () => {
     game.skipToSwarm(RESTING_INPUT);
     const events = stepUntil(game, 120, (so) => died(so) !== undefined);
     expect(died(events)).toMatchObject({ level: 3, cause: 'swarmed' });
-    expect(typesIn(events)).toContain('dartLoosed');
-    expect(typesIn(events)).toContain('dartBurst');
+    expect(typesIn(events)).toContain('hunterLeft');
     expect(game.journey.death?.cause).toBe('swarmed');
     expect(game.swarm.isLoose).toBe(false);
-    expect(game.swarm.flying).toEqual([]);
+    expect(game.swarm.hunters).toEqual([]);
   });
 
   it('can be skipped to, without leaving the player inside anything', () => {
@@ -75,8 +74,8 @@ describe('when the sky runs out', () => {
       game.step(RESTING_INPUT, DT);
       const { x, y, z } = game.player.origin;
       expect(game.surface.distance(vec3(x, y + 1.6, z))).toBeGreaterThan(0.1);
-      expect(game.swarm.intensity).toBeGreaterThan(0.4);
-      expect(game.swarm.flying).toEqual([]);
+      expect(game.swarm.pace).toBeGreaterThan(0.7);
+      expect(game.swarm.hunters).toEqual([]);
     }
   });
 

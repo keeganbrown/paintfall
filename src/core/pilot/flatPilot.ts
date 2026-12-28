@@ -57,7 +57,7 @@ const WING_HALF_SPAN = 0.75;
 const WING_DROP = 0.15;
 const WING_DIP = 0.2;
 
-export const CLIMB_SPEED = 1.8;
+const CLIMB_SPEED = 1.8;
 const ARM_REACH = 0.9;
 const CHEST_STANDOFF = 0.45;
 const STANDOFF_GAIN = 4;

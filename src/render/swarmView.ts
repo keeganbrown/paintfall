@@ -1,13 +1,14 @@
 import { Group } from 'three';
 import type { GameEvent } from '../core/game.ts';
-import { add, rotateY, smoothstep, type Vec3, vec3 } from '../core/math.ts';
+import { add, rotateY, smoothstep, type Vec3, vec3, ZERO } from '../core/math.ts';
 import { ease } from '../core/show/spring.ts';
-import type { Terrain } from '../core/world/surface.ts';
+import { weave } from '../core/show/weave.ts';
 import type { Peril, Swarm } from '../core/world/swarm.ts';
-import { DartsView } from './dartsView.ts';
+import { BurstsView } from './burstsView.ts';
 import { FlockView } from './flockView.ts';
-import { MarksView } from './marksView.ts';
+import { HuntersView, type Seen } from './huntersView.ts';
 import { font, INK_ON_PAGE, TextPanel, writeLine } from './textPanel.ts';
+import { TrailsView } from './trailsView.ts';
 
 const WORDS = 'Time is up. Get to the door.';
 /** In millimetres. */
@@ -21,15 +22,18 @@ const RENDER_ORDER = 20;
 /** Seconds after the swarm begins. */
 const SHOWN = { from: 0.5, to: 5.5 };
 const FADE = 0.7;
-/** Per second: how quickly hands redden, and recover. They must not flicker when darts come thickly. */
+/** Per second: how quickly hands redden, and recover. They must not flicker when many come at once. */
 const ALARM = { rises: 12, falls: 3 };
 
 /** All that is seen of the swarm. It is there from the start, so that nothing has to be made ready. */
 export class SwarmView {
   readonly group = new Group();
-  readonly #darts = new DartsView();
-  readonly #marks = new MarksView();
   readonly #flock = new FlockView();
+  readonly #hunters = new HuntersView();
+  readonly #trails = new TrailsView();
+  readonly #bursts = new BurstsView();
+  readonly #seen: Seen[] = [];
+  readonly #spare: Seen[] = [];
   #alarm = 0;
   readonly #notice = new TextPanel(SIZE.width, SIZE.height);
 
@@ -42,18 +46,21 @@ export class SwarmView {
       context.font = font(600, TYPE.size);
       writeLine(context, WORDS, SIZE.width / 2, TYPE.baseline, INK_ON_PAGE);
     });
-    this.group.add(this.#darts.mesh, this.#marks.mesh, this.#flock.mesh, mesh);
+    this.group.add(
+      ...[this.#hunters.mesh, this.#trails.mesh, this.#bursts.mesh, this.#flock.mesh],
+      mesh,
+    );
   }
 
-  react(event: GameEvent, terrain: Terrain, head: Vec3): void {
-    if (event.type === 'dartLoosed') {
-      this.#darts.add(event.dart);
-      this.#marks.add(event.dart, terrain);
-    } else if (event.type === 'swarmBegan') {
-      this.#flock.centre(head);
+  react(event: GameEvent, swarm: Swarm, levelTime: number, head: Vec3): void {
+    if (event.type === 'hunterLeft') {
+      this.#flock.lose(event.hunter, swarm.age);
+    } else if (event.type === 'hunterBurst') {
+      this.#bursts.add(event.burst, levelTime, head);
     } else if (event.type === 'levelStarted') {
-      this.#darts.clear();
-      this.#marks.clear();
+      this.#flock.clear();
+      this.#trails.clear();
+      this.#bursts.clear();
       this.#alarm = 0;
     }
   }
@@ -66,14 +73,29 @@ export class SwarmView {
   }
 
   /** `heading` is the compass direction the player faces. */
-  update(swarm: Swarm, levelTime: number, eyes: Vec3, heading: number, dt: number): void {
+  update(swarm: Swarm, levelTime: number, eyes: Vec3, heading: number): void {
     this.group.visible = swarm.isLoose;
     if (!swarm.isLoose) return;
-    const seconds = levelTime - swarm.startedAt;
-    this.#darts.update(levelTime);
-    this.#marks.update(levelTime);
-    this.#flock.update(seconds, swarm.intensity, eyes, dt);
-    this.#showNotice(seconds, eyes, heading);
+    this.#flock.update(swarm);
+    this.#see(swarm, levelTime, eyes);
+    this.#hunters.update(this.#seen);
+    this.#trails.update(this.#seen, levelTime);
+    this.#bursts.update(levelTime);
+    this.#showNotice(swarm.age, eyes, heading);
+  }
+
+  /** Works out where to draw each hunter, without making anything new unless there are more than ever. */
+  #see({ hunters }: Swarm, levelTime: number, eyes: Vec3): void {
+    this.#seen.length = 0;
+    hunters.forEach((hunter, i) => {
+      this.#spare[i] ??= { number: 0, at: { x: 0, y: 0, z: 0 }, velocity: ZERO, redness: 0 };
+      const seen = this.#spare[i] as Seen;
+      seen.number = hunter.number;
+      seen.velocity = hunter.velocity;
+      seen.redness = hunter.rednessAt(levelTime);
+      weave(hunter, seen.redness, eyes, levelTime, seen.at);
+      this.#seen.push(seen);
+    });
   }
 
   #showNotice(seconds: number, eyes: Vec3, heading: number): void {

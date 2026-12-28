@@ -2,22 +2,21 @@ import type { Game } from '../game.ts';
 import {
   add,
   addScaled,
+  dot,
   FORWARD,
   horizontal,
   length,
   rotateY,
-  scale,
   sub,
   type Vec3,
   vec3,
 } from '../math.ts';
 import type { Player } from '../player/player.ts';
-import { GLIDE_SPEED, RUN_SPEED } from '../player/tuning.ts';
+import { RUN_SPEED } from '../player/tuning.ts';
 import type { Level } from '../world/level.ts';
 import type { Skyfall } from '../world/skyfall.ts';
 import { raycast } from '../world/surface.ts';
-import { hitTime } from '../world/swarm.ts';
-import { CLIMB_SPEED, type FlatControls, IDLE_CONTROLS } from './flatPilot.ts';
+import { type FlatControls, IDLE_CONTROLS } from './flatPilot.ts';
 
 const CHEST_HEIGHT = 1.25;
 const WALL_LOOKAHEAD = 1.2;
@@ -25,6 +24,8 @@ const ARRIVAL_RADIUS = 1.2;
 const ARRIVAL_HEIGHT = 0.5;
 /** Give up on the direct line after this long without getting closer. */
 const PATIENCE = 4;
+/** And after this long with the swarm about. */
+const HUNTED_PATIENCE = 1.2;
 /** Each detour in a row lasts this much longer, to get around ever wider obstacles. */
 const DETOUR_TIME = 1.5;
 const MIN_PROGRESS = 0.3;
@@ -35,18 +36,11 @@ const HEAD_HEIGHT = 1.6;
 const ESCAPE_LOOKAHEAD = 2;
 /** Turns to try from straight away from the piece, if that way is not open. */
 const ESCAPE_TURNS = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4];
-/** Seconds before a new mark on the ground has sunk in. */
-const REACTION_TIME = 0.35;
-/** Turns to try from straight on when there is a mark in the way. */
-const GENTLE_SWERVES = 3;
-/** Other ways to go on a wall, best first. */
-const SIDLES = [
-  { x: 0, y: 1 },
-  { x: 1, y: 0 },
-  { x: -1, y: 0 },
-  { x: 0, y: -1 },
-];
-const SWERVES = [0, 0.35, -0.35, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.4, -2.4, Math.PI];
+/** It dodges whatever is this many seconds from hitting it, and keeps that up for this long. */
+const DODGE = { at: 0.42, lasts: 0.45 };
+/** Metres. Anything that will pass this far off can be let go by. */
+const SURE_MISS = 1;
+const DODGE_HEADINGS = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8);
 
 /**
  * Plays a level through the flat controls by following its route. It proves that generated levels
@@ -60,14 +54,22 @@ export class Autopilot {
   #detourLeft = 0;
   #detourSide = 1;
   #detours = 0;
+  #dodge: Dodge | null = null;
+  #dodgeLeft = 0;
 
   steer(game: Game, dt: number): FlatControls {
     const controls = this.#follow(game, dt);
-    return game.swarm.isLoose ? hurry(controls, game, this.#detourLeft > 0) : controls;
+    if (!game.swarm.isLoose) return controls;
+    this.#dodgeLeft = Math.max(0, this.#dodgeLeft - dt);
+    if (this.#dodgeLeft === 0) this.#dodge = dodgeFrom(game);
+    if (this.#dodge && this.#dodgeLeft === 0) this.#dodgeLeft = DODGE.lasts;
+    // A detour is a walk in the dark, at the end of which there may be no ground.
+    const running = { ...controls, run: this.#detourLeft <= 0 };
+    return this.#dodge ? { ...running, ...this.#dodge(game.player) } : running;
   }
 
   /** Along the route, out from under anything that is coming down. */
-  #follow({ level, player, surface, sky }: Game, dt: number): FlatControls {
+  #follow({ level, player, surface, sky, swarm }: Game, dt: number): FlatControls {
     if (level !== this.#level) this.#begin(level);
     const target = this.#currentTarget(level, player);
     const wayOut = escapeHeading(player, sky);
@@ -77,7 +79,7 @@ export class Autopilot {
     }
 
     const offset = sub(target, player.origin);
-    this.#watchProgress(length(offset), dt);
+    this.#watchProgress(length(offset), swarm.isLoose ? HUNTED_PATIENCE : PATIENCE, dt);
 
     const heading = Math.atan2(-offset.x, -offset.z);
     const isClimbing = player.mode === 'climbing';
@@ -122,7 +124,7 @@ export class Autopilot {
     return level.route[this.#waypoint] as Vec3;
   }
 
-  #watchProgress(distance: number, dt: number): void {
+  #watchProgress(distance: number, patience: number, dt: number): void {
     if (this.#detourLeft > 0) {
       this.#detourLeft -= dt;
       return;
@@ -133,7 +135,7 @@ export class Autopilot {
       return;
     }
     this.#stuckFor += dt;
-    if (this.#stuckFor < PATIENCE) return;
+    if (this.#stuckFor < patience) return;
     this.#resetProgress();
     this.#detours++;
     this.#detourLeft = DETOUR_TIME * this.#detours;
@@ -146,54 +148,43 @@ export class Autopilot {
   }
 }
 
+/** What to do instead, for a moment. */
+type Dodge = (player: Player) => Partial<FlatControls>;
+
 /**
- * Runs, and keeps off any mark that the player would otherwise be on when it bursts. Only someone who is
- * lost has to mind where the ground ends: the way across a chasm is off the edge.
+ * Leaves it until the last moment, when what is coming can no longer turn, and then runs whichever way
+ * takes the player furthest from its path. Off the ground there is no changing course so quickly, and the
+ * best thing is to keep going.
  */
-function hurry(controls: FlatControls, game: Game, isLost: boolean): FlatControls {
-  const running = { ...controls, run: true };
-  const { player, swarm, surface, levelTime } = game;
-  const body = { feet: player.origin, height: HEAD_HEIGHT };
-  const seen = swarm.flying.filter(({ loosedAt }) => levelTime - loosedAt > REACTION_TIME);
-  const isSafe = (velocity: Vec3): boolean =>
-    seen.every((dart) => hitTime(dart, body, velocity, levelTime, surface) === null);
-  if (player.mode === 'climbing') return sidle(running, player, isSafe);
-  return swerve(running, game, isLost, isSafe);
-}
-
-type IsSafe = (velocity: Vec3) => boolean;
-
-function swerve(
-  controls: FlatControls,
-  { player, surface }: Game,
-  isLost: boolean,
-  isSafe: IsSafe,
-): FlatControls {
-  const { mode, origin, yaw } = player;
-  const speed = mode === 'gliding' ? GLIDE_SPEED : RUN_SPEED * controls.moveY;
-  const isClear = (turn: number): boolean => {
-    const course = rotateY(FORWARD, yaw + controls.yaw + turn);
-    if (!isSafe(scale(course, speed))) return false;
-    if ((turn === 0 && !isLost) || mode !== 'grounded') return true;
-    const ahead = addScaled(origin, course, ESCAPE_LOOKAHEAD);
+function dodgeFrom({ swarm, player, surface }: Game): Dodge | null {
+  const { origin, velocity, mode } = player;
+  const chest = add(origin, vec3(0, CHEST_HEIGHT, 0));
+  const peril = swarm.warningTo(add(origin, vec3(0, HEAD_HEIGHT, 0)), player);
+  if (mode !== 'grounded' || !peril || peril.secondsLeft > DODGE.at) return null;
+  const { at, velocity: course } = peril.hunter;
+  const isOpen = (heading: number): boolean => {
+    const ahead = add(origin, rotateY(vec3(0, 0, -ESCAPE_LOOKAHEAD), heading));
     const floor = surface.heightAt(ahead.x, ahead.z);
-    return floor !== null && Math.abs(floor - origin.y) < CHEST_HEIGHT;
+    const hasFloor = floor !== null && Math.abs(floor - origin.y) < CHEST_HEIGHT;
+    return (
+      hasFloor && raycast(surface, chest, rotateY(FORWARD, heading), ESCAPE_LOOKAHEAD) === null
+    );
   };
-  // Turning further than this in a glide would give up the height it takes to get across.
-  const turns = mode === 'grounded' ? SWERVES : SWERVES.slice(0, GENTLE_SWERVES);
-  const turn = turns.find(isClear) ?? 0;
-  return { ...controls, yaw: controls.yaw + turn };
-}
-
-/** On a wall, the only ways to go are up, down and along it. */
-function sidle(controls: FlatControls, { yaw }: Player, isSafe: IsSafe): FlatControls {
-  if (!controls.climb) return controls;
-  const right = rotateY(vec3(1, 0, 0), yaw + controls.yaw);
-  const ways = [{ x: controls.moveX, y: controls.moveY }, ...SIDLES];
-  const way = ways.find(({ x, y }) =>
-    isSafe(addScaled(vec3(0, y * CLIMB_SPEED, 0), right, x * CLIMB_SPEED)),
-  );
-  return way ? { ...controls, moveX: way.x, moveY: way.y } : controls;
+  /** How far from the player it will pass, if they go this way and it goes on as it is. */
+  const missBy = (way: Vec3): number => {
+    const [apart, closing] = [sub(at, chest), sub(course, way)];
+    const until = Math.max(0, -dot(apart, closing) / dot(closing, closing));
+    return length(addScaled(apart, closing, until));
+  };
+  let [best, furthest] = [null as number | null, missBy(velocity)];
+  if (furthest > SURE_MISS) return null;
+  for (const heading of DODGE_HEADINGS) {
+    const miss = missBy(rotateY(vec3(0, 0, -RUN_SPEED), heading));
+    if (miss > furthest && isOpen(heading)) [best, furthest] = [heading, miss];
+  }
+  if (best === null) return null;
+  const heading = best;
+  return ({ yaw }) => ({ yaw: heading - yaw, moveX: 0, moveY: 1, run: true });
 }
 
 /** The way to get out from under whatever is about to land on the player, if anything is. */

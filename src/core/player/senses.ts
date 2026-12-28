@@ -1,4 +1,14 @@
-import { clamp, distanceBetween, length, type Vec3 } from '../math.ts';
+import {
+  clamp,
+  distanceBetween,
+  horizontal,
+  length,
+  normalize,
+  rotateY,
+  sub,
+  type Vec3,
+  yawOf,
+} from '../math.ts';
 import type { Skyfall } from '../world/skyfall.ts';
 import type { Surface } from '../world/surface.ts';
 import type { Swarm } from '../world/swarm.ts';
@@ -16,8 +26,11 @@ export type Cue =
   /** A hand came close enough to something to take hold of it. */
   | Readonly<{ type: 'reached'; hand: HandName }>
   | Readonly<{ type: 'wingsFolded' }>
-  /** One beat of an alarm that quickens as something comes down on the player. */
-  | Readonly<{ type: 'warned'; secondsLeft: number }>
+  /**
+   * One beat of an alarm that quickens as something comes for the player, and which side of them it is
+   * on: from -1, left, to 1, right.
+   */
+  | Readonly<{ type: 'warned'; secondsLeft: number; side: number }>
   /** A gust of the air rushing past at `airspeed`. */
   | Readonly<{ type: 'buffeted'; airspeed: number }>;
 
@@ -68,7 +81,7 @@ export class Senses {
 
     this.#feelAir(dt, cues);
     this.#feelForHolds(player, surface, input, cues);
-    this.#heedDanger(secondsToImpact(situation, headPosition(player, input)), dt, cues);
+    this.#heedDanger(situation, input, dt, cues);
     return cues;
   }
 
@@ -94,22 +107,34 @@ export class Senses {
     }
   }
 
-  #heedDanger(secondsLeft: number | null, dt: number, cues: Cue[]): void {
+  #heedDanger(situation: Situation, input: BodyInput, dt: number, cues: Cue[]): void {
     this.#sinceWarning += dt;
-    if (secondsLeft === null || this.#sinceWarning < 1 / alarmRate(secondsLeft)) return;
+    const { player } = situation;
+    const head = headPosition(player, input);
+    const danger = dangerTo(situation, head);
+    if (!danger || this.#sinceWarning < 1 / alarmRate(danger.secondsLeft)) return;
     this.#sinceWarning = 0;
-    cues.push({ type: 'warned', secondsLeft });
+    const { secondsLeft, from } = danger;
+    const heading = player.yaw + yawOf(input.head.orientation);
+    const side = from ? normalize(rotateY(horizontal(sub(from, head)), -heading)).x : 0;
+    cues.push({ type: 'warned', secondsLeft, side });
   }
 }
 
-/** Seconds until something kills someone who carries on as they are, or null if nothing will soon. */
-export function secondsToImpact(
+/** Something that will kill someone who carries on as they are, and where it is if not overhead. */
+type Danger = Readonly<{ secondsLeft: number; from: Vec3 | null }>;
+
+/** Whatever will get the player soonest, if anything is about to. */
+export function dangerTo(
   { player, sky, swarm }: Pick<Situation, 'player' | 'sky' | 'swarm'>,
   head: Vec3,
-): number | null {
-  const [piece, dart] = [sky.warningTo(head, player), swarm.warningTo(head, player)];
-  if (!piece || !dart) return (piece ?? dart)?.secondsLeft ?? null;
-  return Math.min(piece.secondsLeft, dart.secondsLeft);
+): Danger | null {
+  const piece = sky.warningTo(head, player);
+  const peril = swarm.warningTo(head, player);
+  if (peril && (!piece || peril.secondsLeft < piece.secondsLeft)) {
+    return { secondsLeft: peril.secondsLeft, from: peril.hunter.at };
+  }
+  return piece && { secondsLeft: piece.secondsLeft, from: null };
 }
 
 /** From 0 for a threat that has only just appeared, to 1 for one that is here. */

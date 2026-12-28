@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import type { GameEvent } from '../src/core/game.ts';
 import type { Cue } from '../src/core/player/senses.ts';
+import type { Hunter } from '../src/core/world/hunter.ts';
 import {
   biggestJump,
   brightness,
@@ -9,6 +10,7 @@ import {
   loudnessOverTime,
   median,
   type Noticed,
+  type Performance,
   peakOf,
   playGame,
   type Recording,
@@ -16,7 +18,7 @@ import {
 } from './listening.ts';
 
 // Once in a while the browser's offline renderer stalls for good, whatever it is given to render.
-test.describe.configure({ retries: 1, timeout: 120_000 });
+test.describe.configure({ retries: 1, timeout: 240_000 });
 
 test.beforeEach(({ page }) => page.goto('/e2e/quiet.html').then(() => {}));
 
@@ -35,7 +37,7 @@ async function surroundings(page: Page, scene: Scene): Promise<Recording> {
         typeof soundscape.update
       >[0]['level'];
       const sky = { falling: [] } as unknown as Parameters<typeof soundscape.update>[0]['sky'];
-      const swarm = { isLoose: intensity >= 0, intensity };
+      const swarm = { isLoose: intensity >= 0, intensity, hunters: [] };
       const head = { x: 0, y: 1.6, z: 0 };
       const ahead = { x: 0, y: 0, z: 0, w: 1 };
       eachFrame((time) =>
@@ -68,8 +70,6 @@ const recordEvent = (page: Page, event: GameEvent | Cue): Promise<Recording> =>
 
 test('what the player does is heard in proportion, and never harshly', async ({ page }) => {
   const at = { x: 0, y: 0, z: -3 };
-  const up = { x: 0, y: 1, z: 0 };
-  const dart = { number: 1, from: up, at, normal: up, loosedAt: 0, flightTime: 0.8 };
   const events = {
     shot: { type: 'fired', hand: 'right', hue: 0 },
     splat: { type: 'splatted', position: at, normal: at, radius: 0.65, hue: 0 },
@@ -81,14 +81,14 @@ test('what the player does is heard in proportion, and never harshly', async ({ 
     hardLanding: { type: 'landed', speed: 16 },
     throw: { type: 'thrown', speed: 7 },
     wings: { type: 'glideStarted' },
-    warning: { type: 'warned', secondsLeft: 0.5 },
+    warning: { type: 'warned', secondsLeft: 0.5, side: 0 },
     arrival: { type: 'levelCleared', level: 1 },
     laterArrival: { type: 'levelCleared', level: 12 },
     crushed: { type: 'died', level: 1, cause: 'crushed' },
     swarmed: { type: 'died', level: 1, cause: 'swarmed' },
     timeUp: { type: 'swarmBegan' },
-    whistle: { type: 'dartLoosed', dart },
-    pop: { type: 'dartBurst', dart },
+    peel: { type: 'hunterLeft', hunter: { at } as Hunter },
+    pop: { type: 'hunterBurst', burst: { at, course: at, hue: null } },
   } as const satisfies Record<string, GameEvent | Cue>;
   const loudness = {} as Record<keyof typeof events, number>;
   for (const [name, event] of Object.entries(events)) {
@@ -104,7 +104,7 @@ test('what the player does is heard in proportion, and never harshly', async ({ 
   expect(loudness.hardLanding).toBeGreaterThan(loudness.softLanding + 6);
   for (const own of [
     ...(['shot', 'splat', 'walk', 'run', 'grip', 'jump', 'throw'] as const),
-    ...(['whistle', 'pop'] as const),
+    ...(['peel', 'pop'] as const),
   ]) {
     expect(loudness.warning, `a warning over a ${own}`).toBeGreaterThan(loudness[own] + 2);
     expect(loudness.timeUp, `the swarm coming over a ${own}`).toBeGreaterThan(loudness[own] + 4);
@@ -212,7 +212,6 @@ test('falling sounds fade out without a click when their level ends', async ({ p
 /** How much of what is heard, while the game gives a warning, is the warning. In decibels. */
 function shareOfWarnings(everything: Recording, warnings: Recording, log: Noticed[]): number {
   const warned = log.filter(({ type }) => type === 'warned');
-  expect(warned.length).toBeGreaterThan(3);
   // The warning is made of two bands of pitch. In one or the other, it should be most of what is heard.
   const shares = warned.map(({ time }) => {
     const [warning, all] = [warnings, everything].map((part) => cut(part, time, time + 0.2));
@@ -223,9 +222,32 @@ function shareOfWarnings(everything: Recording, warnings: Recording, log: Notice
   return median(shares);
 }
 
+const countOf = (log: unknown, wanted: string): number =>
+  (log as Noticed[]).filter(({ type }) => type === wanted).length;
+
+/**
+ * Records the first world in which enough happens to be worth listening to. Which one that is changes
+ * with the slightest change to how anything falls or moves.
+ */
+async function recordEventful(
+  page: Page,
+  seconds: number,
+  game: Omit<Performance, 'seed'>,
+  needed: Readonly<Record<string, number>>,
+): Promise<{ everything: Recording & { log: unknown }; game: Performance }> {
+  for (let seed = 1; seed <= 12; seed++) {
+    const everything = await record(page, seconds, playGame, { ...game, seed });
+    const isEventful = Object.entries(needed).every(
+      ([type, count]) => countOf(everything.log, type) >= count,
+    );
+    if (isEventful) return { everything, game: { ...game, seed } };
+  }
+  throw new Error('No world was eventful enough');
+}
+
 test('half a minute of level 10 stays clean, and warnings stand out', async ({ page }) => {
-  const [seconds, game] = [32, { seed: 2, level: 10 }];
-  const everything = await record(page, seconds, playGame, game);
+  const seconds = 32;
+  const { everything, game } = await recordEventful(page, seconds, { level: 10 }, { warned: 5 });
   const warnings = await record(page, seconds, playGame, { ...game, only: 'warned' });
   expect(peakOf(everything)).toBeLessThan(0.95);
 
@@ -251,13 +273,43 @@ test('the swarm hums, louder and higher the fiercer it is, but never loudly', as
 });
 
 test('the swarm at its worst stays clean, and warnings stand out', async ({ page }) => {
-  // A world in which the autopilot lasts that long.
-  const [seconds, game] = [16, { seed: 1, level: 3, swarm: 220 }];
-  const everything = await record(page, seconds, playGame, game);
+  const seconds = 16;
+  const { everything, game } = await recordEventful(
+    page,
+    seconds,
+    { level: 3, swarm: 140 },
+    { warned: 5, hunterBurst: 6 },
+  );
   const warnings = await record(page, seconds, playGame, { ...game, only: 'warned' });
   expect(peakOf(everything)).toBeLessThan(0.95);
   expect(Math.max(...loudnessOverTime(everything)), 'never deafening').toBeLessThan(-12);
-  const log = everything.log as Noticed[];
-  expect(log.filter(({ type }) => type === 'dartBurst').length).toBeGreaterThan(50);
-  expect(shareOfWarnings(everything, warnings, log)).toBeGreaterThan(-3);
+  expect(shareOfWarnings(everything, warnings, everything.log as Noticed[])).toBeGreaterThan(-3);
+});
+
+test('a hunter is heard to come closer: louder, higher, and from where it is', async ({ page }) => {
+  // From 36 m away on the right, at 12 m/s.
+  const recording = await record(
+    page,
+    3.2,
+    ({ stage, HunterSound, eachFrame }) => {
+      const sound = new HunterSound(stage);
+      const head = { x: 0, y: 1.6, z: 0 };
+      const at = { x: 36, y: 3, z: -4 };
+      const hunter = { at, velocity: { x: -12, y: 0, z: 0 }, mood: 'hunting' };
+      const hunters = [hunter] as unknown as Parameters<typeof sound.update>[0];
+      eachFrame((time) => {
+        at.x = 36 - 12 * time;
+        stage.listenFrom(head, { x: 0, y: 0, z: 0, w: 1 });
+        sound.update(time < 2.9 ? hunters : [], head);
+      });
+    },
+    null,
+  );
+  const [far, near] = [cut(recording, 0.6, 1.2), cut(recording, 2.3, 2.85)];
+  expect(loudest(near)).toBeGreaterThan(loudest(far) + 8);
+  expect(loudest(near)).toBeLessThan(-14);
+  expect(brightness(near)).toBeGreaterThan(1.6 * brightness(far));
+  const [left, right] = near.channels.map((samples) => samples.reduce((sum, v) => sum + v * v, 0));
+  expect(right).toBeGreaterThan(2 * (left ?? 0));
+  expect(loudest(cut(recording, 3.05, 3.2)), 'gone when it is').toBeLessThan(loudest(near) - 15);
 });

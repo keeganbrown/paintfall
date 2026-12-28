@@ -1,255 +1,317 @@
 import { describe, expect, it } from 'vitest';
 import { add, distanceBetween, length, type Vec3, vec3, ZERO } from '../src/core/math.ts';
-import type { Solid } from '../src/core/world/solids.ts';
-import { createSurface, type Terrain } from '../src/core/world/surface.ts';
+import { createRng } from '../src/core/rng.ts';
+import { FLOCK_SIZE, hasGathered, placeInFlock } from '../src/core/world/flock.ts';
 import {
-  BLAST_RADIUS,
-  type Dart,
-  furyAt,
-  hitTime,
-  MOST_DARTS,
-  meetingOf,
-  Swarm,
-} from '../src/core/world/swarm.ts';
+  type Air,
+  Hunter,
+  type Leaving,
+  type Quarry,
+  TURNS_RED,
+} from '../src/core/world/hunter.ts';
+import { mergeBounds, type Solid, solidBounds } from '../src/core/world/solids.ts';
+import { createSurface, type Terrain } from '../src/core/world/surface.ts';
+import { furyAt, MOST_HUNTERS, paceAt, Swarm } from '../src/core/world/swarm.ts';
+import { Wayfinder } from '../src/core/world/wayfinder.ts';
 
 const DT = 1 / 60;
-const FLOOR: Solid = { kind: 'box', center: vec3(0, -1, 0), half: vec3(200, 1, 200) };
-const PLAIN = createSurface([FLOOR]);
+const box = (center: Vec3, half: Vec3): Solid => ({ kind: 'box', center, half });
+const FLOOR = box(vec3(0, -1, 0), vec3(120, 1, 120));
+const EYES = vec3(0, 1.6, 0);
 
-/** Someone 1.6 m tall. */
-const someone = (origin: Vec3, velocity = ZERO) => ({
-  head: add(origin, vec3(0, 1.6, 0)),
-  player: { origin, velocity, mode: 'grounded' as const },
-});
+type Setup = Partial<{ solids: Solid[]; number: number; seed: number; from: number }>;
 
-type Watch = (swarm: Swarm, time: number) => void;
-
-function unleash(
-  terrain: Terrain,
-  seconds: number,
-  watch: Watch = () => {},
-  { number = 1, seed = 1, at = ZERO, velocity = ZERO } = {},
-): Swarm {
-  const swarm = new Swarm({ seed, number }, terrain);
-  swarm.begin(0);
-  for (let time = DT; time < seconds; time += DT) {
-    swarm.advance(time, { origin: at, velocity, mode: 'grounded' });
-    watch(swarm, time);
-  }
+function createSwarm({ solids = [], number = 1, seed = 1, from = 0 }: Setup = {}): Swarm {
+  const all = [FLOOR, ...solids];
+  const bounds = mergeBounds([...solids, box(ZERO, vec3(30, 5, 30))].map(solidBounds));
+  const swarm = new Swarm({ seed, number, bounds }, createSurface(all));
+  swarm.begin(0, from);
   return swarm;
 }
 
-/** Everything let loose over a while. */
-function volley(terrain: Terrain, seconds: number, options = {}): Dart[] {
-  const darts: Dart[] = [];
-  unleash(terrain, seconds, (swarm) => darts.push(...swarm.loosed), options);
-  return darts;
-}
+const standing = (origin = ZERO, velocity = ZERO) => ({
+  origin,
+  velocity,
+  mode: 'grounded' as const,
+  gaze: vec3(0, 0, -1),
+});
 
-/** Seconds until someone standing still is killed. */
-function survival(terrain: Terrain, at: Vec3, { number = 1, seed = 1 } = {}): number {
-  const { head, player } = someone(at);
-  const swarm = new Swarm({ seed, number }, terrain);
-  swarm.begin(0);
-  for (let time = DT; time < 600; time += DT) {
-    swarm.advance(time, player);
-    if (swarm.strikes(head, player)) return time;
+const leaving = (
+  leftAt: number,
+  at: Leaving['at'],
+  velocity: Leaving['velocity'],
+  approach: Leaving['approach'],
+): Leaving => ({ number: 1, speck: 0, leftAt, at, velocity, approach });
+
+/** Seconds that someone standing still lasts. */
+function survival(setup: Setup = {}, most = 120): number {
+  const swarm = createSwarm(setup);
+  for (let time = DT; time < most; time += DT) {
+    swarm.advance(time, EYES, standing());
+    if (swarm.hasStruck) return time;
   }
-  return Number.POSITIVE_INFINITY;
+  return most;
 }
-
 const median = (values: number[]): number =>
   values.sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
-const seeds = Array.from({ length: 15 }, (_, i) => i);
+const SEEDS = Array.from({ length: 9 }, (_, i) => i);
 
-describe('how fierce the swarm is', () => {
-  it('builds steadily from a gentle opening to its worst', () => {
-    const times = [0, 40, 80, 120, 160, 200, 240];
-    const furies = times.map((time) => furyAt(1, time));
-    furies.slice(1).forEach((fury, i) => {
-      const before = furies[i] as typeof fury;
-      expect(fury.intensity).toBeGreaterThanOrEqual(before.intensity);
-      expect(fury.perSecond).toBeGreaterThanOrEqual(before.perSecond);
-      expect(fury.flightTime).toBeLessThanOrEqual(before.flightTime);
-      expect(fury.aimedShare).toBeGreaterThanOrEqual(before.aimedShare);
-    });
-    expect(furies[0]?.intensity).toBe(0);
-    expect(furies.at(-1)?.intensity).toBe(1);
+describe('how hard the swarm presses', () => {
+  it('gets faster for ever', () => {
+    for (const pace of [0, 0.5, 1, 2, 4, 8]) {
+      const [now, later] = [furyAt(pace), furyAt(pace + 0.5)];
+      expect(later.speed).toBeGreaterThan(now.speed);
+      expect(later.interval).toBeLessThan(now.interval);
+      expect(later.pack).toBeGreaterThanOrEqual(now.pack);
+      expect(later.agility).toBeGreaterThan(now.agility);
+      expect(later.strikeAgility).toBeGreaterThan(now.strikeAgility);
+      expect(later.error).toBeLessThanOrEqual(now.error);
+    }
+    expect(paceAt(1, 0)).toBe(0);
+    expect(paceAt(1, 600)).toBeGreaterThan(2 * paceAt(1, 200));
   });
 
-  it('begins harsher on later levels, but never at its worst', () => {
-    const openings = [1, 2, 3, 5, 10, 50].map((level) => furyAt(level, 0).intensity);
-    openings.slice(1).forEach((intensity, i) => {
-      expect(intensity).toBeGreaterThan(openings[i] as number);
+  it('begins further along on later levels', () => {
+    const openings = [1, 2, 3, 5, 10, 50].map((level) => paceAt(level, 0));
+    openings.slice(1).forEach((pace, i) => {
+      expect(pace).toBeGreaterThan(openings[i] as number);
     });
-    expect(openings.at(-1)).toBeLessThan(0.6);
-  });
-
-  it('always leaves time to see a mark and walk off it', () => {
-    expect(furyAt(99, 999).flightTime).toBeGreaterThan(1.1);
   });
 });
 
-describe('the swarm', () => {
-  it('does nothing until it is let loose, then gives a moment to take it in', () => {
-    const swarm = new Swarm({ seed: 1, number: 10 }, PLAIN);
-    for (let time = 0; time < 5; time += DT) swarm.advance(time, someone(ZERO).player);
-    expect(swarm.flying).toEqual([]);
-    expect(swarm.intensity).toBe(0);
-    expect(swarm.isLoose).toBe(false);
+describe('the flock', () => {
+  it('wheels overhead, never coming near the ground', () => {
+    const place = { x: 0, y: 0, z: 0 };
+    for (let speck = 0; speck < FLOCK_SIZE; speck += 7) {
+      for (const time of [0, 13, 200]) {
+        placeInFlock(speck, time, ZERO, place);
+        expect(place.y).toBeGreaterThan(8);
+        expect(Math.hypot(place.x, place.z)).toBeLessThan(110);
+      }
+    }
+  });
 
-    const [first] = volley(PLAIN, 10, { number: 10 });
-    expect(first?.loosedAt).toBeGreaterThan(2);
-    expect(first?.loosedAt).toBeLessThan(4);
+  it('gathers a few at a time', () => {
+    const share = (gathered: number): number =>
+      Array.from({ length: FLOCK_SIZE }, (_, i) => i).filter((i) => hasGathered(i, gathered))
+        .length / FLOCK_SIZE;
+    expect(share(0)).toBe(0);
+    expect(share(0.5)).toBeCloseTo(0.46, 1);
+    expect(share(1)).toBe(1);
+  });
+});
+
+describe('leaving the flock', () => {
+  it('does nothing until it is let loose, then sends one, alone, after a moment', () => {
+    const idle = new Swarm(
+      { seed: 1, number: 9, bounds: solidBounds(FLOOR) },
+      createSurface([FLOOR]),
+    );
+    for (let time = 0; time < 5; time += DT) idle.advance(time, EYES, standing());
+    expect(idle.isLoose).toBe(false);
+    expect(idle.hunters).toEqual([]);
+
+    const swarm = createSwarm({ number: 9 });
+    const left: number[] = [];
+    for (let time = DT; time < 9; time += DT) {
+      swarm.advance(time, EYES, standing());
+      for (const _ of swarm.left) left.push(time);
+    }
+    expect(left[0]).toBeGreaterThan(3);
+    expect(left[0]).toBeLessThan(6);
+    expect(left[1] as number).toBeGreaterThan((left[0] as number) + 1.5);
+  });
+
+  it('takes a speck out of the flock just where it was, going the way it was', () => {
+    const swarm = createSwarm({ from: 60 });
+    const place = { x: 0, y: 0, z: 0 };
+    let seen = 0;
+    for (let time = DT; time < 15; time += DT) {
+      const before = Float32Array.from(swarm.leftAt);
+      swarm.advance(time, EYES, standing());
+      const gone = [...swarm.leftAt.keys()].filter((i) => swarm.leftAt[i] !== before[i]);
+      expect(gone).toHaveLength(swarm.left.length);
+      gone.forEach((speck, i) => {
+        placeInFlock(speck, swarm.age, swarm.middle, place);
+        const hunter = swarm.left[i] as Hunter;
+        // It has flown for one step since.
+        expect(distanceBetween(hunter.at, place)).toBeLessThan(0.5);
+        expect(hunter.rednessAt(time)).toBeLessThan(0.05);
+        seen++;
+      });
+    }
+    expect(seen).toBeGreaterThan(2);
   });
 
   it('is the same every time for the same level', () => {
-    expect(volley(PLAIN, 20)).toEqual(volley(PLAIN, 20));
-    expect(volley(PLAIN, 20, { seed: 2 })).not.toEqual(volley(PLAIN, 20));
-  });
-
-  it('never has more in the air than can be drawn, and dozens at its worst', () => {
-    let most = 0;
-    unleash(PLAIN, 260, ({ flying }) => {
-      most = Math.max(most, flying.length);
-    });
-    expect(most).toBeGreaterThan(24);
-    expect(most).toBeLessThanOrEqual(MOST_DARTS);
-  });
-
-  it('lands each dart on whatever it was marked for, on time', () => {
-    const started = new Map<Dart, number>();
-    let finished = 0;
-    unleash(PLAIN, 30, (swarm, time) => {
-      for (const dart of swarm.loosed) started.set(dart, time);
-      for (const dart of swarm.burst) {
-        finished++;
-        expect(time - (started.get(dart) ?? 0)).toBeCloseTo(dart.flightTime, 1);
-        expect(swarm.flying).not.toContain(dart);
+    const history = (seed: number): string => {
+      const swarm = createSwarm({ seed, from: 60 });
+      const places: Vec3[] = [];
+      for (let time = DT; time < 12; time += DT) {
+        swarm.advance(time, EYES, standing());
+        places.push(...swarm.hunters.map(({ at }) => ({ ...at })));
       }
-    });
-    expect(finished).toBeGreaterThan(20);
+      return JSON.stringify(places);
+    };
+    expect(history(1)).toBe(history(1));
+    expect(history(2)).not.toBe(history(1));
   });
 
-  it('comes down from high above onto the first thing in the way', () => {
-    const roof: Solid = { kind: 'box', center: vec3(0, 6, 0), half: vec3(30, 0.5, 30) };
-    for (const dart of volley(createSurface([FLOOR, roof]), 30)) {
-      const isOnRoof = Math.abs(dart.at.y - 6.5) < 0.02;
-      const isBeside = Math.max(Math.abs(dart.at.x), Math.abs(dart.at.z)) > 29.9;
-      expect(isOnRoof || isBeside).toBe(true);
-      expect(dart.from.y).toBeGreaterThan(dart.at.y + 30);
-      expect(length(dart.normal)).toBeCloseTo(1);
+  it('never has more out than can be drawn', () => {
+    const swarm = createSwarm({ from: 900 });
+    let most = 0;
+    for (let time = DT; time < 20; time += DT) {
+      // Held off, so that they gather.
+      swarm.advance(time, EYES, standing(), true);
+      most = Math.max(most, swarm.hunters.length);
     }
-  });
-
-  it('comes down harmlessly over a chasm', () => {
-    const island: Solid = { kind: 'box', center: vec3(0, -1, 0), half: vec3(5, 1, 5) };
-    for (const { at } of volley(createSurface([island]), 30)) {
-      expect(Math.max(Math.abs(at.x), Math.abs(at.z))).toBeLessThanOrEqual(5.01);
-      expect(at.y).toBeGreaterThan(-2.01);
-    }
-  });
-
-  it('leans in more as it builds, and each flight comes in together', () => {
-    const lean = ({ from, at }: Dart): number =>
-      Math.hypot(from.x - at.x, from.z - at.z) / (from.y - at.y);
-    const darts = volley(PLAIN, 240);
-    const early = darts.filter(({ loosedAt }) => loosedAt < 15).map(lean);
-    const late = darts.filter(({ loosedAt }) => loosedAt > 200).map(lean);
-    expect(Math.max(...early)).toBeLessThan(0.35);
-    expect(Math.max(...late)).toBeGreaterThan(0.8);
-  });
-
-  it('leads someone who keeps running in a straight line', () => {
-    const velocity = vec3(0, 0, -6.5);
-    const darts = volley(PLAIN, 160, { velocity }).filter(({ loosedAt }) => loosedAt > 100);
-    const near = darts.filter(({ at }) => length(at) < 14);
-    const ahead = near.filter(({ at }) => at.z < 0);
-    expect(ahead.length).toBeGreaterThan(0.6 * near.length);
+    expect(most).toBeGreaterThan(20);
+    expect(most).toBeLessThanOrEqual(MOST_HUNTERS);
   });
 });
 
-describe('who a dart kills', () => {
-  /** Runs until a dart bursts that `accept` likes, then asks whether it kills whoever `placed` gives. */
-  function firstBurst(terrain: Terrain, placed: (dart: Dart) => Vec3): boolean {
-    let isKilled: boolean | null = null;
-    unleash(terrain, 20, (swarm) => {
-      const [dart] = swarm.burst;
-      if (!dart || isKilled !== null) return;
-      const { head, player } = someone(placed(dart));
-      isKilled = swarm.strikes(head, player);
-    });
-    if (isKilled === null) throw new Error('Nothing burst');
-    return isKilled;
+describe('the hunt', () => {
+  type Course = (time: number, secondsLeft: number, hunter: Hunter) => Vec3;
+
+  /** One hunter, from 35 m away, against someone who moves as `course` says. */
+  function duel(pace: number, seed: number, course: Course, solids: Solid[] = []): boolean {
+    const terrain: Terrain = createSurface([FLOOR, ...solids]);
+    const ways = new Wayfinder(terrain, solidBounds(box(vec3(0, 5, 0), vec3(30, 6, 30))));
+    const air: Air = { terrain, ways, time: 0, fury: furyAt(pace) };
+    const start = { x: 24, y: 24, z: 8 };
+    const hunter = new Hunter(
+      leaving(0, start, { x: 0, y: 0, z: 5 }, { side: -1.8, reach: 14 }),
+      createRng(seed),
+    );
+    let origin = ZERO;
+    for (let time = 0; time < 20; time += DT) {
+      air.time = time;
+      const head = add(origin, EYES);
+      const still = hunter.secondsTo(head, { origin, velocity: ZERO });
+      const velocity = course(time, still, hunter);
+      const quarry: Quarry = { head, feet: 0, velocity, climbing: 0, isHeld: false };
+      if (hunter.needsWay) ways.update(head);
+      const end = hunter.step(quarry, air, DT);
+      if (end) return end === 'struck';
+      origin = add(origin, vec3(velocity.x * DT, 0, velocity.z * DT));
+    }
+    return false;
   }
-  const beside = (metres: number) => (dart: Dart) => add(dart.at, vec3(metres, 0, 0));
-
-  it('kills within its blast, and not beyond', () => {
-    expect(firstBurst(PLAIN, beside(0.9 * BLAST_RADIUS))).toBe(true);
-    expect(firstBurst(PLAIN, beside(1.1 * BLAST_RADIUS))).toBe(false);
-  });
-
-  it('does not reach through a roof', () => {
-    const roof: Solid = { kind: 'box', center: vec3(0, 2.2, 0), half: vec3(60, 0.1, 60) };
-    const roofed = createSurface([FLOOR, roof]);
-    expect(firstBurst(roofed, ({ at }) => vec3(at.x, 0, at.z))).toBe(false);
-    expect(firstBurst(roofed, ({ at }) => at)).toBe(true);
-  });
-
-  /** Straight down onto the origin, two seconds after zero. */
-  const plumb: Dart = {
-    ...{ number: 1, from: vec3(0, 60, 0), at: ZERO, normal: vec3(0, 1, 0) },
-    ...{ loosedAt: 0, flightTime: 2 },
+  const hits = (pace: number, course: Course, solids?: Solid[]): number =>
+    SEEDS.filter((seed) => duel(pace, seed, course, solids)).length / SEEDS.length;
+  const still: Course = () => ZERO;
+  /** Runs across its path from the moment that it is `leaves` seconds away. */
+  const dodge = (leaves: number): Course => {
+    let way: Vec3 | null = null;
+    return (_, secondsLeft, { velocity: { x, z } }) => {
+      if (secondsLeft < leaves)
+        way ??= vec3((-6.5 * z) / Math.hypot(x, z), 0, (6.5 * x) / Math.hypot(x, z));
+      return way ?? ZERO;
+    };
   };
 
-  it('kills whoever it meets on the way down, such as a climber', () => {
-    const meeting = (x: number, from: number, until: number): number | null =>
-      meetingOf(plumb, { feet: vec3(x, 12, 0), height: 1.6 }, ZERO, [from, until]);
-    expect(meeting(0, 0, 2)).toBeCloseTo((2 * (60 - 13.6)) / 60);
-    expect(meeting(0, 1.5, 1.6)).toBeCloseTo(1.55, 1);
-    expect(meeting(0, 0, 1.5)).toBeNull();
-    expect(meeting(0, 1.7, 2)).toBeNull();
-    expect(meeting(0.8, 0, 2)).toBeNull();
+  it('always gets someone who stands still in the open', () => {
+    expect(hits(0, still)).toBe(1);
+    expect(hits(2, still)).toBe(1);
   });
 
-  it('warns only whoever will be hit if they carry on, and only shortly before', () => {
-    const secondsLeft = (now: number, x: number, vx = 0): number | null => {
-      const at = hitTime(plumb, { feet: vec3(x, 0, 0), height: 1.6 }, vec3(vx, 0, 0), now, PLAIN);
-      return at === null ? null : at - now;
-    };
-    expect(secondsLeft(0.2, 0)).toBeNull();
-    expect(secondsLeft(1.4, 0)).toBeCloseTo(0.5467);
-    expect(secondsLeft(1.4, 3)).toBeNull();
-    expect(secondsLeft(1.4, 3, -5)).toBeCloseTo(0.6);
-    expect(secondsLeft(1.4, 0, 6)).toBeNull();
-    expect(secondsLeft(1.4, 0.8)).toBeCloseTo(0.6);
-  });
-});
-
-describe('how long someone lasts', () => {
-  it('is long enough to understand it, but not long, if they stand still', () => {
-    const inTheOpen = median(seeds.map((seed) => survival(PLAIN, ZERO, { seed })));
-    expect(inTheOpen).toBeGreaterThan(12);
-    expect(inTheOpen).toBeLessThan(45);
-    const later = median(seeds.map((seed) => survival(PLAIN, ZERO, { seed, number: 10 })));
-    expect(later).toBeLessThan(inTheOpen);
-    expect(later).toBeGreaterThan(6);
+  it('can be dodged at the last moment, but not once it is fast enough', () => {
+    expect(hits(0, dodge(0.4))).toBeLessThan(0.2);
+    expect(hits(1.5, dodge(0.3))).toBeLessThan(0.2);
+    expect(hits(5, dodge(0.4))).toBe(1);
   });
 
-  it('is longer under a roof, but nowhere is safe for good', () => {
-    // A table, open on every side.
-    const roof: Solid = { kind: 'box', center: vec3(0, 2.6, 0), half: vec3(2, 0.2, 2) };
-    const roofed = createSurface([FLOOR, roof]);
-    const sheltered = seeds.map((seed) => survival(roofed, ZERO, { seed }));
-    const open = seeds.map((seed) => survival(PLAIN, ZERO, { seed }));
-    expect(median(sheltered)).toBeGreaterThan(1.3 * median(open));
-    expect(Math.max(...sheltered)).toBeLessThan(180);
+  it('comes for someone running, and misjudges them less and less', () => {
+    const run: Course = () => vec3(0, 0, -6.5);
+    expect(hits(0, run)).toBeLessThan(0.5);
+    expect(hits(4, run)).toBe(1);
+  });
+
+  it('comes round a wall, and in under a roof, to get at someone behind it', () => {
+    const wall = box(vec3(4, 3, 0), vec3(0.2, 3, 6));
+    expect(hits(0, still, [wall])).toBeGreaterThan(0.8);
+    const roof = box(vec3(0, 3, 0), vec3(5, 0.2, 5));
+    expect(hits(0, still, [roof])).toBeGreaterThan(0.8);
+  });
+
+  it('turns red as it leaves, and is only then dangerous', () => {
+    const hunter = new Hunter(
+      leaving(10, { x: 0, y: 30, z: 0 }, { x: 5, y: 0, z: 0 }, { side: 0, reach: 14 }),
+      createRng(1),
+    );
+    expect(hunter.rednessAt(10)).toBe(0);
+    expect(hunter.rednessAt(10 + TURNS_RED / 2)).toBeCloseTo(0.5);
+    expect(hunter.rednessAt(20)).toBe(1);
+    expect(hunter.secondsTo(EYES, standing())).toBe(Number.POSITIVE_INFINITY);
   });
 });
 
-it('marks no two darts on quite the same spot', () => {
-  const darts = volley(PLAIN, 20);
-  darts.slice(1).forEach((dart, i) => {
-    expect(distanceBetween(dart.at, (darts[i] as Dart).at)).toBeGreaterThan(0.01);
+describe('someone who stays put', () => {
+  it('has a little while to understand, and not much more', () => {
+    const alone = median(SEEDS.map((seed) => survival({ seed })));
+    expect(alone).toBeGreaterThan(8);
+    expect(alone).toBeLessThan(22);
+  });
+
+  /** A room with a doorway, or without. */
+  const room = (door: number): Solid[] => [
+    ...[box(vec3(0, 3.2, 0), vec3(3.2, 0.2, 3.2)), box(vec3(0, 1.5, -3), vec3(3.2, 1.5, 0.2))],
+    ...[box(vec3(-3, 1.5, 0), vec3(0.2, 1.5, 3.2)), box(vec3(3, 1.5, 0), vec3(0.2, 1.5, 3.2))],
+    box(vec3(-1.6 - door / 4, 1.5, 3), vec3(1.6 - door / 4, 1.5, 0.2)),
+    box(vec3(1.6 + door / 4, 1.5, 3), vec3(1.6 - door / 4, 1.5, 0.2)),
+  ];
+
+  it('is found in a room with a door', () => {
+    const inside = median(SEEDS.map((seed) => survival({ seed, solids: room(1.6) })));
+    expect(inside).toBeGreaterThan(8);
+    expect(inside).toBeLessThan(35);
+  });
+
+  it('is waited for outside, where there is no way in, but not for ever', () => {
+    const swarm = createSwarm({ solids: room(0), from: 60 });
+    let waiting = 0;
+    let time = 0;
+    while (!swarm.hasStruck && time < 60) {
+      time += DT;
+      swarm.advance(time, EYES, standing());
+      waiting = Math.max(waiting, swarm.hunters.filter(({ mood }) => mood === 'waiting').length);
+    }
+    expect(waiting).toBeGreaterThan(2);
+    expect(time).toBeGreaterThan(15);
+    expect(time).toBeLessThan(30);
+  });
+});
+
+describe('what the player can do about one', () => {
+  /** Lets it run until one is about to hit. */
+  function untilClose(): { swarm: Swarm; hunter: Hunter; secondsLeft: number; time: number } {
+    const swarm = createSwarm();
+    for (let time = DT; time < 60; time += DT) {
+      swarm.advance(time, EYES, standing());
+      const peril = swarm.warningTo(EYES, standing());
+      if (peril) return { swarm, ...peril, time };
+    }
+    throw new Error('None came');
+  }
+
+  it('is warned of it shortly before, and not if it is held off', () => {
+    const { swarm, secondsLeft, time } = untilClose();
+    expect(secondsLeft).toBeLessThan(0.95);
+    expect(secondsLeft).toBeGreaterThan(0.6);
+    for (let t = time; t < time + 4; t += DT) {
+      swarm.advance(t, EYES, standing(), true);
+      expect(swarm.hasStruck).toBe(false);
+    }
+  });
+
+  it('can burst it with paint', () => {
+    const { swarm, hunter } = untilClose();
+    const { x, y, z } = hunter.at;
+    const [before, after] = [vec3(x, y, z - 1), vec3(x, y, z + 1)];
+    expect(swarm.shoot(add(before, vec3(3, 0, 0)), add(after, vec3(3, 0, 0)), 0.4)).toBeNull();
+    const burst = swarm.shoot(before, after, 0.4);
+    expect(burst).toMatchObject({ hue: 0.4, at: { x, y, z } });
+    expect(length(burst?.course ?? ZERO)).toBeGreaterThan(5);
+    expect(swarm.hunters).not.toContain(hunter);
   });
 });

@@ -296,33 +296,32 @@ test.describe('on a flat screen', () => {
     expect(await countPaleGreyAhead(page)).toBeLessThan(100);
   });
 
-  test('the swarm comes in red once the sky is empty, then goes with the level', async ({
-    page,
-  }) => {
+  test('the flock gathers once the sky is empty, and one turns red and comes', async ({ page }) => {
     await open(page, 'flat', 3);
     const before = await drive(page, async (pilot) => {
-      // Out from under the shelter, whose roof would hide what bursts on it.
-      pilot.hold({ pitch: -10, moveY: 1 });
+      // Out from under the shelter, whose roof would hide the sky.
+      pilot.hold({ pitch: 30, moveY: 1 });
       await pilot.run(1.2);
       pilot.hold({ moveY: 0 });
       return pilot.run(6);
     });
-    expect(before.swarm).toEqual({ isLoose: false, intensity: 0, flying: 0, nearest: null });
+    expect(before.swarm).toEqual({ isLoose: false, pace: 0, hunters: [] });
     expect(await countPaintedPixels(page)).toBeLessThan(RESTING_COLOUR);
     const during = await drive(page, async (pilot) => {
-      await pilot.skipToSwarm(120);
-      let state = await pilot.run(4);
-      while (!(state.swarm.nearest && state.swarm.nearest.distance < 7))
-        state = await pilot.run(0.1);
-      const { at, secondsLeft } = state.swarm.nearest;
-      const yaw = (Math.atan2(state.feet.x - at.x, state.feet.z - at.z) * 180) / Math.PI;
-      pilot.hold({ yaw, pitch: -20 });
-      return pilot.run(Math.max(0, secondsLeft - 0.2));
+      let state = await pilot.skipToSwarm();
+      while (!state.swarm.hunters.some(({ distance }) => distance < 6))
+        state = await pilot.run(0.05);
+      const { x, y, z } = (state.swarm.hunters[0] as (typeof state.swarm.hunters)[0]).at;
+      const [dx, dy, dz] = [x - state.eye.x, y - state.eye.y, z - state.eye.z];
+      const degrees = 180 / Math.PI;
+      const pitch = Math.atan2(dy, Math.hypot(dx, dz)) * degrees;
+      pilot.hold({ yaw: Math.atan2(-dx, -dz) * degrees, pitch });
+      return pilot.run(0.07);
     });
     expect(during.level).toBe(1);
     expect(during.sky.stillToCome).toBe(0);
-    expect(during.swarm.flying).toBeGreaterThan(3);
-    expect(await countPaintedPixels(page)).toBeGreaterThan(RESTING_COLOUR + 500);
+    expect(during.swarm.hunters[0]).toMatchObject({ redness: 1 });
+    expect(await countPaintedPixels(page)).toBeGreaterThan(RESTING_COLOUR + 200);
     const after = await drive(page, async (pilot) => {
       let state = pilot.state();
       while (!state.journey.death && state.time < 500) state = await pilot.run(1);

@@ -3,7 +3,6 @@ import type { GameEvent } from '../src/core/game.ts';
 import { vec3 } from '../src/core/math.ts';
 import type { Cue } from '../src/core/player/senses.ts';
 import type { Drop } from '../src/core/world/skyfall.ts';
-import type { Dart } from '../src/core/world/swarm.ts';
 import { Haptics, pulseOf } from '../src/input/haptics.ts';
 
 const HEAD = vec3(0, 1.6, 0);
@@ -13,8 +12,8 @@ const landingAt = (x: number): GameEvent => ({
   drop: { at: vec3(x, 0, 0) } as Drop,
 });
 const burstAt = (x: number): GameEvent => ({
-  type: 'dartBurst',
-  dart: { at: vec3(x, 0, 0) } as Dart,
+  type: 'hunterBurst',
+  burst: { at: vec3(x, 0, 0), course: vec3(0, -1, 0), hue: null },
 });
 
 describe('what the hands feel', () => {
@@ -36,8 +35,8 @@ describe('what the hands feel', () => {
     expect(strengthOf({ type: 'landed', speed: 12 })).toBeGreaterThan(
       strengthOf({ type: 'landed', speed: 2 }),
     );
-    expect(strengthOf({ type: 'warned', secondsLeft: 0.2 })).toBeGreaterThan(
-      strengthOf({ type: 'warned', secondsLeft: 3 }),
+    expect(strengthOf({ type: 'warned', secondsLeft: 0.2, side: 0 })).toBeGreaterThan(
+      strengthOf({ type: 'warned', secondsLeft: 3, side: 0 }),
     );
   });
 
@@ -47,10 +46,16 @@ describe('what the hands feel', () => {
     expect(pulseOf(landingAt(40), HEAD)).toBeNull();
   });
 
-  it('taps for darts that burst nearby, more lightly than for pieces, and not for the rest', () => {
+  it('taps for hunters that burst nearby, more lightly than for pieces, and not for the rest', () => {
     expect(strengthOf(burstAt(2))).toBeGreaterThan(strengthOf(burstAt(5)));
     expect(strengthOf(burstAt(2))).toBeLessThan(strengthOf(landingAt(2)));
     expect(pulseOf(burstAt(10), HEAD)).toBeNull();
+  });
+
+  it('warns the hand on the side that something is coming from', () => {
+    const warnedOn = (side: number) =>
+      pulseOf({ type: 'warned', secondsLeft: 0.5, side }, HEAD)?.hand;
+    expect([-0.9, 0, 0.9].map(warnedOn)).toEqual(['left', 'both', 'right']);
   });
 
   it('leaves footsteps to the ears', () => {
@@ -62,7 +67,7 @@ describe('what the hands feel', () => {
       { type: 'landed', speed: 99 },
       { type: 'thrown', speed: 99 },
       { type: 'buffeted', airspeed: 99 },
-      { type: 'warned', secondsLeft: -1 },
+      { type: 'warned', secondsLeft: -1, side: 0 },
       { type: 'died', level: 1, cause: 'crushed' },
       landingAt(0),
     ];

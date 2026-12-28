@@ -5,9 +5,6 @@ import type { Recipe } from './kit.ts';
  * momentous echoes.
  */
 
-/** From the first of a dart's whistle to the dart landing. */
-export const DART_SECONDS = 0.8;
-
 /** A soft puff of air: "thup". It is heard seven times a second, so it is over almost at once. */
 export const SHOT: Recipe = {
   varies: { pitch: 0.09, volume: 0.15 },
@@ -158,23 +155,21 @@ export const CRUSHED: Recipe = {
   ],
 };
 
-/** One dart coming in: a thin falling whistle, over just as it lands. */
-export const DART: Recipe = {
-  varies: { pitch: 0.14, volume: 0.2 },
-  gap: 0.16,
+/** One of the flock peeling off: a thin breath drawn in, and a tick as it lets go. */
+export const PEEL: Recipe = {
+  varies: { pitch: 0.12, volume: 0.2 },
+  gap: 0.12,
+  echo: 0.6,
   layers: [
+    { volume: 0.08, seconds: 0.3, attack: 0.45, note: { wave: 'sine', from: 620, to: 1150 } },
     {
-      ...{ volume: 0.11, seconds: 0.08, attack: DART_SECONDS - 0.08 },
-      note: { wave: 'sine', from: 2100, to: 620 },
-    },
-    {
-      ...{ volume: 0.3, seconds: 0.06, attack: DART_SECONDS - 0.06 },
-      filter: { type: 'bandpass', from: 2600, to: 900, q: 2.5 },
+      ...{ volume: 0.19, seconds: 0.15, attack: 0.5 },
+      filter: { type: 'bandpass', from: 1200, to: 2800, q: 1.8 },
     },
   ],
 };
 
-/** A dart bursting: a dry snap with a wet end to it, like a grape underfoot. */
+/** One bursting: a dry snap with a wet end to it, like a grape underfoot. */
 export const POP: Recipe = {
   varies: { pitch: 0.22, volume: 0.25 },
   repeats: { within: 0.12, volume: 0.6 },
@@ -203,7 +198,7 @@ export const TIME_UP: Recipe = {
   ],
 };
 
-/** One dart, too close. */
+/** One of them, too close. */
 export const SWARMED: Recipe = {
   echo: 0.6,
   isUrgent: true,

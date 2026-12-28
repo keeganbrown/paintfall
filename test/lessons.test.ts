@@ -17,7 +17,7 @@ it('says what would have helped with the last death', () => {
   expect(hintFor(after(fell, fell))).toMatch(/glide/i);
   expect(hintFor(after(crushed))).toMatch(/red/i);
   expect(hintFor(after(fell, crushed))).toMatch(/red/i);
-  expect(hintFor(after(crushed, swarmed))).toMatch(/still/i);
+  expect(hintFor(after(crushed, swarmed))).toMatch(/dodge/i);
 });
 
 it('never says the same thing twice running', () => {

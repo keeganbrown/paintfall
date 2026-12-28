@@ -255,7 +255,7 @@ export class App {
     this.#body.react(event);
     this.#effects.react(event, head, this.game.player.origin);
     this.#flatCamera.react(event, head, this.game.player.yaw);
-    this.#swarm.react(event, this.game.surface, head);
+    this.#swarm.react(event, this.game.swarm, this.game.levelTime, head);
     if (event.type === 'levelStarted') {
       this.#replaceLevel(event.level);
       this.onLevelStarted(event.level);
@@ -334,7 +334,7 @@ export class App {
     const { spawn } = this.game.level;
     if (length(horizontal(sub(head, spawn))) > MOVED_OFF) this.#dismissCard();
     const heading = player.yaw + yawOf(this.#input.head.orientation);
-    this.#swarm.update(swarm, levelTime, eyes, heading, elapsed);
+    this.#swarm.update(swarm, levelTime, eyes, heading);
     this.#card.update(
       { levelTime, dismissedAt: this.#cardDismissedAt, veiled: veil.closed },
       eyes,

@@ -25,7 +25,7 @@ import {
   RESTING_INPUT,
 } from '../core/player/bodyInput.ts';
 import { headPosition, toWorld } from '../core/player/player.ts';
-import { secondsToImpact } from '../core/player/senses.ts';
+import { dangerTo } from '../core/player/senses.ts';
 import { heightOf } from '../core/world/skyfall.ts';
 import { raycast } from '../core/world/surface.ts';
 import type { EmulatedHeadset } from './emulatedHeadset.ts';
@@ -209,7 +209,7 @@ export class PilotApi {
     const { game, input, isInVr } = this.#app;
     const { player, level, surface, sky, swarm, levelTime } = game;
     const eye = headPosition(player, input);
-    const dangerIn = secondsToImpact(game, eye);
+    const danger = dangerTo(game, eye);
     const toExit = rotateY(sub(level.exit, eye), -(player.yaw + yawOf(input.head.orientation)));
     const hand = (name: HandName) => {
       const position = toWorld(player, input.hands[name].position);
@@ -237,7 +237,7 @@ export class PilotApi {
       gunHand: game.gunHand,
       splats: game.paint.total,
       /** Seconds until something lands on the player if they stay put; null if they are safe. */
-      dangerIn: dangerIn === null ? null : round(dangerIn),
+      dangerIn: danger && round(danger.secondsLeft),
       sky: {
         landed: sky.drops.length - sky.falling.length,
         stillToCome: sky.stillToCome,
@@ -251,10 +251,10 @@ export class PilotApi {
       },
       swarm: {
         isLoose: swarm.isLoose,
-        intensity: round(swarm.intensity),
-        flying: swarm.flying.length,
-        /** The mark nearest to the player's feet, by how far away it is and when it will burst. */
-        nearest: nearestMark(game),
+        /** Goes up by one in 80 seconds, for ever. */
+        pace: round(swarm.pace),
+        /** Those that have left the flock and are after the player, the nearest first. */
+        hunters: huntersOf(game),
       },
       exit: {
         position: roundVec(level.exit),
@@ -355,13 +355,15 @@ function blend(from: BodyInput, to: BodyInput, t: number): BodyInput {
   };
 }
 
-function nearestMark({ swarm, player, levelTime }: Game) {
-  const marks = swarm.flying.map(({ at, loosedAt, flightTime }) => ({
-    at: roundVec(at),
-    distance: round(distanceBetween(at, player.origin)),
-    secondsLeft: round(loosedAt + flightTime - levelTime),
-  }));
-  return marks.sort((a, b) => a.distance - b.distance)[0] ?? null;
+function huntersOf({ swarm, player, levelTime }: Game) {
+  return swarm.hunters
+    .map((hunter) => ({
+      mood: hunter.mood,
+      at: roundVec(hunter.at),
+      distance: round(distanceBetween(hunter.at, player.origin)),
+      redness: round(hunter.rednessAt(levelTime)),
+    }))
+    .sort((a, b) => a.distance - b.distance);
 }
 
 const round = (n: number): number => Math.round(n * 100) / 100;

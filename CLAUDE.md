@@ -59,20 +59,23 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   level can always be finished, and leaves no low gaps beside landmarks for climbers to get wedged in.
   Several pieces are ready at once, and whichever fits the next spot goes first, so shapes do not fall
   in exactly the order they are listed. `threatTo` is about where someone is; `warningTo` also looks
-  ahead for someone in flight, and is what players see, hear and feel. `Swarm.warningTo` is the same for darts, in the last 0.9 s.
-- **When a level runs out of pieces, the swarm comes** (`core/world/swarm.ts`): small red darts that burst
-  on the first thing they meet, until the player dies or leaves. `Skyfall.isSpent` sets it off, some 200
-  to 250 s in. `furyAt` holds every number: from 1.6 darts a second to 21 over four minutes, with later
-  levels starting further along. Where a dart will burst is settled as it is let loose, as nothing moves
-  any more. A blast kills within `BLAST_RADIUS` unless something solid is in between, so shelter helps,
-  but as it builds the swarm leans in further and feels for ways in (`#wayIn`). Darts for climbers land
-  wider, as they cannot dodge. If you change its numbers, survey how the autopilot fares, running, walking
-  and standing still, at several levels and starting points.
-- **The swarm is drawn from what is written once per dart** (`render/dartsView.ts`, `marksView.ts`): the
-  shaders work out the rest from the level time, so it costs three draw calls and next to nothing per
-  frame. Marks are meshes laid over the ground (`core/show/groundPatch.ts`), a few spokes a frame, so that
-  the world's shader need not know about them. A mark's edge is exactly the reach of the blast. Nothing
-  large and red appears or goes in one frame, for the sake of people who are sensitive to flicker.
+  ahead for someone in flight, and is what players see, hear and feel. `Swarm.warningTo` is the same for hunters, in the last 0.9 s.
+- **When a level runs out of pieces, the swarm comes** (`core/world/swarm.ts`), some 200 to 250 s in, when
+  `Skyfall.isSpent`. A flock of grey specks wheels overhead (`flock.ts`, whose formula the shader repeats).
+  They peel off, turn red and hunt the player (`hunter.ts`): swooping to where they can be seen, homing in,
+  and committing themselves about half a second away, when they can hardly turn. That is when to dodge.
+  `furyAt` holds how fast, how many and how sharp they are at a `pace` that rises for ever. They
+  misjudge people on the move, less and less, so that running pays; climbers, who cannot dodge, get more
+  of that luck. Paint bursts them.
+- **Hunters find their way** round and into things with `Wayfinder`: a map of the air around the player,
+  flooded outward from them a little per step whenever they move, and shared by all. What room there is
+  where is measured once, so the terrain must not change once the swarm is loose. If there is no way in,
+  they circle outside, and after a while soak through. If you change any of these numbers, survey how the autopilot fares, running,
+  walking, standing still and hiding, at several levels and starting points.
+- **The swarm is drawn** by `render/swarmView.ts` in four calls: the flock, the hunters, their trails and
+  their bursts. A speck that leaves is hidden in the flock (`leftAt`) just as a hunter is drawn in its
+  place. Far off, hunters are drawn larger than life and weaving about their path (`core/show/weave.ts`),
+  as one coming straight at you hardly seems to move. `hunterSound.ts` gives the nearest few a voice each.
 - **A shadow marks exactly where a falling piece will hit someone** (`render/shadowUniforms.ts` and
   `shadowed` in the paint shader). The light is straight overhead, so it is the piece's outline on
   the map, which `core/world/footprint.ts` reduces to a few patches, each with the height of its
@@ -185,8 +188,8 @@ npm run pilot -- --vr --seed 3 \
   lists what is falling, where it will land and when; `state().dangerIn` is the seconds until
   something lands on the player, if anything will.
 - `pilot.skipToSwarm(seconds)` empties the sky at once and begins the swarm, as fierce as it gets after
-  that many seconds. `state().swarm` says how fierce it is and which mark is nearest.
-- Falling off the world is death, and so is being landed on or caught in a blast: the game goes back to
+  that many seconds. `state().swarm` has its pace, and where each hunter is and what it is about.
+- Falling off the world is death, and so is being landed on or caught by a hunter: the game goes back to
   the level it started at, which is `&level=` if given.
   `state().journey` says how far the run has got and how the last one ended (`death`).
 - `pilot.autopilot()` plays toward the exit by itself in either mode. It is good for reaching a

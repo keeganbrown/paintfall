@@ -1,6 +1,6 @@
 import { FADE_SECONDS, inSteps, type Stage } from './stage.ts';
 
-/** Quiet enough that warnings, and darts close by, are heard over it. */
+/** Quiet enough that warnings, and hunters close by, are heard over it. */
 const VOLUME = { from: 0.012, to: 0.05 };
 /** It climbs this far, in hertz, so slowly that it is only noticed after a while. */
 const PITCH = { from: 520, to: 880 };

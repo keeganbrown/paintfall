@@ -5,7 +5,9 @@
 // site, always. Only the files it asks for, whose names change with their contents, come from here. A
 // mistake in here must never be able to keep anyone on an old release.
 
-const PREFIX = 'whiteout-';
+const PREFIX = 'paintfall-';
+/** What was kept when the game had another name, at another address on the same site. */
+const OLD_PREFIX = 'whiteout-';
 const CACHE = PREFIX + VERSION;
 
 /** The address of the game's page, whatever folder the site is in. */
@@ -36,7 +38,8 @@ async function keepThisRelease() {
 /** Other projects may share this address, and their caches are theirs. */
 async function forgetOtherReleases() {
   const names = await caches.keys();
-  const old = names.filter((name) => name.startsWith(PREFIX) && name !== CACHE);
+  const ours = names.filter((name) => name.startsWith(PREFIX) || name.startsWith(OLD_PREFIX));
+  const old = ours.filter((name) => name !== CACHE);
   await Promise.all(old.map((name) => caches.delete(name)));
 }
 

@@ -109,6 +109,7 @@ export class App {
   #cardDismissedAt: number | null = null;
   #controllers = ALL_WELL;
   #wasHeldUp = false;
+  #entry: Promise<void> | null = null;
   /** How far ink had closed over the view when it was last drawn. */
   #veiled = 0;
   #lastFrameAt = 0;
@@ -201,7 +202,15 @@ export class App {
     this.renderer.setAnimationLoop((time, frame) => this.#frame(time, frame));
   }
 
-  async enterVr(): Promise<void> {
+  /** Asking again while the headset is still answering changes nothing. */
+  enterVr(): Promise<void> {
+    this.#entry ??= this.#openSession().finally(() => {
+      this.#entry = null;
+    });
+    return this.#entry;
+  }
+
+  async #openSession(): Promise<void> {
     if (!navigator.xr) throw new Error('This browser does not support WebXR.');
     const session = await navigator.xr.requestSession('immersive-vr', {
       requiredFeatures: ['local-floor'],

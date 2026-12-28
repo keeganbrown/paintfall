@@ -36,7 +36,10 @@ test on every headset it supports, so a Quest 2 or 3S matters as much as a 3.
       The code does this.
 - [ ] **Hands while paused.** Meta wants an app's hands hidden, or resting at the sides, while its menu is up
       ([Input.4](https://developers.meta.com/vr/resources/vrc-quest-input-4/), required in the Store). Whiteout
-      stops the world but goes on drawing the hands. **See [work for the game](#work-for-the-game).**
+      hides them, and they should grow back when the menu closes.
+- [ ] **No controllers.** Enter VR with bare hands, and put both controllers down in mid-game until they sleep.
+      After about two seconds the world should say "Pick up your controllers." and wait. An emulator cannot
+      show how a real headset reports hands.
 - [ ] **Take the headset off** for a minute, put it on again, and carry on.
 - [ ] **Leave.** Meta button, then quit: you should be back on the page, with the menu up.
 - [ ] **Sitting down.** Can a whole level be finished from a chair that does not turn? If not, the game is
@@ -140,19 +143,20 @@ Web apps can only be free, with paid extras if you like. That comes from a
 - [ ] **Age rating** (IARC questionnaire, free, answers at once) and **age group**.
       [Suggested answers below](#ages).
 
-### Three things to build first
+### Before packaging
 
-1. **Go straight into VR when opened as an app.** Meta: an immersive app opens "without a 2D landing page",
-   so the page must call `requestSession` as soon as it has loaded, and only when
-   `window.getDigitalGoodsService` exists, which is how a page knows it is in such an app. It belongs in
-   `src/main.ts`. In a browser nothing changes.
+1. **Done: go straight into VR when opened as an app.** Meta: an immersive app opens "without a 2D landing
+   page", so the page must call `requestSession` as soon as it has loaded, and only when
+   `window.getDigitalGoodsService` exists, which is how a page knows it is in such an app. `src/main.ts` does
+   so. It was tested with a stand-in: **try it in the real package**, and listen that there is sound, which
+   browsers may hold back until the first pull of a trigger.
 2. **Proof that site and app belong together.** The app will not start unless
    `https://keeganbrown.github.io/.well-known/assetlinks.json` names it and its key. That is at the root of the
    address, **outside this repository's reach**: today nothing is there. Make a public repository called
    `keeganbrown.github.io`, with an empty file named `.nojekyll` (or GitHub leaves out folders that start with
    a dot) and the `assetlinks.json` that packaging generates. A domain of your own does away with this: the file
    then goes in `public/.well-known/` here.
-3. **Hide the hands while Meta's menu is up** (above).
+3. **Done: hide the hands while Meta's menu is up** (above).
 
 ### Packaging
 
@@ -252,17 +256,17 @@ the hard part, as there are no sticks. It is weeks of work, and none of it has b
 
 ## Work for the game
 
-Found while reading Meta's rules, and not done here, as others own that code.
+Found while reading Meta's rules.
 
-| What                                              | Why                                                            | How much                                            |
-| ------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------- |
-| Hide the hands and gun while `App.isInterrupted`  | Required in the Store (Input.4), and polite anywhere           | Minutes                                             |
-| Open straight into VR as an installed app         | Required for the Store                                         | Small, but needs a real package to test             |
-| Say so when someone enters VR with no controllers | They would be stuck, which reviewers refuse (Functional.3)     | Small                                               |
-| Narrow the view while moving, as a choice         | Reviewed for the new tab page; helps with the comfort question | **Coming**, along with a way in that is only for VR |
-| Open a pause menu with the left menu button       | Recommended (Input.1)                                          | Medium                                              |
-| A link to the privacy page from the title or menu | Meta wants it easy to find                                     | Minutes                                             |
-| Play with hands                                   | The Glasses, and any future competition                        | Weeks                                               |
+| What                                              | Why                                                            | How much is left                       |
+| ------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------- |
+| Hide the hands and gun while `App.isInterrupted`  | Required in the Store (Input.4), and polite anywhere           | **Done**, but try it on a headset      |
+| Open straight into VR as an installed app         | Required for the Store                                         | **Done**, but try it in a real package |
+| Say so when someone enters VR with no controllers | They would be stuck, which reviewers refuse (Functional.3)     | **Done**, but try it on a headset      |
+| Narrow the view while moving, as a choice         | Reviewed for the new tab page; helps with the comfort question | **Done**, but try it on a headset      |
+| Open a pause menu with the left menu button       | Recommended (Input.1)                                          | Medium                                 |
+| A link to the privacy page from the title or menu | Meta wants it easy to find                                     | **Done**: top right of the title page  |
+| Play with hands                                   | The Glasses, and any future competition                        | Weeks                                  |
 
 ## Texts
 

@@ -7,6 +7,7 @@ import { KeyboardMouse } from './input/keyboardMouse.ts';
 import { TouchScreen } from './input/touchScreen.ts';
 import { splatAtlasReady } from './render/splatAtlas.ts';
 import { offerComfort } from './title/comfortSetting.ts';
+import { isStoreApp } from './title/storeApp.ts';
 import { crossThreshold } from './title/threshold.ts';
 import { TitlePage } from './title/titlePage.ts';
 import { EITHER, findWaysIn, VR_ONLY, type WaysIn } from './title/waysIn.ts';
@@ -194,6 +195,18 @@ function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
     );
   }
   app.start();
+  if (isStoreApp()) void openInVr(app, () => hasStarted);
+}
+
+/** If the headset says no, the title page is there as usual, with nothing to explain. */
+async function openInVr(app: App, hasStarted: () => boolean): Promise<void> {
+  await Promise.all([app.ready, splatAtlasReady]);
+  if (hasStarted()) return;
+  app.sound.play();
+  await app.enterVr().catch((problem) => {
+    app.sound.pause();
+    console.warn('VR did not start by itself:', problem);
+  });
 }
 
 const options = readOptions();

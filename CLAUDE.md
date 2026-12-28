@@ -163,6 +163,11 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   warnings and turns red with them, and is the one thing fixed to the head.
 - **The way in** (`title/waysIn.ts`): with a headset the page offers only VR, and otherwise only
   playing here. If VR will not start, it offers both.
+- **A player in a headset can be held up** (`App.isHeldUp`): the headset's own menu is open, or there are
+  no controllers (`core/controllerWatch.ts`), in which case the world asks for them. The clock and sound
+  stop, and the hands are not drawn.
+- **As an app from Meta's store** (`title/storeApp.ts`) the game goes into VR by itself. See
+  `docs/meta-submission.md`.
 - **The title page** (`src/title`) is a canvas of its own. The word is painted by splats that only the
   letters show. `body[data-state]` says which screen is up, and `style.css` arranges the rest.
 - **Movement feel** lives in `core/player/tuning.ts`, including how far letting go of a wall mid-pull

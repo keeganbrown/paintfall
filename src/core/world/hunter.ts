@@ -76,7 +76,7 @@ const WARY = 1.1;
 const FEELING_SPEED = 0.62;
 const FEELING_TURN = 1;
 /** Where one that is too far off to know the way makes for: this high above the player. */
-const OVERHEAD = 8.5;
+const OVERHEAD = 7;
 
 /** Those that cannot get in circle this far out, and this far above whatever is in the way. */
 const CIRCLE = { radius: 2.6, above: 1.6, turns: 1.7, speed: 0.55 };
@@ -358,9 +358,9 @@ export class Hunter {
 /** Paint that comes this near to one bursts it. Generous, as they are small and quick. */
 const TARGET_RADIUS = 0.34;
 /** Strikes that will miss by more than this are nothing to be warned of. */
-const NEAR_MISS = 1.3;
+const NEAR_MISS = 1;
 /** Metres from the player within which those out of sight need to know the way. */
-const NEEDS_WAY_WITHIN = 40;
+const NEEDS_WAY_WITHIN = 32;
 /** They drift out of the flock at this share of the speed they will hunt at. */
 const LEAVING_SPEED = 0.6;
 /** How quickly they get up to speed: the share of it gained in a second. */

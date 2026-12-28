@@ -11,6 +11,7 @@ const SOURCES = [
   ['/src/audio/kit.ts', 'Kit'],
   ['/src/audio/foley.ts', 'soundsOf'],
   ['/src/audio/skySound.ts', 'SkySound'],
+  ['/src/audio/hunterSound.ts', 'HunterSound'],
   ['/src/audio/soundscape.ts', 'Soundscape'],
   ['/src/core/game.ts', 'Game'],
   ['/src/core/player/senses.ts', 'Senses'],
@@ -30,6 +31,7 @@ export type Studio = Readonly<{
   Kit: typeof import('../src/audio/kit.ts').Kit;
   soundsOf: typeof import('../src/audio/foley.ts').soundsOf;
   SkySound: typeof import('../src/audio/skySound.ts').SkySound;
+  HunterSound: typeof import('../src/audio/hunterSound.ts').HunterSound;
   Soundscape: typeof import('../src/audio/soundscape.ts').Soundscape;
   Game: typeof import('../src/core/game.ts').Game;
   Senses: typeof import('../src/core/player/senses.ts').Senses;

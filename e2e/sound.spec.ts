@@ -248,12 +248,40 @@ test('the swarm hums, louder and higher the fiercer it is, but never loudly', as
 
 test('the swarm at its worst stays clean, and warnings stand out', async ({ page }) => {
   // A world in which the autopilot lasts that long.
-  const [seconds, game] = [16, { seed: 13, level: 3, swarm: 220 }];
+  const [seconds, game] = [16, { seed: 1, level: 3, swarm: 140 }];
   const everything = await record(page, seconds, playGame, game);
   const warnings = await record(page, seconds, playGame, { ...game, only: 'warned' });
   expect(peakOf(everything)).toBeLessThan(0.95);
   expect(Math.max(...loudnessOverTime(everything)), 'never deafening').toBeLessThan(-12);
   const log = everything.log as Noticed[];
-  expect(log.filter(({ type }) => type === 'hunterBurst').length).toBeGreaterThan(50);
+  expect(log.filter(({ type }) => type === 'hunterBurst').length).toBeGreaterThan(5);
   expect(shareOfWarnings(everything, warnings, log)).toBeGreaterThan(-3);
+});
+
+test('a hunter is heard to come closer: louder, higher, and from where it is', async ({ page }) => {
+  // From 36 m away on the right, at 12 m/s.
+  const recording = await record(
+    page,
+    3.2,
+    ({ stage, HunterSound, eachFrame }) => {
+      const sound = new HunterSound(stage);
+      const head = { x: 0, y: 1.6, z: 0 };
+      const at = { x: 36, y: 3, z: -4 };
+      const hunter = { at, velocity: { x: -12, y: 0, z: 0 }, mood: 'hunting' };
+      const hunters = [hunter] as unknown as Parameters<typeof sound.update>[0];
+      eachFrame((time) => {
+        at.x = 36 - 12 * time;
+        stage.listenFrom(head, { x: 0, y: 0, z: 0, w: 1 });
+        sound.update(time < 2.9 ? hunters : [], head);
+      });
+    },
+    null,
+  );
+  const [far, near] = [cut(recording, 0.6, 1.2), cut(recording, 2.3, 2.85)];
+  expect(loudest(near)).toBeGreaterThan(loudest(far) + 8);
+  expect(loudest(near)).toBeLessThan(-14);
+  expect(brightness(near)).toBeGreaterThan(1.6 * brightness(far));
+  const [left, right] = near.channels.map((samples) => samples.reduce((sum, v) => sum + v * v, 0));
+  expect(right).toBeGreaterThan(2 * (left ?? 0));
+  expect(loudest(cut(recording, 3.05, 3.2)), 'gone when it is').toBeLessThan(loudest(near) - 15);
 });

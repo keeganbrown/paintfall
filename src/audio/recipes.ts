@@ -161,9 +161,9 @@ export const PEEL: Recipe = {
   gap: 0.12,
   echo: 0.6,
   layers: [
-    { volume: 0.16, seconds: 0.3, attack: 0.45, note: { wave: 'sine', from: 620, to: 1150 } },
+    { volume: 0.08, seconds: 0.3, attack: 0.45, note: { wave: 'sine', from: 620, to: 1150 } },
     {
-      ...{ volume: 0.4, seconds: 0.15, attack: 0.5 },
+      ...{ volume: 0.19, seconds: 0.15, attack: 0.5 },
       filter: { type: 'bandpass', from: 1200, to: 2800, q: 1.8 },
     },
   ],

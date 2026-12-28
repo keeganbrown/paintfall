@@ -8,9 +8,9 @@ export type MutableVec = { x: number; y: number; z: number };
 /** Metres from one place on the map to the next. Smaller finds narrower gaps, and takes longer. */
 const CELL = 0.6;
 /** The map covers this many cells each way from whoever is to be reached. */
-const ACROSS = 20;
+const ACROSS = 16;
 const BELOW = 6;
-const ABOVE = 18;
+const ABOVE = 15;
 const WIDTH = 2 * ACROSS + 1;
 const HEIGHT = BELOW + ABOVE + 1;
 const LAYER = WIDTH * WIDTH;
@@ -22,7 +22,7 @@ const SQUEEZE = 0.2;
 const VAST = CELL * Math.SQRT2 + CELL + SQUEEZE;
 
 /** Cells to look at per step, each time counting for much more if its room has yet to be measured. */
-const WORK_PER_STEP = 1000;
+const WORK_PER_STEP = 600;
 const MEASURING = 7;
 
 /** How far along the way to look for somewhere that can be flown to directly, in cells. */
@@ -72,8 +72,8 @@ class Flood {
 
 /**
  * Finds the way to one place, for many things flying there from anywhere around it. The way is worked out
- * from the goal outward, a little per step, and afresh as soon as it is done, so that it is never more
- * than a moment old. What room there is where is measured only once, as the world must not change.
+ * from the goal outward, a little per step, and afresh whenever the goal has moved, so that it is never
+ * more than a moment old. What room there is where is measured only once, as the world must not change.
  */
 export class Wayfinder {
   readonly #terrain: Terrain;
@@ -103,7 +103,11 @@ export class Wayfinder {
 
   /** Call every step that a way is wanted. */
   update(goal: Vec3): void {
-    if (!this.#isSpreading) this.#begin(goal);
+    if (!this.#isSpreading) {
+      // The world stands still, so the way is good for as long as they do.
+      if (this.#current.isReady && isMiddleOf(this.#current, goal)) return;
+      this.#begin(goal);
+    }
     let work = WORK_PER_STEP;
     while (work > 0 && this.#head < this.#tail) {
       work -= this.#spread(this.#queue[this.#head++] as number);
@@ -149,15 +153,14 @@ export class Wayfinder {
     this.#head = 0;
     this.#tail = 0;
     // Whoever it is may be up against a wall, so that the way begins beside them.
-    const middle = ACROSS + WIDTH * ACROSS + LAYER * BELOW;
-    if (this.#roomIn(middle) !== SHUT) {
-      this.#reach(middle, 1);
+    if (this.#roomIn(MIDDLE) !== SHUT) {
+      this.#reach(MIDDLE, 1);
       return;
     }
     for (const dy of BESIDE) {
       for (const dz of BESIDE) {
         for (const dx of BESIDE) {
-          const cell = middle + dx + WIDTH * dz + LAYER * dy;
+          const cell = MIDDLE + dx + WIDTH * dz + LAYER * dy;
           if (this.#roomIn(cell) === SHUT) continue;
           this.#middleOf(this.#next, cell, spot);
           if (isClear(this.#terrain, spot, goal, TOUCHING)) this.#reach(cell, 1);
@@ -303,6 +306,10 @@ const BESIDE = [0, -1, 1];
 /** Less than this between two places would mean that they are on either side of something. */
 const TOUCHING = 0.05;
 const spot: MutableVec = { x: 0, y: 0, z: 0 };
+
+/** The cell that the way leads to. */
+const MIDDLE = ACROSS + WIDTH * ACROSS + LAYER * BELOW;
+const isMiddleOf = (flood: Flood, p: Vec3): boolean => indexOf(flood, p) === MIDDLE;
 
 /** Where a place is on a map, or -1 if it is off it. */
 function indexOf({ corner }: Flood, p: Vec3): number {

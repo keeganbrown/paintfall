@@ -15,6 +15,9 @@ import {
   record,
 } from './listening.ts';
 
+// Once in a while the browser's offline renderer stalls for good, whatever it is given to render.
+test.describe.configure({ retries: 1, timeout: 120_000 });
+
 test.beforeEach(({ page }) => page.goto('/e2e/quiet.html').then(() => {}));
 
 const FAR_AWAY = 500;

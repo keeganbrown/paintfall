@@ -27,7 +27,7 @@ describe('the storm', () => {
   it('lasts a couple of minutes for as long as levels are fair, and then runs out ever sooner', () => {
     for (const number of [1, 2, 3, 5, 8, 10, 15]) expect(lasts(number)).toBeGreaterThan(120);
     expect(isFalling([15, 20, 25, 30, 50].map(lasts))).toBe(true);
-    expect(lasts(500)).toBeGreaterThan(60);
+    expect(lasts(500)).toBeGreaterThan(50);
   });
 });
 

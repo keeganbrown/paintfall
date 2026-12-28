@@ -57,7 +57,7 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   aimed they are is all set by one curve in `storm.ts`, which gets harder with every level. Past level
   10 a new kind of trouble begins every other level: volleys in a row across the way ahead (11), wider
   chasms and taller towers (13), pieces led to where someone is going (15), narrower islands (17), faster
-  and thicker falls, for which the sky empties sooner (19), and more giants (21). No more than ten are
+  and thicker falls of fewer pieces, so that the swarm comes sooner (19), and more giants (21). No more than ten are
   ever in the air, so that all have shadows. If you change any of it, survey the autopilot. Where they
   may land is in `placement.ts`, which keeps the start, launch tower tops and exit clear so that a
   level can always be finished, and leaves no low gaps beside landmarks for climbers to get wedged in.
@@ -66,7 +66,7 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   ahead for someone in flight, and is what players see, hear and feel. `Swarm.warningTo` is the same for darts, in the last 0.9 s.
 - **When a level runs out of pieces, the swarm comes** (`core/world/swarm.ts`): small red darts that burst
   on the first thing they meet, until the player dies or leaves. `Skyfall.isSpent` sets it off, some 200
-  to 250 s in, or after some two and a half minutes by level 30. `furyAt` holds every number: from 1.6
+  to 250 s in, or after about two minutes by level 30. `furyAt` holds every number: from 1.6
   darts a second to 21 over four minutes, with later levels starting further along. Where a dart will burst is settled as it is let loose, as nothing moves
   any more. A blast kills within `BLAST_RADIUS` unless something solid is in between, so shelter helps,
   but as it builds the swarm leans in further and feels for ways in (`#wayIn`). Darts for climbers land

@@ -55,8 +55,8 @@ const CHASM = { from: 12, first: 13, step: 2, wide: 26, widest: 35 };
 const LEADING = { from: 14, most: 0.8 };
 /** Narrower islands, with less room to dodge. */
 const NARROWING = { from: 16, narrowest: 0.8 };
-/** Pieces fall faster and closer together. The sky empties sooner for it, which brings the swarm. */
-const HASTE = { from: 18, fallTime: 0.66, interval: 0.72 };
+/** Pieces fall faster and closer together, and there are fewer, so that the swarm comes sooner. */
+const HASTE = { from: 18, fallTime: 0.66, interval: 0.72, pieces: 0.65 };
 /** More pieces that are too big to step out from under. */
 const GIANTS = { from: 20, fewest: 0.08, most: 0.15 };
 
@@ -83,7 +83,7 @@ export function stormOf(levelNumber: number): Storm {
     aimedShare: between(GENTLEST.aimedShare, FIERCEST.aimedShare),
     aimRadius: between(GENTLEST.aimRadius, FIERCEST.aimRadius),
     ledShare: LEADING.most * progress(levelNumber, LEADING),
-    pieces: Math.min(MAX_PIECES, Math.ceil(STORM_LENGTH / interval)),
+    pieces: Math.ceil(Math.min(MAX_PIECES, STORM_LENGTH / interval) * HASTE.pieces ** haste),
     volleyShare: VOLLEYS.share * volleys ** VOLLEYS.curve,
     hugeShare: GIANTS.fewest + (GIANTS.most - GIANTS.fewest) * giants,
     volleySize: Math.round(VOLLEYS.fewest + (VOLLEYS.most - VOLLEYS.fewest) * volleys),

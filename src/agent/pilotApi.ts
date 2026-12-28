@@ -226,6 +226,8 @@ export class PilotApi {
       journey: game.journey,
       /** Rises to 1 as the player falls to their death, and lifts at the start of the next run. */
       darkness: round(game.doom),
+      /** How far the view has closed in for comfort, with `?comfort=light` or `strong` in VR. */
+      narrowed: round(this.#app.narrowed),
       time: round(game.time),
       mode: player.mode,
       feet: roundVec(player.origin),

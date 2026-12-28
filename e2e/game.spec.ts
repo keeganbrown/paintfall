@@ -1,4 +1,4 @@
-import { test as base, devices, expect, type Page } from '@playwright/test';
+import { test as base, devices, expect, type Locator, type Page } from '@playwright/test';
 import type { PilotApi, PilotState } from '../src/agent/pilotApi.ts';
 
 /** A seed whose first level is one of the quickest for the autopilot to finish. */
@@ -85,6 +85,26 @@ test.describe('in VR', () => {
     });
     expect(state.splats).toBeGreaterThan(0);
     expect(await countPaintedPixels(page)).toBeGreaterThan(500);
+  });
+
+  test('the view narrows while the player is moved, if they have asked for it', async ({
+    page,
+  }) => {
+    await page.setViewportSize(SMALL_VIEW);
+    await page.goto('/?agent=vr&seed=3&comfort=strong');
+    await page.waitForFunction(() => window.pilot !== undefined);
+    const narrowed = await drive(page, async (pilot) => {
+      await pilot.enterVr();
+      const states = [
+        await pilot.move({ head: { yaw: 40, x: 0.3 } }, 0.3),
+        await pilot.move({ walk: { y: 1 } }, 0.4),
+        await pilot.move({ walk: { y: 0 } }, 1.5),
+      ];
+      return states.map((state) => state.narrowed);
+    });
+    expect(narrowed[0]).toBe(0);
+    expect(narrowed[1]).toBeGreaterThan(0.3);
+    expect(narrowed[2]).toBe(0);
   });
 
   test('climbs a wall hand over hand', async ({ page }) => {
@@ -623,11 +643,67 @@ test.describe('on a flat screen', () => {
     await expect(page.locator('#menu')).toBeHidden();
     await leaveVr();
     await expect(paused).toBeVisible();
-    await page.getByRole('button', { name: 'Enter VR' }).click();
+    await expect(page.getByRole('button', { name: 'Resume' })).toBeHidden();
+    await page.getByRole('button', { name: 'Return to VR' }).click();
     await expect(paused).toBeHidden();
     await leaveVr();
     await expect(paused).toBeVisible();
     expect(await screens()).toEqual(['title', 'immersed', 'paused', 'immersed', 'paused']);
+  });
+
+  test('where there is a headset, VR is the only way in, unless it will not start', async ({
+    page,
+  }) => {
+    await page.addInitScript({ path: 'node_modules/iwer/build/iwer.js' });
+    await page.addInitScript(() => {
+      const { XRDevice, metaQuest3 } = (window as unknown as { IWER: typeof import('iwer') }).IWER;
+      new XRDevice(metaQuest3, { stereoEnabled: true }).installRuntime({ forceInstall: true });
+      const xr = navigator.xr as XRSystem;
+      xr.requestSession = () => Promise.reject(new Error('The headset is busy'));
+    });
+    const [enter, play] = ['Enter VR', 'Play here'].map((name) =>
+      page.getByRole('button', { name }),
+    ) as [Locator, Locator];
+    await page.goto('/?seed=3');
+    await expect(enter).toBeVisible();
+    await expect(play).toBeHidden();
+    await enter.click();
+    await expect(page.getByRole('alert')).toContainText('VR did not start');
+    await play.click();
+    await expect(page.locator('#menu')).toBeHidden();
+  });
+
+  test('a browser that never says whether there is a headset still lets people play', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const isSessionSupported = () => new Promise<boolean>(() => {});
+      Object.defineProperty(navigator, 'xr', {
+        value: Object.assign(new EventTarget(), { isSessionSupported }),
+      });
+    });
+    await page.goto('/?seed=3');
+    await expect(page.getByRole('button', { name: 'Play here' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Comfort' })).toBeHidden();
+  });
+
+  test('comfort is offered with VR, works from the keyboard, and is remembered', async ({
+    page,
+  }) => {
+    await page.addInitScript({ path: 'node_modules/iwer/build/iwer.js' });
+    await page.addInitScript(() => {
+      const { XRDevice, metaQuest3 } = (window as unknown as { IWER: typeof import('iwer') }).IWER;
+      new XRDevice(metaQuest3, { stereoEnabled: true }).installRuntime({ forceInstall: true });
+    });
+    const choice = (name: string) => page.getByRole('radio', { name });
+    await page.goto('/?seed=3');
+    await expect(choice('Off')).toBeChecked();
+    await choice('Off').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(choice('Light')).toBeChecked();
+    await page.getByText('Strong').click();
+    await page.reload();
+    await expect(choice('Strong')).toBeChecked();
   });
 
   test('a game in a headset waits while the headset shows its own menu', async ({ page }) => {

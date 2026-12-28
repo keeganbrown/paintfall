@@ -138,6 +138,11 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
 - **Ink closes over the view between levels** (`core/veil.ts`, `render/veilView.ts`). It hides the
   swap, but holds nothing up: the next level is already running. A game begins inside it too, so
   **the first second of any level is dark**, and a screenshot taken then shows only ink.
+- **Comfort** (`core/comfort.ts`, `render/comfortView.ts`) narrows the view in VR while the game moves
+  the player, never while they move themselves. It is off unless chosen on the menu, gives way to
+  warnings and turns red with them, and is the one thing fixed to the head.
+- **The way in** (`title/waysIn.ts`): with a headset the page offers only VR, and otherwise only
+  playing here. If VR will not start, it offers both.
 - **The title page** (`src/title`) is a canvas of its own. The word is painted by splats that only the
   letters show. `body[data-state]` says which screen is up, and `style.css` arranges the rest.
 - **Movement feel** lives in `core/player/tuning.ts`, including how far letting go of a wall mid-pull
@@ -169,6 +174,8 @@ npm run pilot -- --vr --seed 3 \
 - **To climb:** put a hand within 0.15 m of a surface (`state().hands.right.surfaceDistance`), set
   `grip: true`, then move that hand down.
 - **Flat:** `pilot.hold({ moveY: 1, yaw: 30, climb: true, fire: true, glide: true })`, then `run`.
+- `&comfort=strong` (or `light`; `--comfort` in the CLI) turns on the narrowing of the view in VR, and
+  `state().narrowed` says how far it has closed.
 - **You cannot see white on white either.** `pilot.reveal()` shades unpainted surfaces,
   `pilot.probe(yaw, pitch)` measures distances, and `state().surroundings` has the basics. `state().sky`
   lists what is falling, where it will land and when; `state().dangerIn` is the seconds until

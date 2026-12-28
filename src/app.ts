@@ -1,6 +1,7 @@
 import { Color, Group, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { GameSound } from './audio/gameSound.ts';
 import { type Clock, RealTimeClock } from './clock.ts';
+import { apertureOf, type Comfort, type Narrowing, OPEN, stepNarrowing } from './core/comfort.ts';
 import { Game, type GameEvent } from './core/game.ts';
 import { hintFor, learnFrom, NOTHING_LEARNT } from './core/lessons.ts';
 import { levelCard } from './core/levelCard.ts';
@@ -31,6 +32,7 @@ import { createLevelBuilder } from './levelBuilder.ts';
 import { LevelsAhead } from './levelsAhead.ts';
 import { BodyView } from './render/bodyView.ts';
 import { CardView } from './render/cardView.ts';
+import { ComfortView } from './render/comfortView.ts';
 import { EffectsView } from './render/effectsView.ts';
 import { ExitView } from './render/exitView.ts';
 import { FIELD_OF_VIEW, FlatCamera } from './render/flatCamera.ts';
@@ -66,6 +68,8 @@ export class App {
   beforeStep: (dt: number) => void = () => {};
   /** Whether to draw a flat-screen player's hands and level text; off while the menu is up. */
   isFlatPlayerPresent = true;
+  /** How much to narrow the view while moving, in a headset. */
+  comfort: Comfort = 'off';
   /** Whether something else fills the page, so that there is no need to draw the game. */
   isCovered = false;
   onLevelStarted: (level: Level) => void = () => {};
@@ -83,6 +87,7 @@ export class App {
   readonly #card = new CardView();
   readonly #sign = new SignView();
   readonly #swarm = new SwarmView();
+  readonly #comfortView = new ComfortView();
   readonly #veil: VeilView;
   readonly #flatPilot = new FlatPilot();
   readonly #vrInput = new VrInput();
@@ -94,6 +99,7 @@ export class App {
   #input: BodyInput = RESTING_INPUT;
   #gait: Gait = STANDING;
   #footing: Footing = LEVEL;
+  #narrowing: Narrowing = OPEN;
   #lessons = NOTHING_LEARNT;
   #cardDismissedAt: number | null = null;
   #lastFrameAt = 0;
@@ -121,6 +127,7 @@ export class App {
       this.#card.mesh,
       this.#sign.mesh,
       this.#swarm.group,
+      this.#comfortView.mesh,
       this.#veil.mesh,
     );
     this.#world = this.#viewOf(this.game.level);
@@ -162,6 +169,11 @@ export class App {
     return session !== null && session.visibilityState !== 'visible';
   }
 
+  /** How far the view has closed in for comfort, from 0 to 1. */
+  get narrowed(): number {
+    return this.isInVr && this.comfort !== 'off' ? this.#narrowing.closed : 0;
+  }
+
   /** Debug aid: shades unpainted surfaces so the whole world can be seen. */
   set revealed(on: boolean) {
     this.#world.revealed = on;
@@ -198,8 +210,16 @@ export class App {
       if (this.isInVr) this.game.settleIn(this.#input);
       const { player: before, level } = this.game;
       for (const event of this.game.step(this.#input, dt)) this.#show(event);
-      this.#gait = stepGait(this.#gait, this.#groundSpeed(before.origin, dt), dt);
+      const groundSpeed = this.#groundSpeed(before.origin, dt);
+      this.#gait = stepGait(this.#gait, groundSpeed, dt);
       const isElsewhere = this.game.level !== level;
+      const { mode, velocity, yaw } = this.game.player;
+      const motion = {
+        speed: mode === 'grounded' ? groundSpeed : length(velocity),
+        isClimbing: mode === 'climbing',
+        turned: isElsewhere ? 0 : yaw - before.yaw,
+      };
+      this.#narrowing = stepNarrowing(isElsewhere ? OPEN : this.#narrowing, motion, dt);
       this.#footing = isElsewhere
         ? LEVEL
         : easeFooting(this.#footing, before, this.game.player, dt);
@@ -322,6 +342,9 @@ export class App {
       !isInVr && halfWidth < NARROW_VIEW,
     );
     this.#card.mesh.visible &&= this.isInVr || this.isFlatPlayerPresent;
+    const { closed } = this.#narrowing;
+    const comfort = isInVr ? this.comfort : 'off';
+    this.#comfortView.update(apertureOf(comfort, { closed, danger, veiled: veil.closed }), danger);
     this.#veil.update(veil, eyes);
     this.onVeil(veil.closed);
     this.#exit.update(this.game.time, head);

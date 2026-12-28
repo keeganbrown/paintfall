@@ -1,12 +1,15 @@
 import { App } from './app.ts';
 import { RealTimeClock } from './clock.ts';
+import { type Comfort, parseComfort } from './core/comfort.ts';
 import { VR_CONTROLS } from './core/vrControls.ts';
 import type { FlatSource } from './input/flatSource.ts';
 import { KeyboardMouse } from './input/keyboardMouse.ts';
 import { TouchScreen } from './input/touchScreen.ts';
 import { splatAtlasReady } from './render/splatAtlas.ts';
+import { offerComfort } from './title/comfortSetting.ts';
 import { crossThreshold } from './title/threshold.ts';
 import { TitlePage } from './title/titlePage.ts';
+import { EITHER, findWaysIn, VR_ONLY, type WaysIn } from './title/waysIn.ts';
 
 const MAX_SEED = 99999;
 /** How far the ink closes before whatever is written over the picture goes too. */
@@ -14,12 +17,15 @@ const HIDES_DISPLAY = 0.4;
 /** Browsers refuse the mouse for a second or so after Esc is pressed. */
 const NO_POINTER = 'The browser is still holding on to the mouse. Give it a second, and try again.';
 
+const NO_VR = 'VR did not start. You can try again, or play here.';
+
 type AgentMode = 'flat' | 'vr';
 
 interface Options {
   readonly seed: number;
   readonly level: number;
   readonly agent: AgentMode | null;
+  readonly comfort: Comfort;
 }
 
 function readOptions(): Options {
@@ -33,6 +39,7 @@ function readOptions(): Options {
     seed: wholeNumber('seed') ?? Math.floor(Math.random() * MAX_SEED),
     level: Math.max(1, wholeNumber('level') ?? 1),
     agent: agent === 'flat' || agent === 'vr' ? agent : null,
+    comfort: parseComfort(params.get('comfort')),
   };
 }
 
@@ -74,6 +81,7 @@ async function startForAgent(options: Options, canvas: HTMLCanvasElement): Promi
   const app = new App(canvas, options.seed, options.level);
   // Agents can fire the moment they have the controls, and expect to see the same thing every time.
   await splatAtlasReady;
+  app.comfort = options.comfort;
   trackLevel(app);
   setScreen('playing');
   app.start();
@@ -83,7 +91,6 @@ async function startForAgent(options: Options, canvas: HTMLCanvasElement): Promi
 function createFlatSource(canvas: HTMLCanvasElement): FlatSource {
   const isTouchDevice = matchMedia('(hover: none) and (pointer: coarse)').matches;
   document.body.dataset.controls = isTouchDevice ? 'touch' : 'keyboard';
-  document.body.dataset.help = document.body.dataset.controls;
   return isTouchDevice
     ? new TouchScreen(element('touch'), element('pause'), element('thumbstick'))
     : new KeyboardMouse(canvas);
@@ -91,7 +98,7 @@ function createFlatSource(canvas: HTMLCanvasElement): FlatSource {
 
 const isHeadset = /OculusBrowser|\bVR\b/.test(navigator.userAgent);
 
-/** In a headset's browser, the controls worth reading about are the ones in the player's hands. */
+/** The same words as on the sign in the game. */
 function listVrControls(): void {
   const rows = VR_CONTROLS.map(([action, control]) => {
     const row = document.createElement('div');
@@ -102,7 +109,6 @@ function listVrControls(): void {
     return row;
   });
   document.querySelector('.for-headset')?.replaceChildren(...rows);
-  document.body.dataset.help = 'headset';
 }
 
 function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
@@ -116,6 +122,16 @@ function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
 
   const title = new TitlePage(element('title-paint'), element('title'), element('menu'));
   let hasStarted = false;
+  const playButton = element<HTMLButtonElement>('play');
+  const vrButton = element<HTMLButtonElement>('enter-vr');
+  const offer = ({ vr, here }: WaysIn): void => {
+    vrButton.hidden = !vr;
+    element('comfort').hidden = !vr;
+    playButton.hidden = !here;
+    // The controls worth reading about are those of the way in that is offered.
+    const isForHeadset = vr && (isHeadset || !here);
+    document.body.dataset.help = isForHeadset ? 'headset' : document.body.dataset.controls;
+  };
   const showState = (): void => {
     const isEntering = player.isActive && document.body.dataset.state === 'title';
     hasStarted ||= player.isActive || app.isInVr;
@@ -124,9 +140,13 @@ function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
     else setScreen(player.isActive ? 'playing' : hasStarted ? 'paused' : 'title');
     if (isEntering)
       void crossThreshold(element<HTMLCanvasElement>('threshold'), title.door, showState);
+    if (app.isInVr) {
+      vrButton.textContent = 'Return to VR';
+      offer(VR_ONLY);
+    }
     if (player.isActive || app.isInVr) element('problem').textContent = '';
     // The keyboard can go straight back in.
-    else if (hasStarted) element('play').focus();
+    else if (hasStarted) (playButton.hidden ? vrButton : playButton).focus();
 
     if (hasStarted) title.stop();
     else title.start();
@@ -135,13 +155,14 @@ function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
     if (player.isActive) app.sound.play();
     else if (!app.isInVr) app.sound.pause();
   };
-  const showProblem = (problem: unknown): void => {
-    element('problem').textContent = problem instanceof Error ? problem.message : String(problem);
+  const showProblem = (problem: string): void => {
+    element('problem').textContent = problem;
   };
   trackLevel(app);
+  listVrControls();
   showState();
   player.onActiveChange = showState;
-  element('play').addEventListener('click', () => {
+  playButton.addEventListener('click', () => {
     app.sound.play();
     player.activate().catch(() => {
       app.sound.pause();
@@ -152,18 +173,20 @@ function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
     app.renderer.xr.addEventListener(change, showState);
   }
 
-  const vrButton = element<HTMLButtonElement>('enter-vr');
   vrButton.addEventListener('click', () => {
     app.sound.play();
     app.enterVr().catch((problem) => {
       app.sound.pause();
-      showProblem(problem);
+      console.warn('VR did not start:', problem);
+      showProblem(NO_VR);
+      // Nobody should be locked out by a headset that is flat, busy or in a drawer.
+      offer(EITHER);
     });
   });
-  void navigator.xr?.isSessionSupported('immersive-vr').then((isSupported) => {
-    vrButton.hidden = !isSupported;
-    if (isSupported && isHeadset) listVrControls();
+  offerComfort(element('comfort'), (comfort) => {
+    app.comfort = comfort;
   });
+  findWaysIn(navigator.xr, offer);
   // Browsers hide WebXR from insecure pages, so there is no other sign of what is wrong.
   if (isHeadset && !window.isSecureContext) {
     showProblem(

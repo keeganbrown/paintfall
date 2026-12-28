@@ -21,21 +21,23 @@ const RATE = { shows: 9, goes: 4, turns: 12 };
 const BARELY = 0.01;
 
 const vertexShader = /* glsl */ `
-/** How far along the stroke, from -1 to 1, and which edge of it. */
+/** Half the width and height of what can be seen, one metre away. */
 uniform vec2 uEdge;
 uniform float uAngle;
 uniform float uUrgency;
 
 const float SWEEP = 0.34;
 const float THINNEST = 0.012;
-const float THICKEST = 0.06;
+const float THICKEST = 0.045;
 
+/** 'position' is how far along the stroke, from -1 to 1, and which edge of it, 0 or 1. */
 void main() {
   float angle = uAngle + position.x * SWEEP * (0.7 + 0.5 * uUrgency);
   // Like a brush stroke: fattest in the middle, and inward from the edge.
   float body = 1.0 - position.x * position.x;
   float inward = position.y * mix(THINNEST, THICKEST, uUrgency) * body;
-  vec2 place = vec2(cos(angle), sin(angle)) * uEdge * (1.0 - inward / max(uEdge.y, 0.2));
+  vec2 outward = vec2(cos(angle), sin(angle));
+  vec2 place = outward * uEdge - outward * inward;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(vec3(place, -1.0) * ${AHEAD.toFixed(1)}, 1.0);
 }
 `;

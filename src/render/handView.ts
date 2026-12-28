@@ -2,16 +2,14 @@ import { type Bone, Color, Group, Skeleton, SkinnedMesh } from 'three';
 import type { HandName } from '../core/player/bodyInput.ts';
 import type { Fingers } from '../core/show/fingers.ts';
 import { sideOf } from '../core/show/handPlacement.ts';
+import { bodyModels } from './bodyModels.ts';
 import { createHandBones, type HandBones } from './handBones.ts';
-import { createHandGeometry } from './handGeometry.ts';
 import { poseHand } from './handPose.ts';
 import { InkMaterial } from './inkMaterial.ts';
 
 const CHARCOAL = new Color(0x2a2932);
 /** Metres of finger that dipping counts along: about as long as they are. */
 const DIP_LENGTH = 0.085;
-
-const geometry = createHandGeometry();
 
 /** A glove whose fingers bend. Drawn in one call. */
 export class HandView {
@@ -20,7 +18,7 @@ export class HandView {
   readonly #bones: HandBones = createHandBones();
 
   constructor(name: HandName) {
-    const mesh = new SkinnedMesh(geometry, this.material);
+    const mesh = new SkinnedMesh(bodyModels.hand, this.material);
     const [palm] = this.#bones.all;
     mesh.add(palm as Bone);
     mesh.bind(new Skeleton([...this.#bones.all]));

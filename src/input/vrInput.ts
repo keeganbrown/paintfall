@@ -31,6 +31,10 @@ const pressure = (source: XRInputSource | undefined, index: number): number =>
 const isPressed = (source: XRInputSource | undefined, index: number): boolean =>
   pressure(source, index) > PRESS_THRESHOLD;
 
+/** Whether there is anything to play with. Bare hands do not count: they have no sticks or grips. */
+export const hasControllers = ({ inputSources }: XRSession): boolean =>
+  [...inputSources].some(({ gamepad, hand }) => gamepad && !hand);
+
 /** Clicking the stick starts a run, which lasts until the stick is let go of. */
 export const keepsRunning = (
   wasRunning: boolean,

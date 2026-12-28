@@ -166,7 +166,7 @@ export class TitlePage {
 
   #follow({ clientX, clientY, target }: PointerEvent): void {
     if (!this.#isRunning) return;
-    if (target instanceof Element && target.closest('button')) return;
+    if (target instanceof Element && target.closest('button, a, label')) return;
     const heading = this.#heading.getBoundingClientRect();
     const at = { x: clientX - heading.left, y: clientY - heading.top };
     const last = this.#lastPointer;

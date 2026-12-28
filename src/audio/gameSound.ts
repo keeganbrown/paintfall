@@ -20,6 +20,11 @@ export class GameSound {
     stage.setAudible(true);
   }
 
+  /** Carries on after a pause. Does nothing if there has never been any sound, as for agents. */
+  resume(): void {
+    if (this.#output) this.play();
+  }
+
   pause(): void {
     if (!this.#output) return;
     const { context, stage } = this.#output;

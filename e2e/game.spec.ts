@@ -653,6 +653,40 @@ test.describe('on a flat screen', () => {
     expect(await screens()).toEqual(['title', 'immersed', 'paused', 'immersed', 'paused']);
   });
 
+  test('the title page leads to the privacy page', async ({ page }) => {
+    await page.goto('/?seed=3');
+    await page.getByRole('link', { name: 'Privacy' }).click();
+    await expect(page.getByRole('heading', { name: 'Privacy policy' })).toBeVisible();
+  });
+
+  for (const isAllowed of [true, false]) {
+    const outcome = isAllowed ? 'opens straight into VR' : 'shows the title page if VR is refused';
+    test(`an app from the store ${outcome}`, async ({ page }) => {
+      await page.addInitScript({ path: 'node_modules/iwer/build/iwer.js' });
+      await page.addInitScript((isAllowed) => {
+        const { XRDevice, metaQuest3 } = (window as unknown as { IWER: typeof import('iwer') })
+          .IWER;
+        new XRDevice(metaQuest3, { stereoEnabled: true }).installRuntime({ forceInstall: true });
+        const xr = navigator.xr as XRSystem;
+        const requestSession = xr.requestSession.bind(xr);
+        let requests = 0;
+        xr.requestSession = (...request) => {
+          document.documentElement.dataset.requests = `${++requests}`;
+          return isAllowed ? requestSession(...request) : Promise.reject(new Error('Not now'));
+        };
+        Object.assign(window, { getDigitalGoodsService: () => Promise.reject(new Error('stub')) });
+      }, isAllowed);
+      await page.goto('/?seed=3');
+      await expect(page.locator('html')).toHaveAttribute('data-requests', '1');
+      const state = isAllowed ? 'immersed' : 'title';
+      await expect(page.locator('body')).toHaveAttribute('data-state', state);
+      if (isAllowed) return;
+      await expect(page.getByRole('button', { name: 'Enter VR' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Play here' })).toBeHidden();
+      await expect(page.getByRole('alert')).toBeHidden();
+    });
+  }
+
   test('where there is a headset, VR is the only way in, unless it will not start', async ({
     page,
   }) => {
@@ -669,6 +703,8 @@ test.describe('on a flat screen', () => {
     await page.goto('/?seed=3');
     await expect(enter).toBeVisible();
     await expect(play).toBeHidden();
+    // In a browser, nothing opens by itself.
+    await expect(page.locator('body')).toHaveAttribute('data-state', 'title');
     await enter.click();
     await expect(page.getByRole('alert')).toContainText('VR did not start');
     await play.click();
@@ -734,6 +770,55 @@ test.describe('on a flat screen', () => {
     expect((await page.screenshot()).equals(atFirst)).toBe(true);
     await setVisibility('visible');
     await expect.poll(async () => (await page.screenshot()).equals(atFirst)).toBe(false);
+  });
+
+  /** Enters VR by emulated headset, looking down at the hands. The gun's paint is all the colour. */
+  async function enterVrLookingDown(page: Page): Promise<void> {
+    await page.addInitScript({ path: 'node_modules/iwer/build/iwer.js' });
+    await page.addInitScript(() => {
+      const { XRDevice, metaQuest3 } = (window as unknown as { IWER: typeof import('iwer') }).IWER;
+      const headset = new XRDevice(metaQuest3, { stereoEnabled: true });
+      headset.installRuntime({ forceInstall: true });
+      headset.quaternion.set(-Math.sin(0.35), 0, 0, Math.cos(0.35));
+      Object.assign(window, { headset });
+    });
+    await page.goto('/?seed=3');
+    await page.getByRole('button', { name: 'Enter VR' }).click();
+  }
+
+  test('hands are put away while the headset shows its own menu', async ({ page }) => {
+    const setVisibility = (state: 'visible' | 'visible-blurred') =>
+      page.evaluate((next) => {
+        const { headset } = window as unknown as { headset: import('iwer').XRDevice };
+        headset.updateVisibilityState(next);
+      }, state);
+    await enterVrLookingDown(page);
+    await expect.poll(() => countPaintedPixels(page)).toBeGreaterThan(200);
+    await setVisibility('visible-blurred');
+    await expect.poll(() => countPaintedPixels(page)).toBe(0);
+    await setVisibility('visible');
+    await expect.poll(() => countPaintedPixels(page)).toBeGreaterThan(200);
+  });
+
+  test('a player without controllers is asked for them, and the game waits', async ({ page }) => {
+    const setControllers = (connected: boolean) =>
+      page.evaluate((next) => {
+        const { headset } = window as unknown as { headset: import('iwer').XRDevice };
+        for (const controller of Object.values(headset.controllers)) controller.connected = next;
+      }, connected);
+    /** Words and hands are the only ink where the player is looking. */
+    const inkCount = () => countPixels(page, (brightest) => brightest < 100);
+    await enterVrLookingDown(page);
+    await expect.poll(() => countPaintedPixels(page)).toBeGreaterThan(200);
+    await setControllers(false);
+    await expect.poll(() => countPaintedPixels(page)).toBe(0);
+    await page.waitForTimeout(3000);
+    expect(await inkCount()).toBeGreaterThan(100);
+    const atFirst = await page.screenshot();
+    await page.waitForTimeout(2000);
+    expect((await page.screenshot()).equals(atFirst)).toBe(true);
+    await setControllers(true);
+    await expect.poll(() => countPaintedPixels(page)).toBeGreaterThan(200);
   });
 
   test('agent controls are not exposed to ordinary players', async ({ page }) => {

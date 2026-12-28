@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { keepsRunning, VrInput } from '../src/input/vrInput.ts';
+import { hasControllers, keepsRunning, VrInput } from '../src/input/vrInput.ts';
 
 const forward = { x: 0, y: 1 };
 const centred = { x: 0, y: 0 };
@@ -31,4 +31,14 @@ it('tells how far the trigger is pulled, but only counts it as pulled past halfw
   };
   expect(read(0.3)).toMatchObject({ pull: 0.3, trigger: false });
   expect(read(0.8)).toMatchObject({ pull: 0.8, trigger: true });
+});
+
+it('counts controllers as something to play with, but not bare hands', () => {
+  const sessionWith = (...inputSources: object[]) => ({ inputSources }) as unknown as XRSession;
+  const controller = { gamepad: {} };
+  // Meta's browser gives hands a gamepad too, for the pinch.
+  const hand = { gamepad: {}, hand: {} };
+  expect(hasControllers(sessionWith())).toBe(false);
+  expect(hasControllers(sessionWith(hand, hand))).toBe(false);
+  expect(hasControllers(sessionWith(hand, controller))).toBe(true);
 });

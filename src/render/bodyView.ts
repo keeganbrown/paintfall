@@ -74,6 +74,8 @@ export type BodyScene = Readonly<{
   /** Rises from 0 to 1 as something comes down on the player. */
   danger: number;
   isInVr: boolean;
+  /** Whether nothing moves the hands just now, so that they should not be seen. */
+  isAway: boolean;
   /** Half the width of a flat view, one metre away. */
   halfWidth: number;
   /** How far the eyes are lifted by walking. */
@@ -86,6 +88,8 @@ export type Muzzle = Readonly<{ position: Vec3; aim: Quat }>;
 
 /** Per second: how quickly the gun appears in a hand, or is put away to climb. */
 const DRAW_RATE = 18;
+/** Per second: how quickly hands return once there is something to move them again. */
+const RETURN_RATE = 14;
 /** Per second: how quickly a hand is lifted off what it has sunk into. */
 const LIFT_RATE = 22;
 const RECOIL_BACK = 0.02;
@@ -152,6 +156,8 @@ export class BodyView {
   #open: Spring = AT_REST;
   /** From 0 (put away) to 1 (in hand). */
   #drawn = 1;
+  /** How much of the hands, and what they hold, is there: from 0 to 1. */
+  #presence = 1;
   #gunHand: HandName = 'right';
   #muzzle: Muzzle = { position: ZERO, aim: fromYawPitch(0, 0) };
   #muzzleVelocity = ZERO;
@@ -182,6 +188,8 @@ export class BodyView {
   update(scene: BodyScene, dt: number): void {
     this.#stepMotion(scene, dt);
     paintColor(scene.hue, this.#paint);
+    // They go at once, and grow back.
+    this.#presence = scene.isAway ? 0 : ease(this.#presence, 1, RETURN_RATE, dt);
     for (const name of HAND_NAMES) this.#updateHand(name, scene, dt);
     this.#updateGun(scene, dt);
     this.#updateWings(scene);
@@ -241,6 +249,7 @@ export class BodyView {
     const placement = hasGun ? this.#kicked(state.shown, isInVr) : state.shown;
     const { group, material } = this.#hands[name];
     put(group, placement.position, placement.glove);
+    this.#show(group, 1);
     this.#hands[name].flex(state.fingers, hasGun ? this.#pull.value : 0);
     material.paint.copy(this.#paint);
     material.dipped = state.dip;
@@ -297,8 +306,7 @@ export class BodyView {
     const { position, aim } = this.#kicked(shown, isInVr);
     const { group } = this.#gun;
     put(group, position, aim);
-    group.visible = this.#drawn > 0.02;
-    group.scale.setScalar(this.#drawn);
+    this.#show(group, this.#drawn);
 
     const tip = toWorld(player, add(position, rotate(aim, MUZZLE)));
     const muzzle = add(tip, vec3(0, rise, 0));
@@ -310,6 +318,13 @@ export class BodyView {
     this.#muzzle = { position: muzzle, aim: multiply(fromYawPitch(player.yaw, 0), aim) };
     this.#gun.fill(this.#paint, this.#hopper);
     this.#gun.pull = this.#pull.value;
+  }
+
+  /** Shows as much of something as there is of the hands. `size` is its own share of full size. */
+  #show(group: Group, size: number): void {
+    const shown = size * this.#presence;
+    group.visible = shown > 0.02;
+    group.scale.setScalar(shown);
   }
 
   #updateWings({ input, player, time, isInVr, halfWidth }: BodyScene): void {
@@ -326,7 +341,11 @@ export class BodyView {
       setVector(corners.tip, add(hand, rotate(facing, outward(tip, name))));
     }
     this.#wings.cut({ ahead: rotate(facing, FORWARD), bow, rootChord });
-    this.#wings.update(this.#open.value, length(player.velocity) / GLIDE_SPEED, time);
+    this.#wings.update(
+      this.#open.value * this.#presence,
+      length(player.velocity) / GLIDE_SPEED,
+      time,
+    );
   }
 }
 

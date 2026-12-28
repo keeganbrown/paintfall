@@ -32,11 +32,20 @@
         <p class="on-title">Everything is white. The way out is a black door. You have paint.</p>
         <div class="actions">
           <button id="enter-vr" type="button" hidden>Enter VR</button>
-          <button id="play" type="button">
+          <button id="play" type="button" hidden>
             <span class="on-title">Play here</span><span class="on-pause">Resume</span>
           </button>
         </div>
         <p id="problem" role="alert"></p>
+        <fieldset id="comfort" aria-describedby="comfort-meaning" hidden>
+          <legend>Comfort</legend>
+          <div class="choices">
+            <label><input type="radio" name="comfort" value="off" checked />Off</label>
+            <label><input type="radio" name="comfort" value="light" />Light</label>
+            <label><input type="radio" name="comfort" value="strong" />Strong</label>
+          </div>
+          <p id="comfort-meaning">Narrows the view while you move.</p>
+        </fieldset>
       </div>
 
       <dl class="for-keyboard">

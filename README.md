@@ -17,7 +17,7 @@ landed on, or stay too long, and you are back where you started.
 ## Play
 
 **[Play it in your browser](https://keeganbrown.github.io/whiteout/)**, on a computer, a phone or a VR
-headset. In a headset, choose **Enter VR**.
+headset. In a headset, choose **Enter VR**. If moving in VR makes you ill, turn on **Comfort** first.
 
 To run it yourself:
 

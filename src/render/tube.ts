@@ -1,8 +1,10 @@
 import { BufferGeometry, Float32BufferAttribute, Uint16BufferAttribute } from 'three';
-import { clamp } from '../core/math.ts';
+import { clamp, smoothstep } from '../core/math.ts';
 
 /** Never reached by paint. See `dip` in the ink material. */
 export const NEVER_DIPPED = 9;
+/** Metres between one groove and the next, where `trim` goes up by one. */
+export const GROOVE_SPACING = 0.008;
 /** As far from a groove as can be. See `trim` in the ink material. */
 export const NO_GROOVE = 0.5;
 
@@ -30,6 +32,8 @@ export type Ring = Finish &
     y?: number;
     /** 2 is an ellipse; more is squarer. */
     squareness?: number;
+    /** How far a hollow along each side goes in, as a share of its width. */
+    flute?: number;
     /** Whether the skin turns a corner here, rather than running on smoothly. */
     isEdge?: boolean;
     bone?: number;
@@ -77,11 +81,16 @@ export function smoothed(rings: readonly Ring[], between = 3): Ring[] {
         y: along(i, t, ({ y = 0 }) => y),
         squareness: along(i, t, ({ squareness = 2 }) => squareness),
         shade: along(i, t, ({ shade = 1 }) => shade),
+        flute: along(i, t, ({ flute = 0 }) => flute),
         dip: along(i, t, ({ dip = NEVER_DIPPED }) => dip),
       };
     }),
   );
 }
+
+/** Where a flute runs, and how far it reaches either side, as shares of the tube's height. */
+const FLUTE_AT = -0.16;
+const FLUTE_HALF_WIDTH = 0.42;
 
 /** What varies round a tube as well as along it: its grooves, and a share of the light it gets. */
 export type Detail = (
@@ -101,13 +110,15 @@ export function tube(rings: readonly Ring[], sides: number, detail?: Detail): Bu
   const loops = rings.flatMap((slice) => (slice.isEdge ? [slice, slice] : [slice]));
   for (const slice of loops) {
     const { z, width, height, depth = height, y = 0, squareness = 2, bone = 0 } = slice;
-    const { nextBone = bone, share = 0, dip = NEVER_DIPPED } = slice;
+    const { nextBone = bone, share = 0, dip = NEVER_DIPPED, flute = 0 } = slice;
     const { gloss = 0, tone = 1, shade = 1, groove = NO_GROOVE } = slice;
     for (let i = 0; i < sides; i++) {
       const angle = (i / sides) * 2 * Math.PI;
       const bulge = (v: number): number => Math.sign(v) * Math.abs(v) ** (2 / squareness);
       const up = bulge(Math.sin(angle));
-      const [px, py] = [width * bulge(Math.cos(angle)), y + (up > 0 ? height : depth) * up];
+      const drawnIn = 1 - flute * (1 - smoothstep(0, FLUTE_HALF_WIDTH, Math.abs(up - FLUTE_AT)));
+      const px = width * drawnIn * bulge(Math.cos(angle));
+      const py = y + (up > 0 ? height : depth) * up;
       positions.push(px, py, z);
       skinIndices.push(bone, nextBone, 0, 0);
       skinWeights.push(1 - share, share, 0, 0);

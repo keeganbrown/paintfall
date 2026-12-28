@@ -1,13 +1,7 @@
 import { type Color, Group, IcosahedronGeometry, Mesh } from 'three';
 import type { Hopper } from '../core/show/hopper.ts';
-import {
-  createGunBody,
-  createTrigger,
-  HOPPER_AT,
-  HOPPER_RADIUS,
-  placeTrigger,
-  WET_TIP,
-} from './gunGeometry.ts';
+import { bodyModels } from './bodyModels.ts';
+import { HOPPER_AT, HOPPER_RADIUS, placeTrigger, WET_TIP } from './gunGeometry.ts';
 import { HopperMaterial } from './hopperMaterial.ts';
 import { InkMaterial } from './inkMaterial.ts';
 
@@ -18,7 +12,7 @@ const ROOM_FOR_GLASS = 1.03;
 export class GunView {
   readonly group = new Group();
   readonly #body = new InkMaterial({ dipLength: WET_TIP });
-  readonly #trigger = new Mesh(createTrigger(), this.#body);
+  readonly #trigger = new Mesh(bodyModels.trigger, this.#body);
   readonly #glass = new HopperMaterial(HOPPER_RADIUS);
 
   constructor() {
@@ -26,7 +20,7 @@ export class GunView {
     const bulb = new IcosahedronGeometry(HOPPER_RADIUS * ROOM_FOR_GLASS, 4);
     const hopper = new Mesh(bulb, this.#glass);
     hopper.position.copy(HOPPER_AT);
-    this.group.add(new Mesh(createGunBody(), this.#body), this.#trigger, hopper);
+    this.group.add(new Mesh(bodyModels.gunBody, this.#body), this.#trigger, hopper);
   }
 
   fill(paint: Color, { level, leanX, leanZ }: Hopper): void {

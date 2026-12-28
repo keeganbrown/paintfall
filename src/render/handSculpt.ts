@@ -2,9 +2,8 @@ import type { Matrix4 } from 'three';
 import { clamp, smoothstep } from '../core/math.ts';
 import { FINGERS, type Finger } from '../core/show/fingers.ts';
 import { boneOf, FINGER_SHAPES, knuckleOf, lengthOf, PALM_BONE, sculptedAt } from './handBones.ts';
-import { GROOVE_SPACING } from './inkMaterial.ts';
 import { blend, type Sculpt } from './sculpt.ts';
-import { NO_GROOVE } from './tube.ts';
+import { GROOVE_SPACING } from './tube.ts';
 
 type Point = readonly [number, number, number];
 
@@ -161,7 +160,8 @@ const THUMB_WEB = lump(beside('thumb', 0.017, 0), beside('index', -0.012, 0.004)
 
 function palmDistance(x: number, y: number, z: number): number {
   const across = size2(x / WRIST.width, (y - WRIST.y) / WRIST.height) - 1;
-  let d = Math.max(across * WRIST.height, 0.058 - z);
+  // Slims away inside the hand, rather than stopping short and leaving a dent.
+  let d = across * WRIST.height + 0.25 * Math.max(0, 0.074 - z);
   for (const part of METACARPALS) d = blend(d, lumpDistance(part, x, y, z), 0.008);
   for (const part of FLESH) d = blend(d, lumpDistance(part, x, y, z), FLESH_BLEND);
   d = blend(d, lumpDistance(THUMB_WEB, x, y, z), 0.02);
@@ -170,7 +170,7 @@ function palmDistance(x: number, y: number, z: number): number {
 
 /** The whole glove but for its cuff, all of a piece, with its fingers splayed. */
 export const HAND: Sculpt = {
-  min: [-0.092, -0.022, -0.131],
+  min: [-0.092, -0.05, -0.131],
   max: [0.067, 0.054, 0.104],
   distance(x, y, z) {
     const palm = palmDistance(x, y, z);
@@ -192,7 +192,7 @@ type Belonging = Readonly<{ placed: Placed; local: Local; share: number }>;
 /** Skin within this of being equally near two parts of the hand moves with both. */
 const SHARED_WITHIN = 0.007;
 /** The thumb swings furthest of all, so more of the hand gives way to it. */
-const SHARED_WITH_THUMB = 0.024;
+const SHARED_WITH_THUMB = 0.016;
 
 /** Which fingers a point moves with, and how much. What is left over moves with the palm. */
 function belongings(x: number, y: number, z: number): Belonging[] {
@@ -215,6 +215,7 @@ export type SkinPoint = Readonly<{
   bones: readonly (readonly [bone: number, share: number])[];
   /** See `dip` in the ink material. */
   dip: number;
+  /** How far from the groove, in the units of `trim`. It can be beyond where the next would be. */
   groove: number;
   gloss: number;
 }>;
@@ -222,7 +223,8 @@ export type SkinPoint = Readonly<{
 const MOST_BONES = 4;
 /** Bends are shared out over this many radii either side of a joint. */
 const SOFTNESS = 1.15;
-const THUMB_BASE_SOFTNESS = 2.1;
+/** Thumbs bend in one long curve, so theirs are as wide as they can be without overlapping. */
+const THUMB_SOFTNESS = [1.8, 1.35, 0.95] as const;
 
 /** Everything about a point of the glove's skin that is not its shape. */
 export function skinAt(x: number, y: number, z: number, facingUp: number): SkinPoint {
@@ -258,7 +260,7 @@ function bendWith(
   give: (bone: number, share: number) => void,
 ): void {
   const softness = (joint: number): number =>
-    radius * (joint === 0 && finger === 'thumb' ? THUMB_BASE_SOFTNESS : SOFTNESS);
+    radius * (finger === 'thumb' ? (THUMB_SOFTNESS[joint] ?? SOFTNESS) : SOFTNESS);
   const past = joints.map((at, joint) => clamp((along - at) / softness(joint), -1, 1));
   const joint = past.findIndex((t) => t < 1);
   if (joint === -1) {
@@ -273,6 +275,7 @@ function bendWith(
 }
 
 /** Cloth is satin, the panel set into its back smoother, and the palm brushed. */
+const FAR_FROM_GROOVE = 2;
 const GLOSS = { palm: 0.08, back: 0.2, panel: 0.42 };
 
 /** One groove, round the panel on the back of the hand. Everything else is left plain. */
@@ -283,10 +286,10 @@ function tailoringAt(
   facingUp: number,
 ): Pick<SkinPoint, 'groove' | 'gloss'> {
   const back = mixed(GLOSS.palm, GLOSS.back, smoothstep(-0.5, 0.5, facingUp));
-  if (facingUp < 0.1 || y < 0.031) return { groove: NO_GROOVE, gloss: back };
+  if (facingUp < 0.1 || y < 0.031) return { groove: FAR_FROM_GROOVE, gloss: back };
   const panel = panelDistance(x, z);
   return {
-    groove: clamp(panel / GROOVE_SPACING, -NO_GROOVE, NO_GROOVE),
+    groove: panel / GROOVE_SPACING,
     gloss: mixed(GLOSS.panel, back, smoothstep(-0.001, 0.001, panel)),
   };
 }

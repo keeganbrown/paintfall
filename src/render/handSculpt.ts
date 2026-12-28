@@ -84,7 +84,7 @@ function girthsOf(finger: Finger): Float64Array {
   return Float64Array.from({ length: GIRTH_STEPS + 2 }, (_, i) => {
     const along = (i / GIRTH_STEPS) * length;
     // Fuller at the joints and the pad of the fingertip, waisted between, slimmer toward the end.
-    const taper = 1.08 - 0.22 * smoothstep(0, length, along);
+    const taper = 1.1 - 0.3 * smoothstep(0, length, along);
     const joint =
       0.045 * hill(along, first, 1.1 * radius) + 0.03 * hill(along, second, 0.9 * radius);
     return radius * (taper + joint + 0.045 * hill(along, length - 1.1 * radius, 0.8 * radius));
@@ -191,6 +191,8 @@ type Belonging = Readonly<{ placed: Placed; local: Local; share: number }>;
 
 /** Skin within this of being equally near two parts of the hand moves with both. */
 const SHARED_WITHIN = 0.007;
+/** The thumb swings furthest of all, so more of the hand gives way to it. */
+const SHARED_WITH_THUMB = 0.024;
 
 /** Which fingers a point moves with, and how much. What is left over moves with the palm. */
 function belongings(x: number, y: number, z: number): Belonging[] {
@@ -200,13 +202,12 @@ function belongings(x: number, y: number, z: number): Belonging[] {
   });
   const palm = palmDistance(x, y, z);
   const nearest = Math.min(palm, ...locals.map(({ distance }) => distance));
-  const pull = (distance: number): number => 1 - smoothstep(0, SHARED_WITHIN, distance - nearest);
-  const total = pull(palm) + locals.reduce((sum, { distance }) => sum + pull(distance), 0);
-  return locals.map(({ placed, local, distance }) => ({
-    placed,
-    local,
-    share: pull(distance) / total,
-  }));
+  const pull = (distance: number, within = SHARED_WITHIN): number =>
+    1 - smoothstep(0, within, distance - nearest);
+  const pullOf = ({ placed, distance }: (typeof locals)[number]): number =>
+    pull(distance, placed.finger === 'thumb' ? SHARED_WITH_THUMB : SHARED_WITHIN);
+  const total = pull(palm) + locals.reduce((sum, near) => sum + pullOf(near), 0);
+  return locals.map((near) => ({ ...near, share: pullOf(near) / total }));
 }
 
 export type SkinPoint = Readonly<{
@@ -221,7 +222,7 @@ export type SkinPoint = Readonly<{
 const MOST_BONES = 4;
 /** Bends are shared out over this many radii either side of a joint. */
 const SOFTNESS = 1.15;
-const THUMB_BASE_SOFTNESS = 1.6;
+const THUMB_BASE_SOFTNESS = 2.1;
 
 /** Everything about a point of the glove's skin that is not its shape. */
 export function skinAt(x: number, y: number, z: number, facingUp: number): SkinPoint {

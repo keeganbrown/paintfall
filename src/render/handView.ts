@@ -7,7 +7,7 @@ import { createHandGeometry } from './handGeometry.ts';
 import { poseHand } from './handPose.ts';
 import { InkMaterial } from './inkMaterial.ts';
 
-const CHARCOAL = new Color(0x2c2b34);
+const CHARCOAL = new Color(0x2a2932);
 /** Metres of finger that dipping counts along: about as long as they are. */
 const DIP_LENGTH = 0.085;
 

@@ -146,7 +146,9 @@ export function settleKnuckles({ fingers, knuckles }: HandBones): void {
       const knuckle = knuckles[finger][joint] as Bone;
       const from = joint === 0 ? (SCULPTED.get(finger) as Quaternion) : STRAIGHT;
       knuckle.quaternion.slerpQuaternions(from, bone.quaternion, 0.5);
-      const bend = 1 - Math.abs(from.dot(bone.quaternion));
+      // Only knuckles bent toward the palm stand out. A thumb can bend back the other way.
+      const isBentBack = joint > 0 && bone.quaternion.x > 0;
+      const bend = isBentBack ? 0 : 1 - Math.abs(from.dot(bone.quaternion));
       BULGE.set(0, KNUCKLE_BULGE * Math.min(1, bend / 0.29), 0).applyQuaternion(knuckle.quaternion);
       knuckle.position.copy(bone.position).add(BULGE);
     }

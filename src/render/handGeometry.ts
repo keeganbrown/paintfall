@@ -7,7 +7,7 @@ import { edge, finished, type Ring, ring, tube } from './tube.ts';
 
 /** Fine across the fingers, so that they are round, and longer along them. Longest over the palm. */
 const CUTS: Cuts = [0.0034, 0.0034, (z) => 0.0043 + 0.0022 * smoothstep(-0.045, -0.01, z)];
-const CUFF_SIDES = 28;
+const CUFF_SIDES = 36;
 
 /** How far out to look for whatever keeps light off a point. Metres. */
 const SHADE_REACHES = [0.004, 0.009, 0.018];

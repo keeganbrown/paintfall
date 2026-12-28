@@ -1,4 +1,4 @@
-import { Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { type BufferGeometry, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { IDENTITY, ZERO } from '../../src/core/math.ts';
 import { type HandInput, RESTING_INPUT } from '../../src/core/player/bodyInput.ts';
@@ -13,6 +13,7 @@ import { AT_REST } from '../../src/core/show/spring.ts';
 import { stepTriggerPull } from '../../src/core/show/triggerPull.ts';
 import { createGunBody, createTrigger, placeTrigger } from '../../src/render/gunGeometry.ts';
 import { createHandBones, FINGER_SHAPES } from '../../src/render/handBones.ts';
+import { createHandGeometry } from '../../src/render/handGeometry.ts';
 import { poseHand } from '../../src/render/handPose.ts';
 
 const MILLIMETRE = 0.001;
@@ -141,4 +142,10 @@ describe('the pull of the trigger', () => {
     expect(settle({}, { value: 1, speed: 0 }, 0.06).value).toBeGreaterThan(0.25);
     expect(settle({}, pressed).value).toBeCloseTo(0, 2);
   });
+});
+
+it('leaves the headset plenty to spare for everything else', () => {
+  const triangles = (geometry: BufferGeometry): number => (geometry.getIndex()?.count ?? 0) / 3;
+  const gun = triangles(createGunBody()) + triangles(createTrigger());
+  expect(2 * triangles(createHandGeometry()) + gun).toBeLessThan(25_000);
 });

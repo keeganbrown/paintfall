@@ -83,7 +83,7 @@ varying vec3 vToEye;
 const float GROOVE_SPACING = ${GROOVE_SPACING};
 /** Half the width of a groove, and of the thick lip where paint ends. Metres. */
 const float GROOVE = 0.00062;
-const float LIP = 0.0021;
+const float LIP = 0.0027;
 
 ${STUDIO}
 
@@ -131,29 +131,36 @@ void main() {
   vec3 surface = leaned(normal, stepX, stepY, vTrim.x * GROOVE_SPACING, steep);
 
   float blur = pow(1.0 - gloss, 1.5);
-  float facing = clamp(dot(surface, toEye), 0.0, 1.0);
+  // Where cloth folds, it can seem to face away from the eye that sees it.
+  float facing = min(abs(dot(surface, toEye)), 1.0);
   float grazing = pow(1.0 - facing, 5.0);
   float mirrored = mix(0.05, 0.2, gloss) * vTrim.w + mix(0.16, 0.55, gloss) * grazing;
   float sky = 0.5 + 0.5 * surface.y;
   // Soft light from above, and some back up off a white floor.
-  float light = mix(0.5, 1.75, sky * sky) + 0.35 * (1.0 - sky) * (1.0 - sky);
+  float light = mix(0.42, 2.1, sky * sky) + 0.4 * (1.0 - sky) * (1.0 - sky);
+  // And what the player's own side of the room gives back, without which upright things look flat.
+  light *= mix(0.55, 1.5, facing);
   // The nap of cloth catches light at its edges.
-  float nap = 0.035 * (1.0 - gloss) * pow(1.0 - facing, 2.5) * (0.4 + 0.6 * sky);
-  vec3 ink = uInk * vTrim.w * light + nap;
-  ink += vec3(0.96, 0.98, 1.0) * mirrored * studio(reflect(-toEye, surface).y, blur);
-  ink *= shade * (1.0 - 0.72 * inGroove);
+  float nap = 0.075 * (1.0 - gloss) * pow(1.0 - facing, 3.0) * (0.35 + 0.65 * sky);
+  float open = shade * (1.0 - 0.72 * inGroove);
+  vec3 ink = (uInk * vTrim.w * light + nap) * open;
   float alarm = (0.3 + 0.7 * sky) * (0.35 + 0.65 * shade) * (1.0 - 0.5 * inGroove);
   ink = mix(ink, uDangerColor * alarm, uDanger * 0.85);
+  ink += vec3(0.96, 0.98, 1.0) * mirrored * studio(reflect(-toEye, surface).y, blur) * open;
 
-  // Paint creeps up unevenly, with a run here and there, and stands thickest at its edge.
-  vec3 at = vPlace * 105.0;
-  float uneven = noise(at) - 0.5 + 0.45 * (noise(at * 2.3 + 7.0) - 0.5);
-  float under = (uDipped - vDip) * uDipLength + 0.0062 * uneven;
-  float wet = smoothstep(-0.5 * pixel, 0.5 * pixel, under) * step(0.001, uDipped);
-  if (wet > 0.0) {
+  // Paint creeps up unevenly, with a run here and there, and stands thickest at its edge. Whether to
+  // look for any must not differ between neighbouring pixels, as slopes are found by comparing them.
+  if (uDipped > 0.001) {
+    vec3 at = vPlace * 120.0;
+    float uneven = noise(at) - 0.5 + 0.22 * (noise(at * 2.1 + 7.0) - 0.5);
+    // Less so as it goes, or specks of it would be left behind on the tips.
+    uneven *= min(0.0125, 0.4 * uDipLength) * smoothstep(0.0, 0.2, uDipped);
+    float under = (uDipped - vDip) * uDipLength + uneven;
+    float wet = smoothstep(-0.5 * pixel, 0.5 * pixel, under);
     float up = clamp(under / LIP, 0.0, 1.0);
     // Rises steeply from the edge to the top of a bead, then thins to a coat.
-    float rise = 1.15 * (1.0 - smoothstep(0.0, 0.45, up)) - 0.42 * smoothstep(0.35, 0.6, up) * (1.0 - smoothstep(0.7, 1.0, up));
+    float rise = 1.3 * (1.0 - smoothstep(0.0, 0.42, up));
+    rise -= 0.55 * smoothstep(0.32, 0.6, up) * (1.0 - smoothstep(0.7, 1.0, up));
     rise *= 1.0 - smoothstep(0.35, 1.2, pixel / LIP);
     vec3 film = leaned(normal, stepX, stepY, under, rise);
     float day = clamp(0.45 + 0.55 * film.y, 0.0, 1.0) * mix(0.6, 1.0, shade);

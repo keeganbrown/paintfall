@@ -62,6 +62,7 @@ const shell = (): BufferGeometry =>
   tube(
     finished(
       [
+        hull(0.044, 0, 0, 0),
         hull(0.0442, 0.0066, 0.0066, 0.0066, true),
         hull(0.0428, 0.0086, 0.0084, 0.0086, true),
         ...smoothed(
@@ -80,6 +81,7 @@ const shell = (): BufferGeometry =>
         ),
         hull(-0.1022, 0.011, 0.0109, 0.012, true),
         { ...hull(-0.103, 0.01, 0.01, 0.0104, true), shade: 0.5 },
+        { ...hull(-0.103, 0, 0, 0), shade: 0.3 },
       ],
       LACQUER,
     ),
@@ -352,9 +354,8 @@ const cradle = (): BufferGeometry =>
       edge(-0.0214, 0.0176),
       ring(-0.023, 0.0136),
       ring(-0.0252, 0.0105),
-      ring(-0.0278, 0.0099),
-      ring(-0.03, 0.0108),
-      { ...ring(-0.0325, 0.0128), shade: 0.6 },
+      ring(-0.0275, 0.0097),
+      { ...ring(-0.0345, 0.0097), shade: 0.6 },
     ],
     METAL,
   );

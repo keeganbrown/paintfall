@@ -31,7 +31,7 @@ varying float vScale;
 /** Radius of the hollow inside the glass, as a share of the outside. */
 const float HOLLOW = 0.885;
 /** Less than real glass, which would show little but its own edges. */
-const float BENDS_LIGHT = 1.0 / 1.18;
+const float BENDS_LIGHT = 1.0 / 1.05;
 
 ${STUDIO}
 
@@ -56,7 +56,6 @@ void main() {
   float aside = sqrt(max(dot(eye, eye) - closest * closest, 0.0));
   float pixel = fwidth(aside);
   float coverage = 1.0 - smoothstep(1.0 - pixel, 1.0, aside);
-  if (coverage <= 0.0) discard;
 
   vec3 glass = eye + ray * (-closest - sqrt(max(1.0 - aside * aside, 0.0)));
   float facing = clamp(-dot(glass, ray), 0.0, 1.0);
@@ -67,46 +66,46 @@ void main() {
   // Bare glass: nearly nothing in the middle, and darker toward the edge, where there is more of it.
   vec3 color = uInk;
   float alpha = 0.035 + 0.3 * pow(1.0 - facing, 2.5);
-  float wall = clamp(1.0 - hollow / (18.0 * pixel + 0.02), 0.0, 1.0);
-  if (hollow <= 0.0) {
-    // The wall alone, which carries some of the paint's colour round with it.
-    float tinted = smoothstep(-0.03, 0.12, depthAt(glass));
-    float outer = smoothstep(0.955, 1.0, aside);
-    color = mix(uInk, uPaint, 0.75 * tinted * (1.0 - outer));
-    alpha = mix(0.1, 0.42, tinted) + 0.4 * outer;
-  } else {
-    vec3 inner = glass + within * (-toMiddle - sqrt(hollow));
-    float depth = depthAt(inner);
-    float soft = fwidth(depth) + 1e-4;
-    float below = smoothstep(-soft, soft, depth);
 
-    // Down through the empty part, onto the top of the paint.
-    float fall = within.y - dot(uLean, within.xz);
-    vec3 top = inner + within * (depth / min(fall, -1e-3));
-    float across = length(top) / HOLLOW;
-    float edge = fwidth(across) + 1e-4;
-    float lands = (1.0 - smoothstep(1.0 - edge, 1.0, across)) * step(fall, -1e-3);
-    // It climbs a little where it meets the glass, and that rim is what catches the light.
-    float climb = smoothstep(0.86, 0.985, across);
-    vec3 upward = normalize(vec3(-uLean.x, 1.0, -uLean.y) - 0.55 * climb * vec3(top.x, 0.0, top.z));
-    float sheen = studio(reflect(within, upward).y, 0.12);
-    vec3 pool = mix(paintLit(0.86 + 0.14 * climb), vec3(1.0), clamp(0.3 * sheen + 0.34 * climb * climb, 0.0, 0.85));
-    color = mix(color, pool, lands);
-    alpha = mix(alpha, 1.0, lands);
+  vec3 inner = glass + within * (-toMiddle - sqrt(max(hollow, 0.0)));
+  float depth = depthAt(inner);
+  float soft = fwidth(depth) + 1e-4;
+  float below = smoothstep(-soft, soft, depth);
 
-    // The side of the paint, seen through the wall: lighter near its surface, and glowing low down
-    // on the side away from the light, as light gathers there.
-    float day = 0.52 + 0.3 * inner.y + 0.22 * smoothstep(0.5, 0.0, depth);
-    day += 0.3 * smoothstep(0.35, 1.0, -inner.y) * facing;
-    vec3 side = paintLit(clamp(day, 0.0, 1.0)) * mix(0.72, 1.0, smoothstep(0.0, 0.5, facing));
-    float line = smoothstep(0.075, 0.03, depth) * (1.0 - smoothstep(0.0, 6.0, soft / 0.03));
-    side = mix(side, vec3(1.0), 0.42 * line);
-    color = mix(color, side, below);
-    alpha = mix(alpha, 1.0, below);
-    // Where the hollow ends, a dark line, bent light from outside.
-    color = mix(color, uInk, 0.35 * wall);
-    alpha = max(alpha, 0.35 * wall);
-  }
+  // Down through the empty part, onto the top of the paint.
+  float fall = min(within.y - dot(uLean, within.xz), -1e-3);
+  vec3 top = inner + within * (depth / fall);
+  float across = length(top) / HOLLOW;
+  float edge = fwidth(across) + 1e-4;
+  float lands = (1.0 - smoothstep(1.0 - edge, 1.0, across)) * step(fall, -2e-3);
+  // It climbs a little where it meets the glass, and that rim is what catches the light.
+  float climb = smoothstep(0.86, 0.985, across);
+  vec3 upward = normalize(vec3(-uLean.x, 1.0, -uLean.y) - 0.55 * climb * vec3(top.x, 0.0, top.z));
+  float sheen = 0.14 + 0.3 * studio(reflect(within, upward).y, 0.12) + 0.36 * climb * climb;
+  vec3 pool = mix(paintLit(0.86 + 0.14 * climb), vec3(1.0), clamp(sheen, 0.0, 0.85));
+  color = mix(color, pool, lands);
+  alpha = mix(alpha, 1.0, lands);
+
+  // The side of the paint, seen through the wall: lighter near its surface, and glowing low down on
+  // the side away from the light, as light gathers there.
+  float day = 0.52 + 0.3 * inner.y + 0.22 * smoothstep(0.5, 0.0, depth);
+  day += 0.3 * smoothstep(0.35, 1.0, -inner.y) * facing;
+  vec3 side = paintLit(clamp(day, 0.0, 1.0)) * mix(0.72, 1.0, smoothstep(0.0, 0.5, facing));
+  float line = smoothstep(0.075, 0.03, depth) * (1.0 - smoothstep(0.0, 6.0, soft / 0.03));
+  color = mix(color, mix(side, vec3(1.0), 0.42 * line), below);
+  alpha = mix(alpha, 1.0, below);
+
+  // Past the edge of the hollow there is only the wall, which carries some of the paint's colour
+  // round with it. A dark line, bent light from outside, marks where one ends and the other begins.
+  float rim = HOLLOW / BENDS_LIGHT;
+  float inWall = smoothstep(rim - pixel, rim + pixel, aside);
+  float tinted = smoothstep(-0.03, 0.12, depthAt(glass));
+  float outer = smoothstep(0.955, 1.0, aside);
+  color = mix(color, mix(uInk, uPaint, 0.75 * tinted * (1.0 - outer)), inWall);
+  alpha = mix(alpha, mix(0.1, 0.42, tinted) + 0.4 * outer, inWall);
+  float seam = 0.3 * smoothstep(0.03 + 2.0 * pixel, 0.0, abs(aside - rim));
+  color = mix(color, uInk, seam);
+  alpha = max(alpha, seam);
 
   // Softboxes, on the shoulder of the glass: a tall one with a bar across it, and a faint slim one
   // opposite. They follow the curve of the sphere, which is what makes it look round.
@@ -121,6 +120,8 @@ void main() {
   color = mix(color, vec3(1.0), glint);
   alpha = max(alpha, glint);
 
+  // Not sooner, as everything above compares neighbouring pixels.
+  if (coverage <= 0.0) discard;
   gl_FragColor = vec4(color, alpha * coverage);
   #include <colorspace_fragment>
 }

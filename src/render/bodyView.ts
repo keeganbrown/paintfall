@@ -33,6 +33,7 @@ import {
   type HandSituation,
   RELAXED,
   stepDip,
+  withLife,
 } from '../core/show/fingers.ts';
 import {
   applyHandover,
@@ -231,7 +232,8 @@ export class BodyView {
       surfaceDistance: surface.distance(at),
       holdsController: isInVr,
     };
-    state.fingers = flexFingers(state.fingers, fingersFor(situation), dt);
+    const wanted = withLife(fingersFor(situation), situation, scene.time);
+    state.fingers = flexFingers(state.fingers, wanted, dt);
     state.dip = stepDip(state.dip, situation, dt);
     const hold: Hold = {
       normal: rotateY(surface.normal(at), -player.yaw),

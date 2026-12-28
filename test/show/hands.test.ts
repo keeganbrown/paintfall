@@ -22,6 +22,7 @@ import {
   flexFingers,
   type HandSituation,
   stepDip,
+  withLife,
 } from '../../src/core/show/fingers.ts';
 import {
   applyHandover,
@@ -80,6 +81,18 @@ describe('fingers', () => {
       fingers = next;
     }
     expect(fingers.little).toBeCloseTo(target.little, 2);
+  });
+
+  it('stir a little at rest, each in its own time, but hold still to hold on', () => {
+    const rest = fingersFor(IDLE);
+    const times = Array.from({ length: 60 }, (_, i) => i);
+    for (const finger of FINGERS) {
+      const strays = times.map((time) => withLife(rest, IDLE, time)[finger] - rest[finger]);
+      expect(Math.max(...strays)).toBeGreaterThan(0.01);
+      expect(Math.max(...strays.map(Math.abs))).toBeLessThan(0.04);
+    }
+    const holding = { ...IDLE, isGripping: true };
+    expect(withLife(rest, holding, 3)).toEqual(rest);
   });
 
   it('are dipped in paint only when there is something to grab', () => {

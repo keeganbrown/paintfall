@@ -1,5 +1,5 @@
 import { FINGERS, type Finger, type Fingers } from '../core/show/fingers.ts';
-import { AIM_ORDER, FINGER_SHAPES, type HandBones } from './handGeometry.ts';
+import { AIM_ORDER, FINGER_SHAPES, type HandBones, settleKnuckles } from './handBones.ts';
 
 /** How a finger is held, in radians: which way it leaves the palm, and how far each joint bends. */
 export type FingerPose = Readonly<{
@@ -58,15 +58,16 @@ const between = (a: FingerPose, b: FingerPose, share: number): FingerPose => ({
 });
 
 /** `pull` is how far the trigger is pulled, from 0 to 1, which matters only to a hand on the gun. */
-export function poseHand({ fingers: bones }: HandBones, fingers: Fingers, pull: number): void {
+export function poseHand(hand: HandBones, fingers: Fingers, pull: number): void {
   for (const finger of FINGERS) {
     const onGrip =
       finger === 'index' ? between(ON_GRIP.index, INDEX_PULLING, pull) : ON_GRIP[finger];
     const { yaw, roll, bends } = between(curled(finger, fingers), onGrip, fingers.onGun);
-    bones[finger].forEach((bone, joint) => {
+    hand.fingers[finger].forEach((bone, joint) => {
       const bend = -(bends[joint] ?? 0);
       if (joint === 0) bone.rotation.set(bend, yaw, roll, AIM_ORDER);
       else bone.rotation.x = bend;
     });
   }
+  settleKnuckles(hand);
 }

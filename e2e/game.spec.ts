@@ -717,6 +717,7 @@ test.describe('on a flat screen', () => {
     await page.goto('/?seed=3');
     await expect(enter).toBeVisible();
     await expect(play).toBeHidden();
+    await expect(page.getByText('Best in VR')).toBeHidden();
     // In a browser, nothing opens by itself.
     await expect(page.locator('body')).toHaveAttribute('data-state', 'title');
     await enter.click();
@@ -737,6 +738,15 @@ test.describe('on a flat screen', () => {
     await page.goto('/?seed=3');
     await expect(page.getByRole('button', { name: 'Play here' })).toBeVisible();
     await expect(page.getByRole('group', { name: 'Comfort' })).toBeHidden();
+  });
+
+  test('those without a headset are told that the game is best in one', async ({ page }) => {
+    const advice = page.getByText('Best in VR');
+    await page.goto('/?seed=3');
+    await expect(advice).toBeVisible();
+    await page.getByRole('button', { name: 'Play here' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
+    await expect(advice).toBeHidden();
   });
 
   test('comfort is offered with VR, works from the keyboard, and is remembered', async ({

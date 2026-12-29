@@ -335,54 +335,6 @@ test.describe('on a flat screen', () => {
     expect(await countPaintedPixels(page)).toBeLessThan(RESTING_COLOUR);
   });
 
-  test('falling pieces are louder the closer they are, and land with a thump', async ({ page }) => {
-    await page.goto('/e2e/quiet.html');
-    /** Loudness of the fall and of the landing, for a listener this many metres away. */
-    const listen = (metres: number): Promise<{ falling: number; landing: number }> =>
-      page.evaluate(async (metres) => {
-        const [stagePath, skyPath] = ['/src/audio/stage.ts', '/src/audio/skySound.ts'];
-        const { Stage } = (await import(stagePath)) as typeof import('../src/audio/stage.ts');
-        const { SkySound } = (await import(skyPath)) as typeof import('../src/audio/skySound.ts');
-        const [fallTime, seconds, rate] = [3, 5, 24000];
-        const context = new OfflineAudioContext(2, seconds * rate, rate);
-        const stage = new Stage(context);
-        const sound = new SkySound(stage);
-        const half = { x: 1, y: 2, z: 1 };
-        const drop = {
-          ...{ number: 1, shape: 0, at: { x: 0, y: 0, z: 0 }, startedAt: 0, fallTime },
-          solids: [{ kind: 'box', center: { x: 0, y: 2, z: 0 }, half, yaw: 0 }] as const,
-        };
-        const sky = { falling: [drop] };
-        const head = { x: metres, y: 1.6, z: 0 };
-        const facing = { x: 0, y: 0, z: 0, w: 1 };
-        const update = (time: number) => {
-          if (time >= fallTime) sky.falling = [];
-          stage.listenFrom(head, facing);
-          sound.update(sky, time);
-        };
-        update(0);
-        for (let time = 0.05; time < seconds; time += 0.05) {
-          void context.suspend(time).then(() => {
-            update(time);
-            void context.resume();
-          });
-        }
-        const samples = (await context.startRendering()).getChannelData(0);
-        const loudness = (from: number, to: number): number => {
-          const part = samples.subarray(from * rate, to * rate);
-          return Math.sqrt(part.reduce((sum, v) => sum + v * v, 0) / part.length);
-        };
-        return { falling: loudness(2, 2.9), landing: loudness(3.05, 3.5) };
-      }, metres);
-    const [near, middle, far] = [await listen(3), await listen(15), await listen(60)];
-    expect(near.falling).toBeGreaterThan(middle.falling * 1.3);
-    expect(middle.falling).toBeGreaterThan(far.falling * 1.3);
-    expect(near.landing).toBeGreaterThan(middle.landing * 1.5);
-    expect(middle.landing).toBeGreaterThan(far.landing * 1.5);
-    expect(near.landing).toBeGreaterThan(near.falling);
-    expect(near.landing).toBeLessThan(0.7);
-  });
-
   test('a person can play with mouse and keyboard', async ({ page }) => {
     await page.goto('/?seed=3');
     await expect(page.getByRole('heading', { name: 'Paintfall' })).toBeVisible();

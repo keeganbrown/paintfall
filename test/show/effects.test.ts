@@ -4,8 +4,8 @@ import { createRng } from '../../src/core/rng.ts';
 import type { Particle } from '../../src/core/show/particles.ts';
 import { splash } from '../../src/core/show/splash.ts';
 import { dustRing, heft, landingRing, nearness } from '../../src/core/show/touchdown.ts';
-import type { Drop } from '../../src/core/world/skyfall.ts';
-import { type Solid, solidDistance } from '../../src/core/world/solids.ts';
+import type { Drop } from '../../src/core/sky/skyfall.ts';
+import { type Solid, solidDistance } from '../../src/core/terrain/solids.ts';
 
 const MAX_SPLASH_LIFE = 0.5;
 

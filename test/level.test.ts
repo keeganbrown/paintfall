@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { generateLevel } from '../src/core/level/level.ts';
+import { SPAWN_EYE_HEIGHT } from '../src/core/level/placement.ts';
 import { add, distanceBetween, normalize, scale, sub, UP, vec3 } from '../src/core/math.ts';
 import { GLIDE_RATIO } from '../src/core/player/tuning.ts';
-import { generateLevel } from '../src/core/world/level.ts';
-import { SPAWN_EYE_HEIGHT } from '../src/core/world/placement.ts';
-import { createSurface, raycast } from '../src/core/world/surface.ts';
+import { createSurface, raycast } from '../src/core/terrain/surface.ts';
 
 const DOWN = scale(UP, -1);
 const cases = [

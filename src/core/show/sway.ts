@@ -1,7 +1,7 @@
 import { clamp, type Vec3 } from '../math.ts';
 import type { Gait } from '../player/gait.ts';
 import type { MovementMode } from '../player/player.ts';
-import { AT_REST, kick, type Spring, type Springiness, softLimit, stepSpring } from './spring.ts';
+import { AT_REST, kick, type Spring, type Springiness, softLimit, stepSpring } from '../spring.ts';
 
 /**
  * How a flat-screen player's arms move with the rest of them: trailing behind as they turn, swinging

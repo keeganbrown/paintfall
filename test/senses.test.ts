@@ -3,12 +3,12 @@ import { type Vec3, vec3 } from '../src/core/math.ts';
 import { type BodyInput, RESTING_INPUT } from '../src/core/player/bodyInput.ts';
 import { STANDING, stepGait } from '../src/core/player/gait.ts';
 import { type Player, spawnPlayer } from '../src/core/player/player.ts';
-import { type Cue, Senses } from '../src/core/player/senses.ts';
 import { WALK_SPEED } from '../src/core/player/tuning.ts';
-import type { Hunter } from '../src/core/world/hunter.ts';
-import type { Drop, Skyfall } from '../src/core/world/skyfall.ts';
-import type { Solid } from '../src/core/world/solids.ts';
-import { createSurface } from '../src/core/world/surface.ts';
+import { type Cue, Senses } from '../src/core/senses.ts';
+import type { Drop, Skyfall } from '../src/core/sky/skyfall.ts';
+import type { Hunter } from '../src/core/swarm/hunter.ts';
+import type { Solid } from '../src/core/terrain/solids.ts';
+import { createSurface } from '../src/core/terrain/surface.ts';
 
 const DT = 1 / 72;
 const floor: Solid = { kind: 'box', center: vec3(0, -1, 0), half: vec3(50, 1, 50), yaw: 0 };

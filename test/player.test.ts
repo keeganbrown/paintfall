@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LIP, RISER, block as slabAt } from '../src/core/level/masonry.ts';
 import { addScaled, fromYawPitch, type Vec3, vec3 } from '../src/core/math.ts';
 import {
   type BodyInput,
@@ -8,9 +9,8 @@ import {
 } from '../src/core/player/bodyInput.ts';
 import { type Player, spawnPlayer, stepPlayer, toWorld } from '../src/core/player/player.ts';
 import { GLIDE_RATIO, GLIDE_SPEED, RUN_SPEED, WALK_SPEED } from '../src/core/player/tuning.ts';
-import { LIP, RISER, block as slabAt } from '../src/core/world/masonry.ts';
-import type { Solid } from '../src/core/world/solids.ts';
-import { createSurface } from '../src/core/world/surface.ts';
+import type { Solid } from '../src/core/terrain/solids.ts';
+import { createSurface } from '../src/core/terrain/surface.ts';
 
 const DT = 1 / 72;
 const floor: Solid = { kind: 'box', center: vec3(0, -1, 0), half: vec3(50, 1, 50), yaw: 0 };

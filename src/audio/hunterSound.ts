@@ -1,5 +1,5 @@
 import { clamp, type Vec3, ZERO } from '../core/math.ts';
-import type { Hunter } from '../core/world/hunter.ts';
+import type { Hunter } from '../core/swarm/hunter.ts';
 import { FADE_SECONDS, inSteps, type Reach, type Stage } from './stage.ts';
 
 /** Only the nearest are heard one by one. The rest are part of the hum. */

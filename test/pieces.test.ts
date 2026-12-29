@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { buildKind, FAMILIES, KINDS, type Kind } from '../src/core/level/pieces.ts';
+import { findRest, type Shape } from '../src/core/level/placement.ts';
 import { type Vec3, vec3 } from '../src/core/math.ts';
 import { RESTING_INPUT } from '../src/core/player/bodyInput.ts';
 import { spawnPlayer, stepPlayer } from '../src/core/player/player.ts';
 import { createRng } from '../src/core/rng.ts';
-import { footprintDistance, footprintsOf } from '../src/core/world/footprint.ts';
-import { solidBottom } from '../src/core/world/heights.ts';
-import { buildKind, FAMILIES, KINDS, type Kind } from '../src/core/world/pieces.ts';
-import { findRest, type Shape } from '../src/core/world/placement.ts';
-import { endangers, HIT_MARGIN } from '../src/core/world/skyfall.ts';
-import { mergeBounds, type Solid, solidBounds } from '../src/core/world/solids.ts';
-import { Cluster, Terrain } from '../src/core/world/surface.ts';
-import { MAX_CASTER_SOLIDS } from '../src/render/shadowUniforms.ts';
-import { MeshBuilder } from '../src/render/solidMesh.ts';
+import { endangers, HIT_MARGIN } from '../src/core/sky/skyfall.ts';
+import { footprintDistance, footprintsOf } from '../src/core/terrain/footprint.ts';
+import { solidBottom } from '../src/core/terrain/heights.ts';
+import { mergeBounds, type Solid, solidBounds } from '../src/core/terrain/solids.ts';
+import { Cluster, Terrain } from '../src/core/terrain/surface.ts';
+import { MAX_CASTER_SOLIDS } from '../src/render/world/shadowUniforms.ts';
+import { MeshBuilder } from '../src/render/world/solidMesh.ts';
 
 const floor: Solid = { kind: 'box', center: vec3(0, -1, 0), half: vec3(30, 1, 30) };
 const HEAD_HEIGHT = 1.6;

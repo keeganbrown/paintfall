@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
+import { generateLevel } from '../src/core/level/level.ts';
 import { addScaled, dot, length, normalize, sub, type Vec3, vec3 } from '../src/core/math.ts';
 import { isInBody, unfold } from '../src/core/paint/splatShape.ts';
 import { LOOKUP_LIFT, type Mark, SplatStore } from '../src/core/paint/splatStore.ts';
 import { createRng } from '../src/core/rng.ts';
-import { generateLevel } from '../src/core/world/level.ts';
-import { broadNormal, nearestOf, raycast, Terrain } from '../src/core/world/surface.ts';
+import { broadNormal, nearestOf, raycast, Terrain } from '../src/core/terrain/surface.ts';
 
 const SHOTS = 400;
 const LOOKS_PER_SHOT = 15;

@@ -1,6 +1,6 @@
 import { add, clamp, vec3 } from '../core/math.ts';
-import { type Drop, heightOf, type Skyfall } from '../core/world/skyfall.ts';
-import { type Solid, solidBounds } from '../core/world/solids.ts';
+import { type Drop, heightOf, type Skyfall } from '../core/sky/skyfall.ts';
+import { type Solid, solidBounds } from '../core/terrain/solids.ts';
 import { Kit } from './kit.ts';
 import { TOUCHDOWN } from './recipes.ts';
 import { echoOf, FADE_SECONDS, inSteps, type Reach, type Stage } from './stage.ts';

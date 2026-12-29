@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Journey } from '../src/core/levelCard.ts';
 import { UP, vec3 } from '../src/core/math.ts';
-import { RESCUE } from '../src/core/player/rescue.ts';
+import { RESCUE } from '../src/core/rescue.ts';
 import { CLEAR, type Moment, veilOver } from '../src/core/veil.ts';
 
 const started: Journey = { cleared: 0, metres: 0, furthest: 1, death: null };

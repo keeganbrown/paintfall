@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { meshOf, type Sculpt } from '../../src/render/sculpt.ts';
-import { thinned } from '../../src/render/thinned.ts';
+import { meshOf, type Sculpt } from '../../src/render/body/sculpt.ts';
+import { thinned } from '../../src/render/body/thinned.ts';
 
 /** A long pill: flat along its length, and round at its ends. */
 const PILL: Sculpt = {

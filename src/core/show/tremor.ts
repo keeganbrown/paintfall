@@ -1,4 +1,4 @@
-import { AT_REST, kick, type Spring, type Springiness, stepSpring } from './spring.ts';
+import { AT_REST, kick, type Spring, type Springiness, stepSpring } from '../spring.ts';
 
 /** The ground shaking as something heavy lands nearby. For flat screens only. */
 export type Tremor = Readonly<{ lift: Spring; lean: Spring }>;

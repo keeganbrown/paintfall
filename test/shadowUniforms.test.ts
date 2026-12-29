@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
+import { buildKind, type Kind } from '../src/core/level/pieces.ts';
 import { vec3 } from '../src/core/math.ts';
 import { createRng } from '../src/core/rng.ts';
-import { footprintsOf } from '../src/core/world/footprint.ts';
-import { buildKind, type Kind } from '../src/core/world/pieces.ts';
-import type { Drop } from '../src/core/world/skyfall.ts';
-import { ShadowUniforms } from '../src/render/shadowUniforms.ts';
+import type { Drop } from '../src/core/sky/skyfall.ts';
+import { footprintsOf } from '../src/core/terrain/footprint.ts';
+import { ShadowUniforms } from '../src/render/world/shadowUniforms.ts';
 
 const dropOf = (kind: Kind, seed: number): Drop => ({
   ...{ number: seed + 1, shape: seed, at: vec3(0, 0, 0), startedAt: 0, fallTime: 2 },

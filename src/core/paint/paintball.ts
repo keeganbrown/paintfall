@@ -1,6 +1,6 @@
 import { addScaled, length, normalize, scale, type Vec3, vec3 } from '../math.ts';
 import { GRAVITY } from '../player/tuning.ts';
-import { raycast, type Surface } from '../world/surface.ts';
+import { raycast, type Surface } from '../terrain/surface.ts';
 
 export type Paintball = Readonly<{
   position: Vec3;

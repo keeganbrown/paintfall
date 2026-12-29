@@ -5,6 +5,7 @@ import { apertureOf, type Comfort, type Narrowing, OPEN, stepNarrowing } from '.
 import { ALL_WELL, stepWatch } from './core/controllerWatch.ts';
 import { Game, type GameEvent } from './core/game.ts';
 import { hintFor, learnFrom, NOTHING_LEARNT } from './core/lessons.ts';
+import type { Level } from './core/level/level.ts';
 import { legibility, levelCard } from './core/levelCard.ts';
 import {
   add,
@@ -22,27 +23,26 @@ import { type FlatControls, FlatPilot, IDLE_CONTROLS } from './core/pilot/flatPi
 import { type BodyInput, RESTING_INPUT } from './core/player/bodyInput.ts';
 import { eyeRise, type Gait, STANDING, stepGait } from './core/player/gait.ts';
 import { headPosition, toWorld } from './core/player/player.ts';
-import { type Cue, Senses } from './core/player/senses.ts';
+import { type Cue, Senses } from './core/senses.ts';
 import { easeFooting, type Footing, LEVEL } from './core/show/footing.ts';
+import { shadowStrength } from './core/sky/skyfall.ts';
 import { type Veil, veilOver } from './core/veil.ts';
-import type { Level } from './core/world/level.ts';
-import { shadowStrength } from './core/world/skyfall.ts';
 import { Haptics } from './input/haptics.ts';
 import { hasControllers, VrInput } from './input/vrInput.ts';
-import { createLevelBuilder } from './levelBuilder.ts';
-import { LevelsAhead } from './levelsAhead.ts';
-import { BodyView } from './render/bodyView.ts';
-import { CardView } from './render/cardView.ts';
-import { ComfortView } from './render/comfortView.ts';
-import { EffectsView } from './render/effectsView.ts';
-import { ExitView } from './render/exitView.ts';
+import { createLevelBuilder } from './levels/levelBuilder.ts';
+import { LevelsAhead } from './levels/levelsAhead.ts';
+import { BodyView } from './render/body/bodyView.ts';
+import { ExitView } from './render/door/exitView.ts';
+import { EffectsView } from './render/effects/effectsView.ts';
+import { WindView } from './render/effects/windView.ts';
 import { FIELD_OF_VIEW, FlatCamera } from './render/flatCamera.ts';
-import { NoticeView } from './render/noticeView.ts';
-import { SignView } from './render/signView.ts';
-import { SwarmView } from './render/swarmView.ts';
-import { VeilView } from './render/veilView.ts';
-import { WindView } from './render/windView.ts';
-import { WorldView } from './render/worldView.ts';
+import { CardView } from './render/overlay/cardView.ts';
+import { ComfortView } from './render/overlay/comfortView.ts';
+import { NoticeView } from './render/overlay/noticeView.ts';
+import { SignView } from './render/overlay/signView.ts';
+import { VeilView } from './render/overlay/veilView.ts';
+import { SwarmView } from './render/swarm/swarmView.ts';
+import { WorldView } from './render/world/worldView.ts';
 
 const NEAR = 0.03;
 const FAR = 700;

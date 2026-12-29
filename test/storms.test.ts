@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { generateLevel, type Level } from '../src/core/level/level.ts';
 import { add, type Vec3, vec3, ZERO } from '../src/core/math.ts';
-import { generateLevel, type Level } from '../src/core/world/level.ts';
-import { Skyfall } from '../src/core/world/skyfall.ts';
-import { raycast } from '../src/core/world/surface.ts';
+import { Skyfall } from '../src/core/sky/skyfall.ts';
+import { raycast } from '../src/core/terrain/surface.ts';
 
 const DT = 1 / 60;
 const DOWN = vec3(0, -1, 0);

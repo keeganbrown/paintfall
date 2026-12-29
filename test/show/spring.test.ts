@@ -7,7 +7,7 @@ import {
   type Springiness,
   softLimit,
   stepSpring,
-} from '../../src/core/show/spring.ts';
+} from '../../src/core/spring.ts';
 
 const SETTLING: Springiness = { rate: 14, damping: 1 };
 const WOBBLY: Springiness = { rate: 30, damping: 0.25 };

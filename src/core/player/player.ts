@@ -17,7 +17,7 @@ import {
   yawOf,
   ZERO,
 } from '../math.ts';
-import { raycast, type Surface } from '../world/surface.ts';
+import { raycast, type Surface } from '../terrain/surface.ts';
 import { type BodyInput, HAND_NAMES, type HandName } from './bodyInput.ts';
 import { glideDirection } from './glidePose.ts';
 import {

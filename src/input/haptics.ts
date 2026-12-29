@@ -1,8 +1,8 @@
 import type { GameEvent } from '../core/game.ts';
 import { clamp, distanceBetween, type Vec3 } from '../core/math.ts';
 import type { HandName } from '../core/player/bodyInput.ts';
-import { type Cue, urgencyOf } from '../core/player/senses.ts';
 import { GLIDE_SPEED, MAX_FLING_SPEED } from '../core/player/tuning.ts';
+import { type Cue, urgencyOf } from '../core/senses.ts';
 
 /** A buzz of the controllers, of `strength` from 0 to 1. */
 export type Pulse = Readonly<{ hand: HandName | 'both'; strength: number; ms: number }>;

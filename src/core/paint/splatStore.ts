@@ -12,7 +12,7 @@ import {
   vec3,
   ZERO,
 } from '../math.ts';
-import type { Bounds } from '../world/solids.ts';
+import type { Bounds } from '../terrain/solids.ts';
 import { coversLayer, type Layer } from './layers.ts';
 import { BODY_RADIUS, isUnderBody, reachOf, smearAxis } from './splatShape.ts';
 

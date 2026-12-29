@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { type BuiltLevel, buildLevel, LevelsAhead } from '../src/levelsAhead.ts';
+import { type BuiltLevel, buildLevel, LevelsAhead } from '../src/levels/levelsAhead.ts';
 
 const SEED = 3;
 /** What comes back from a worker is a copy. */

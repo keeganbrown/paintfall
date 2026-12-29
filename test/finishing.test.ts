@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Game } from '../src/core/game.ts';
+import { generateLevel } from '../src/core/level/level.ts';
 import { distanceBetween } from '../src/core/math.ts';
 import { Autopilot } from '../src/core/pilot/autopilot.ts';
 import { FlatPilot, IDLE_CONTROLS } from '../src/core/pilot/flatPilot.ts';
 import { headPosition, spawnPlayer, stepPlayer } from '../src/core/player/player.ts';
-import { generateLevel } from '../src/core/world/level.ts';
-import { Terrain } from '../src/core/world/surface.ts';
+import { Terrain } from '../src/core/terrain/surface.ts';
 
 const DT = 1 / 60;
 

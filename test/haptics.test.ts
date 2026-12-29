@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { GameEvent } from '../src/core/game.ts';
 import { vec3 } from '../src/core/math.ts';
-import type { Cue } from '../src/core/player/senses.ts';
-import type { Drop } from '../src/core/world/skyfall.ts';
+import type { Cue } from '../src/core/senses.ts';
+import type { Drop } from '../src/core/sky/skyfall.ts';
 import { Haptics, pulseOf } from '../src/input/haptics.ts';
 
 const HEAD = vec3(0, 1.6, 0);

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { buildLaunchTower, buildSummit, type Landmark } from '../src/core/level/landmarks.ts';
+import { buildKind, type Kind } from '../src/core/level/pieces.ts';
+import type { Shape } from '../src/core/level/placement.ts';
 import { type Vec3, vec3, ZERO } from '../src/core/math.ts';
 import { FlatPilot, IDLE_CONTROLS } from '../src/core/pilot/flatPilot.ts';
 import { spawnPlayer, stepPlayer } from '../src/core/player/player.ts';
 import { createRng } from '../src/core/rng.ts';
-import { buildLaunchTower, buildSummit, type Landmark } from '../src/core/world/landmarks.ts';
-import { buildKind, type Kind } from '../src/core/world/pieces.ts';
-import type { Shape } from '../src/core/world/placement.ts';
-import { mergeBounds, type Solid, solidBounds } from '../src/core/world/solids.ts';
-import { Terrain } from '../src/core/world/surface.ts';
+import { mergeBounds, type Solid, solidBounds } from '../src/core/terrain/solids.ts';
+import { Terrain } from '../src/core/terrain/surface.ts';
 
 const DT = 1 / 60;
 const floor: Solid = { kind: 'box', center: vec3(0, -1, 0), half: vec3(40, 1, 40) };

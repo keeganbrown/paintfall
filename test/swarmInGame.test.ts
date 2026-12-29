@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Game, type GameEvent } from '../src/core/game.ts';
+import { generateLevel } from '../src/core/level/level.ts';
 import { add, vec3 } from '../src/core/math.ts';
 import { Autopilot } from '../src/core/pilot/autopilot.ts';
 import { FlatPilot } from '../src/core/pilot/flatPilot.ts';
 import { type BodyInput, RESTING_INPUT } from '../src/core/player/bodyInput.ts';
-import { generateLevel } from '../src/core/world/level.ts';
-import { Skyfall } from '../src/core/world/skyfall.ts';
+import { Skyfall } from '../src/core/sky/skyfall.ts';
 
 const DT = 1 / 60;
 

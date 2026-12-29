@@ -17,7 +17,7 @@ import { type FlatControls, FlatPilot, IDLE_CONTROLS } from '../src/core/pilot/f
 import { type BodyInput, RESTING_INPUT } from '../src/core/player/bodyInput.ts';
 import { headPosition } from '../src/core/player/player.ts';
 import { createRng } from '../src/core/rng.ts';
-import { createSurface } from '../src/core/world/surface.ts';
+import { createSurface } from '../src/core/terrain/surface.ts';
 
 const DT = 1 / 60;
 

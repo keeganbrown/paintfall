@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { distanceBetween, type Vec3, vec3 } from '../src/core/math.ts';
-import { isClear } from '../src/core/world/airMap.ts';
-import { type Bounds, mergeBounds, type Solid, solidBounds } from '../src/core/world/solids.ts';
-import { createSurface, type Terrain } from '../src/core/world/surface.ts';
-import { Wayfinder } from '../src/core/world/wayfinder.ts';
+import { isClear } from '../src/core/swarm/airMap.ts';
+import { Wayfinder } from '../src/core/swarm/wayfinder.ts';
+import { type Bounds, mergeBounds, type Solid, solidBounds } from '../src/core/terrain/solids.ts';
+import { createSurface, type Terrain } from '../src/core/terrain/surface.ts';
 
 const box = (center: Vec3, half: Vec3): Solid => ({ kind: 'box', center, half });
 const FLOOR = box(vec3(0, -1, 0), vec3(30, 1, 30));

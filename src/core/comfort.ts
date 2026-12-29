@@ -1,6 +1,6 @@
 import { clamp, smoothstep } from './math.ts';
 import { GLIDE_SPEED, SNAP_TURN } from './player/tuning.ts';
-import { ease } from './show/spring.ts';
+import { ease } from './spring.ts';
 
 /**
  * In a headset, seeing the world slide past while standing still makes some people ill, and what they

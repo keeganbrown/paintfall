@@ -1,6 +1,6 @@
 import { Color, ShaderMaterial } from 'three';
+import { GROOVE_SPACING } from './body/tube.ts';
 import { INK } from './palette.ts';
-import { GROOVE_SPACING } from './tube.ts';
 
 /** Lit up when the player is standing in the shadow of something about to land on them. */
 const DANGER = new Color(0xd01808);

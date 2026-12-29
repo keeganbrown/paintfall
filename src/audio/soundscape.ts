@@ -1,7 +1,7 @@
 import type { Game, GameEvent } from '../core/game.ts';
+import type { Level } from '../core/level/level.ts';
 import type { Quat, Vec3 } from '../core/math.ts';
-import type { Cue } from '../core/player/senses.ts';
-import type { Level } from '../core/world/level.ts';
+import type { Cue } from '../core/senses.ts';
 import { Air } from './air.ts';
 import { DoorHum } from './doorHum.ts';
 import { soundsOf } from './foley.ts';

@@ -20,7 +20,7 @@ import {
 } from '../math.ts';
 import type { BodyInput, HandInput, HandName } from '../player/bodyInput.ts';
 import type { Player } from '../player/player.ts';
-import { raycast, type Surface } from '../world/surface.ts';
+import { raycast, type Surface } from '../terrain/surface.ts';
 import { aimAt, Marksman } from './marksman.ts';
 
 /** What someone at a flat screen can express with a keyboard and mouse. */

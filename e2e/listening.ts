@@ -14,7 +14,7 @@ const SOURCES = [
   ['/src/audio/hunterSound.ts', 'HunterSound'],
   ['/src/audio/soundscape.ts', 'Soundscape'],
   ['/src/core/game.ts', 'Game'],
-  ['/src/core/player/senses.ts', 'Senses'],
+  ['/src/core/senses.ts', 'Senses'],
   ['/src/core/player/gait.ts', 'stepGait'],
   ['/src/core/player/player.ts', 'headPosition'],
   ['/src/core/player/bodyInput.ts', 'RESTING_INPUT'],
@@ -34,7 +34,7 @@ export type Studio = Readonly<{
   HunterSound: typeof import('../src/audio/hunterSound.ts').HunterSound;
   Soundscape: typeof import('../src/audio/soundscape.ts').Soundscape;
   Game: typeof import('../src/core/game.ts').Game;
-  Senses: typeof import('../src/core/player/senses.ts').Senses;
+  Senses: typeof import('../src/core/senses.ts').Senses;
   stepGait: typeof import('../src/core/player/gait.ts').stepGait;
   headPosition: typeof import('../src/core/player/player.ts').headPosition;
   RESTING_INPUT: typeof import('../src/core/player/bodyInput.ts').RESTING_INPUT;

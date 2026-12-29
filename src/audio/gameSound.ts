@@ -1,6 +1,6 @@
 import type { GameEvent } from '../core/game.ts';
 import type { Quat, Vec3 } from '../core/math.ts';
-import type { Cue } from '../core/player/senses.ts';
+import type { Cue } from '../core/senses.ts';
 import { type Audible, Soundscape } from './soundscape.ts';
 import { FADE_SECONDS, Stage } from './stage.ts';
 

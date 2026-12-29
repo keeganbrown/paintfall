@@ -232,8 +232,8 @@ npm run pilot -- --vr --seed 3 \
   `state().journey` says how far the run has got and how the last one ended (`death`).
 - `pilot.autopilot()` plays toward the exit by itself in either mode. It is good for reaching a
   later point quickly. It dodges what it can, at once, but still gets through level 10 on only about 70%
-  of its tries, level 20 on 30% and level 30 on 5%, so its failing does not prove that a level is
-  impossible. Made to take 0.6 s to react, as people do, it gets through 50%, 11% and 1.5%, which is what
+  of its tries, level 20 on 30% and level 30 on 4%, so its failing does not prove that a level is
+  impossible. Made to take 0.6 s to react, as people do, it gets through 50%, 9% and under 1%, which is what
   the levels are tuned by.
 
 ## Testing

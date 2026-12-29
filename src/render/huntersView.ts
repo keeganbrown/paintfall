@@ -9,9 +9,9 @@ import {
   Vector2,
 } from 'three';
 import type { Vec3 } from '../core/math.ts';
+import type { MutableVec } from '../core/world/airMap.ts';
 import { HUNTER_RADIUS } from '../core/world/hunter.ts';
 import { MOST_HUNTERS } from '../core/world/swarm.ts';
-import type { MutableVec } from '../core/world/wayfinder.ts';
 import { FLOCK_GREY, INK_RED } from './palette.ts';
 
 /** Length of the tail, in radii of the drop. */

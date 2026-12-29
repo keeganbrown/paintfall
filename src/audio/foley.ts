@@ -11,6 +11,7 @@ import {
   FOOTSTEP,
   GRIP,
   JUMP,
+  KNOCK,
   LANDING,
   LOST,
   NOTE,
@@ -35,6 +36,7 @@ const HAND_PAN = 0.35;
 const FOOT_PAN = 0.15;
 const WARNING_PAN = 0.7;
 const SPLAT_REACH = { near: 3, fade: 1 };
+const KNOCK_REACH = { near: 2, fade: 1.2, range: 16 };
 const POP_REACH = { near: 3, fade: 1.3, range: 32 };
 /** They leave from high overhead, and must be heard to. */
 const PEEL_REACH = { near: 18, fade: 1 };
@@ -78,6 +80,8 @@ export function soundsOf(event: GameEvent | Cue): readonly Sound[] {
       return [{ recipe: TIME_UP }];
     case 'hunterLeft':
       return [{ recipe: PEEL, place: { at: { ...event.hunter.at }, reach: PEEL_REACH } }];
+    case 'hunterKnocked':
+      return [{ recipe: KNOCK, place: { at: event.at, reach: KNOCK_REACH } }];
     case 'hunterBurst':
       return burst(event.burst);
     case 'rescued':

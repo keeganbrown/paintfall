@@ -1,5 +1,5 @@
 import { FINGERS, type Finger, type Fingers } from '../core/show/fingers.ts';
-import { AIM_ORDER, FINGER_SHAPES, type HandBones } from './handGeometry.ts';
+import { AIM_ORDER, FINGER_SHAPES, type HandBones, settleKnuckles } from './handBones.ts';
 
 /** How a finger is held, in radians: which way it leaves the palm, and how far each joint bends. */
 export type FingerPose = Readonly<{
@@ -15,11 +15,11 @@ type HandPose = Readonly<Record<Finger, FingerPose>>;
 
 /** Wrapped round the grip of the gun, which is modelled to match: see `gunGeometry.ts`. */
 const ON_GRIP: HandPose = {
-  thumb: { yaw: 0.072, roll: 0.368, bends: [1.042, -0.919, -0.261] },
+  thumb: { yaw: 0.088, roll: 0.09, bends: [0.984, -0.722, -0.568] },
   index: { yaw: 0.523, roll: 0, bends: [-0.111, 1.487, 0.233] },
-  middle: { yaw: 0.022, roll: 0, bends: [1.498, 1.347, 0.631] },
-  ring: { yaw: -0.031, roll: 0, bends: [1.349, 1.297, 0.603] },
-  little: { yaw: -0.08, roll: 0, bends: [1.074, 1.086, 0.658] },
+  middle: { yaw: 0.052, roll: 0.534, bends: [1.45, 1.366, 0.251] },
+  ring: { yaw: -0.053, roll: 0.635, bends: [1.374, 1.219, 0.42] },
+  little: { yaw: -0.003, roll: 0.484, bends: [1.103, 1.056, 0.438] },
 };
 /** The same finger with the trigger pulled all the way. */
 const INDEX_PULLING: FingerPose = { yaw: 0.553, roll: 0, bends: [-0.081, 1.77, 0.189] };
@@ -58,15 +58,16 @@ const between = (a: FingerPose, b: FingerPose, share: number): FingerPose => ({
 });
 
 /** `pull` is how far the trigger is pulled, from 0 to 1, which matters only to a hand on the gun. */
-export function poseHand({ fingers: bones }: HandBones, fingers: Fingers, pull: number): void {
+export function poseHand(hand: HandBones, fingers: Fingers, pull: number): void {
   for (const finger of FINGERS) {
     const onGrip =
       finger === 'index' ? between(ON_GRIP.index, INDEX_PULLING, pull) : ON_GRIP[finger];
     const { yaw, roll, bends } = between(curled(finger, fingers), onGrip, fingers.onGun);
-    bones[finger].forEach((bone, joint) => {
+    hand.fingers[finger].forEach((bone, joint) => {
       const bend = -(bends[joint] ?? 0);
       if (joint === 0) bone.rotation.set(bend, yaw, roll, AIM_ORDER);
       else bone.rotation.x = bend;
     });
   }
+  settleKnuckles(hand);
 }

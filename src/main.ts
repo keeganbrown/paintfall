@@ -1,25 +1,34 @@
 import { App } from './app.ts';
 import { RealTimeClock } from './clock.ts';
 import { type Comfort, parseComfort } from './core/comfort.ts';
-import { VR_CONTROLS } from './core/vrControls.ts';
 import type { FlatSource } from './input/flatSource.ts';
 import { KeyboardMouse } from './input/keyboardMouse.ts';
 import { TouchScreen } from './input/touchScreen.ts';
 import { bodyModelsReady } from './render/body/bodyModels.ts';
 import { splatAtlasReady } from './render/world/splatAtlas.ts';
 import { offerComfort } from './title/comfortSetting.ts';
+import {
+  element,
+  isHeadset,
+  Menu,
+  screenNow,
+  setScreen,
+  showLevel,
+  showVeil,
+} from './title/menu.ts';
 import { isStoreApp } from './title/storeApp.ts';
 import { crossThreshold } from './title/threshold.ts';
 import { TitlePage } from './title/titlePage.ts';
-import { EITHER, findWaysIn, VR_ONLY, type WaysIn } from './title/waysIn.ts';
+import { EITHER, findWaysIn, VR_ONLY } from './title/waysIn.ts';
 
 const MAX_SEED = 99999;
-/** How far the ink closes before whatever is written over the picture goes too. */
-const HIDES_DISPLAY = 0.4;
 /** Browsers refuse the mouse for a second or so after Esc is pressed. */
 const NO_POINTER = 'The browser is still holding on to the mouse. Give it a second, and try again.';
 
 const NO_VR = 'VR did not start. You can try again, or play here.';
+/** Browsers hide WebXR from insecure pages, so there is no other sign of what is wrong. */
+const INSECURE =
+  'VR only works on a secure page, and this address starts with http://. On the computer, run “npm run dev:quest” and open the https:// address it prints.';
 
 type AgentMode = 'flat' | 'vr';
 
@@ -45,32 +54,11 @@ function readOptions(): Options {
   };
 }
 
-function element<T extends HTMLElement>(id: string): T {
-  const found = document.getElementById(id);
-  if (!found) throw new Error(`Missing #${id} in index.html`);
-  return found as T;
-}
-
-/**
- * What is on the page over the game, which the stylesheet arranges. While the player is `immersed` in a
- * headset there is no menu on it, as the page can be glimpsed on the way in.
- */
-type ScreenName = 'title' | 'entering' | 'playing' | 'paused' | 'immersed';
-
-function setScreen(name: ScreenName): void {
-  document.body.dataset.state = name;
-}
-
 /** Keeps what is written over the picture in step with the game. */
 function trackLevel(app: App): void {
-  const show = (): void => {
-    for (const place of document.querySelectorAll('[data-level]')) {
-      place.textContent = `${app.game.level.number}`;
-    }
-  };
-  app.onLevelStarted = show;
-  show();
-  app.onVeil = (closed) => document.body.toggleAttribute('data-veiled', closed > HIDES_DISPLAY);
+  app.onLevelStarted = ({ number }) => showLevel(number);
+  showLevel(app.game.level.number);
+  app.onVeil = showVeil;
 }
 
 async function startForAgent(options: Options, canvas: HTMLCanvasElement): Promise<void> {
@@ -98,58 +86,52 @@ function createFlatSource(canvas: HTMLCanvasElement): FlatSource {
     : new KeyboardMouse(canvas);
 }
 
-const isHeadset = /OculusBrowser|\bVR\b/.test(navigator.userAgent);
-
-/** The same words as on the sign in the game. */
-function listVrControls(): void {
-  const rows = VR_CONTROLS.map(([action, control]) => {
-    const row = document.createElement('div');
-    const [term, detail] = [document.createElement('dt'), document.createElement('dd')];
-    term.textContent = action;
-    detail.textContent = control;
-    row.append(term, detail);
-    return row;
-  });
-  document.querySelector('.for-headset')?.replaceChildren(...rows);
-}
-
 function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
   const app = new App(canvas, options.seed, options.level);
   const player = createFlatSource(canvas);
   app.controls = player.read;
   // The first level waits until the player is through the title's door.
-  const isWaiting = (): boolean =>
-    !player.isActive || document.body.dataset.state === ('entering' satisfies ScreenName);
+  const isWaiting = (): boolean => !player.isActive || screenNow() === 'entering';
   app.clock = new RealTimeClock(() => (app.isInVr ? app.isHeldUp : isWaiting()));
 
   const title = new TitlePage(element('title-paint'), element('title'), element('menu'));
+  const menu = new Menu(play, enterVr);
   let hasStarted = false;
-  const playButton = element<HTMLButtonElement>('play');
-  const vrButton = element<HTMLButtonElement>('enter-vr');
-  const offer = ({ vr, here }: WaysIn): void => {
-    vrButton.hidden = !vr;
-    element('comfort').hidden = !vr;
-    playButton.hidden = !here;
-    element('best-in-vr').hidden = vr;
-    // The controls worth reading about are those of the way in that is offered.
-    const isForHeadset = vr && (isHeadset || !here);
-    document.body.dataset.help = isForHeadset ? 'headset' : document.body.dataset.controls;
-  };
-  const showState = (): void => {
-    const isEntering = player.isActive && document.body.dataset.state === 'title';
-    hasStarted ||= player.isActive || app.isInVr;
+
+  function play(): void {
+    app.sound.play();
+    player.activate().catch(() => {
+      app.sound.pause();
+      menu.problem = NO_POINTER;
+    });
+  }
+
+  function enterVr(): void {
+    app.sound.play();
+    app.enterVr().catch((problem) => {
+      app.sound.pause();
+      console.warn('VR did not start:', problem);
+      menu.problem = NO_VR;
+      // Nobody should be locked out by a headset that is flat, busy or in a drawer.
+      menu.offer(EITHER);
+    });
+  }
+
+  /** Brings the page, the title and the sound into step with where the player now is. */
+  function showState(): void {
+    const isPlaying = player.isActive || app.isInVr;
+    const isEntering = player.isActive && screenNow() === 'title';
+    hasStarted ||= isPlaying;
     if (app.isInVr) setScreen('immersed');
     else if (isEntering) setScreen('entering');
     else setScreen(player.isActive ? 'playing' : hasStarted ? 'paused' : 'title');
-    if (isEntering)
-      void crossThreshold(element<HTMLCanvasElement>('threshold'), title.door, showState);
+    if (isEntering) void crossThreshold(element('threshold'), title.door, showState);
     if (app.isInVr) {
-      vrButton.textContent = 'Return to VR';
-      offer(VR_ONLY);
+      menu.offerReturnToVr();
+      menu.offer(VR_ONLY);
     }
-    if (player.isActive || app.isInVr) element('problem').textContent = '';
-    // The keyboard can go straight back in.
-    else if (hasStarted) (playButton.hidden ? vrButton : playButton).focus();
+    if (isPlaying) menu.problem = '';
+    else if (hasStarted) menu.focus();
 
     if (hasStarted) title.stop();
     else title.start();
@@ -157,45 +139,19 @@ function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
     app.isCovered = !hasStarted;
     if (player.isActive) app.sound.play();
     else if (!app.isInVr) app.sound.pause();
-  };
-  const showProblem = (problem: string): void => {
-    element('problem').textContent = problem;
-  };
+  }
+
   trackLevel(app);
-  listVrControls();
   showState();
   player.onActiveChange = showState;
-  playButton.addEventListener('click', () => {
-    app.sound.play();
-    player.activate().catch(() => {
-      app.sound.pause();
-      showProblem(NO_POINTER);
-    });
-  });
   for (const change of ['sessionstart', 'sessionend'] as const) {
     app.renderer.xr.addEventListener(change, showState);
   }
-
-  vrButton.addEventListener('click', () => {
-    app.sound.play();
-    app.enterVr().catch((problem) => {
-      app.sound.pause();
-      console.warn('VR did not start:', problem);
-      showProblem(NO_VR);
-      // Nobody should be locked out by a headset that is flat, busy or in a drawer.
-      offer(EITHER);
-    });
-  });
   offerComfort(element('comfort'), (comfort) => {
     app.comfort = comfort;
   });
-  findWaysIn(navigator.xr, offer);
-  // Browsers hide WebXR from insecure pages, so there is no other sign of what is wrong.
-  if (isHeadset && !window.isSecureContext) {
-    showProblem(
-      'VR only works on a secure page, and this address starts with http://. On the computer, run “npm run dev:quest” and open the https:// address it prints.',
-    );
-  }
+  findWaysIn(navigator.xr, (ways) => menu.offer(ways));
+  if (isHeadset && !window.isSecureContext) menu.problem = INSECURE;
   app.start();
   if (isStoreApp()) void openInVr(app, () => hasStarted);
 }

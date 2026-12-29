@@ -14,7 +14,7 @@ import {
 } from '../math.ts';
 import type { Bounds } from '../world/solids.ts';
 import { coversLayer, type Layer } from './layers.ts';
-import { isUnderBody, reachOf, smearAxis } from './splatShape.ts';
+import { BODY_RADIUS, isUnderBody, reachOf, smearAxis } from './splatShape.ts';
 
 /** Paint hitting something. */
 export type Splat = Readonly<{
@@ -53,15 +53,28 @@ export type Mark = Readonly<{
 /** A run of changed array elements that the GPU copy needs to pick up. */
 export type DirtyRange = Readonly<{ start: number; count: number }>;
 
-/** Both arrays are whole rows of a four-channel texture this many texels wide. */
+/** What to pick up, for each of the arrays. */
+export type Dirty = Readonly<{
+  splats: readonly DirtyRange[];
+  cells: readonly DirtyRange[];
+  lists: readonly DirtyRange[];
+}>;
+
+/** Every array is whole rows of a four-channel texture this many texels wide. */
 export const TEXTURE_WIDTH = 1024;
 const ELEMENTS_PER_ROW = TEXTURE_WIDTH * 4;
 
 export const MAX_SPLATS = 16384;
-export const FLOATS_PER_SPLAT = 16;
-export const CELL_SIZE = 2;
+export const FLOATS_PER_SPLAT = 32;
+const JOINS_AT = 16;
+export const CELL_SIZE = 1;
 /** The shader checks a pixel's cell until paint covers it, so this bounds the cost per pixel. */
 export const SLOTS_PER_CELL = 64;
+/**
+ * How many cells can have paint in them. Most of a level is empty air, so this is far fewer than there
+ * are, but enough for half an hour of firing without a pause, never twice at the same spot.
+ */
+export const MAX_LISTS = 65536;
 
 /** Hues share a number with layers, so they must not be rounded up to the next one. */
 const LAST_HUE = 0.999;
@@ -88,36 +101,60 @@ export const LOOKUP_LIFT = 0.01;
 
 /** Where to check whether a mark is hidden, in radii from its middle: all over it, and its drips. */
 type Sample = Readonly<{ along: number; across: number; down: number }>;
+/** Just outside the edge of a splat, in radii, fingers aside. */
+const JOIN_RADIUS = 0.92;
 const SAMPLE_SPACING = 0.3;
 const SAMPLE_REACH = 1.25;
 /** Samples count as hidden only well within newer paint, or there could be a gap between two of them. */
 const SURE = 0.9;
 const DRIP_SAMPLES = { depths: [1.1, 1.4, 1.7], sides: [-0.5, 0, 0.5] };
 const SAMPLES = createSamples();
+/**
+ * Splats that meet run together, and have a lip only around the outside of them all. To know where that
+ * is, pixels would have to look for other paint under every lip, so it is worked out here instead: at this
+ * many places around a splat, whether just outside its edge is well inside another.
+ */
+export const JOINS = 12;
+const ALL_JOINED = (1 << JOINS) - 1;
+const JOIN_PLACES = Array.from({ length: JOINS }, (_, i) => {
+  const angle = (i / JOINS) * 2 * Math.PI;
+  return { x: JOIN_RADIUS * Math.cos(angle), y: JOIN_RADIUS * Math.sin(angle) };
+});
+/** How far inside, as a share of the other splat's body, whose lobes go further than it. */
+const JOIN_DEPTH = 1.05;
+/** How far apart, in radii, the surfaces of two splats may be, as on a dome, for them to join. */
+const JOIN_GAP = 0.35;
 /** Which samples are hidden is kept in the bits of this many whole numbers, 32 in each. */
 const WORDS = Math.ceil(SAMPLES.length / 32);
 
 /**
  * All the paint in a level, laid out so that it can be uploaded straight to the GPU.
  *
- * Space is divided into cells, each listing the splats that reach into it, newest first. A pixel
- * finds its paint by looking up its own cell. When a cell is full, whatever is best hidden by newer
+ * Space is divided into cells, and those with paint each have a list of the splats that reach into them,
+ * newest first. A pixel finds its paint by looking up its own cell. When a cell is full, whatever is best hidden by newer
  * paint makes way.
  */
 export class SplatStore {
-  /** Per splat, four texels: see `#write`. */
+  /** Per splat, eight texels: see `#write` and `#join`. */
   readonly splatData = new Float32Array(MAX_SPLATS * FLOATS_PER_SPLAT);
-  /** SLOTS_PER_CELL splat ids per cell. An id is the splat's index plus one; zero is empty. */
+  /** Per cell: a texel starting with the number of its list, or zero if it has none. */
   readonly cellData: Uint16Array;
+  /** SLOTS_PER_CELL splat ids per list. An id is the splat's index plus one; zero is empty. */
+  readonly listData = new Uint16Array(MAX_LISTS * SLOTS_PER_CELL);
   readonly gridOrigin: Vec3;
   readonly gridSize: Vec3;
   #total = 0;
+  /** List zero is never used, as it stands for having none. */
+  #listsUsed = 1;
   /** Per splat: a bit for each of its samples that is under newer paint. */
   readonly #hidden = new Uint32Array(MAX_SPLATS * WORDS);
+  /** Per splat: a bit for each place around it where it has joined another. */
+  readonly #joins = new Uint16Array(MAX_SPLATS);
   /** Ids of paint that is still spreading, and so hides nothing yet. Oldest first. */
   #spreading: number[] = [];
   #dirtySplats: DirtyRange[] = [];
   #dirtyCells: DirtyRange[] = [];
+  #dirtyLists: DirtyRange[] = [];
 
   constructor(bounds: Bounds) {
     const { min, max } = bounds;
@@ -126,7 +163,7 @@ export class SplatStore {
     this.gridOrigin = vec3(min.x - GRID_MARGIN, min.y - GRID_MARGIN, min.z - GRID_MARGIN);
     this.gridSize = vec3(cells(min.x, max.x), cells(min.y, max.y), cells(min.z, max.z));
     const { x, y, z } = this.gridSize;
-    const rows = Math.ceil((x * y * z * SLOTS_PER_CELL) / ELEMENTS_PER_ROW);
+    const rows = Math.ceil((x * y * z) / TEXTURE_WIDTH);
     this.cellData = new Uint16Array(rows * ELEMENTS_PER_ROW);
   }
 
@@ -163,7 +200,7 @@ export class SplatStore {
   settle(now: number): void {
     const isSpread = (id: number): boolean => now - this.#read(id - 1).hitAt > SPREAD_TIME;
     while (this.#spreading[0] !== undefined && isSpread(this.#spreading[0])) {
-      this.#hideUnder(this.#spreading.shift() as number);
+      this.#hideUnder(this.#spreading.shift() as number, now);
     }
   }
 
@@ -173,10 +210,11 @@ export class SplatStore {
   }
 
   /** Hands over everything that changed since the last call. */
-  takeDirty(): { splats: DirtyRange[]; cells: DirtyRange[] } {
-    const dirty = { splats: this.#dirtySplats, cells: this.#dirtyCells };
+  takeDirty(): Dirty {
+    const dirty = { splats: this.#dirtySplats, cells: this.#dirtyCells, lists: this.#dirtyLists };
     this.#dirtySplats = [];
     this.#dirtyCells = [];
+    this.#dirtyLists = [];
     return dirty;
   }
 
@@ -213,9 +251,11 @@ export class SplatStore {
     this.splatData.set([n.x, n.y, n.z, layer + Math.min(hue, LAST_HUE)], start + 4);
     this.splatData.set([a.x, a.y, a.z, radius], start + 8);
     this.splatData.set([mark.oldRadius, mark.oldHue, mark.hitAt, mark.bornAt], start + 12);
+    if (mark.oldRadius === 0) this.splatData.fill(0, start + JOINS_AT, start + FLOATS_PER_SPLAT);
     this.#dirtySplats.push({ start, count: FLOATS_PER_SPLAT });
     // A pool that grows has its samples in new places, so what was known of them no longer holds.
     this.#hidden.fill(0, index * WORDS, (index + 1) * WORDS);
+    if (mark.oldRadius === 0) this.#joins[index] = 0;
     this.#spreading.push(index + 1);
     for (const cell of this.#cellsWithin(p, reach)) this.#listInCell(index + 1, cell);
   }
@@ -271,10 +311,21 @@ export class SplatStore {
   }
 
   #relist(cell: Vec3, ids: readonly number[]): void {
-    const start = this.#slotStart(cell);
-    this.cellData.fill(0, start, start + SLOTS_PER_CELL);
-    this.cellData.set(ids, start);
-    this.#dirtyCells.push({ start, count: SLOTS_PER_CELL });
+    const start = this.#listFor(cell) * SLOTS_PER_CELL;
+    if (start === 0) return;
+    this.listData.fill(0, start, start + SLOTS_PER_CELL);
+    this.listData.set(ids, start);
+    this.#dirtyLists.push({ start, count: SLOTS_PER_CELL });
+  }
+
+  /** The list of a cell, which gets one now if it had none. Zero if there are none left. */
+  #listFor(cell: Vec3): number {
+    const index = this.#indexOf(cell);
+    const list = this.cellData[index] as number;
+    if (list !== 0 || this.#listsUsed === MAX_LISTS) return list;
+    this.cellData[index] = this.#listsUsed;
+    this.#dirtyCells.push({ start: index, count: 4 });
+    return this.#listsUsed++;
   }
 
   /**
@@ -282,25 +333,44 @@ export class SplatStore {
    * a mark is forgotten only once all of it is hidden, and then everywhere at once. If just the part in
    * one cell is hidden, there may yet be something there that another part of it folds onto.
    */
-  #hideUnder(id: number): void {
+  #hideUnder(id: number, now: number): void {
     const over = this.#read(id - 1);
     const seen = new Set<number>([id]);
+    let joins = this.#joins[id - 1] as number;
     for (const cell of this.#cellsWithin(over.position, over.reach)) {
-      for (const other of olderThan(id, this.#idsIn(cell))) {
-        if (seen.has(other)) continue;
+      const listed = this.#idsIn(cell);
+      const place = listed.indexOf(id);
+      listed.forEach((other, i) => {
+        if (seen.has(other)) return;
         seen.add(other);
-        if (!this.#isFlatOn(over, other)) continue;
+        if (!this.#isAgainst(over, other, SAME_FACING, JOIN_GAP)) return;
         const mark = this.#read(other - 1);
-        if (this.#hideSamples(other, mark, over)) this.#forget(other, mark);
-      }
+        // It makes no difference to this which is on top.
+        this.#join(other, joinsOf(mark, over, this.#joins[other - 1] as number), now);
+        joins = joinsOf(over, mark, joins);
+        const isUnder = place !== -1 && i > place && coversLayer(over.layer, mark.layer);
+        const isFlat = isUnder && this.#isAgainst(over, other, SAME_PLANE, PLANE_THICKNESS);
+        if (isFlat && this.#hideSamples(other, mark, over)) this.#forget(other, mark);
+      });
     }
+    this.#join(id, joins, now);
+  }
+
+  /** Lets go of the lip of a splat at more places. The shader fades it, from how it was to how it is. */
+  #join(id: number, after: number, now: number): void {
+    const before = this.#joins[id - 1] as number;
+    if (after === before) return;
+    this.#joins[id - 1] = after;
+    const start = (id - 1) * FLOATS_PER_SPLAT + JOINS_AT;
+    this.splatData.set([after, before, now], start);
+    this.#dirtySplats.push({ start, count: 4 });
   }
 
   /**
-   * Whether one mark is on all that another is on, and against it, so that it hides what it is over.
-   * This is asked of a great many, so it reads no more than it needs.
+   * Whether two marks touch, face the same way to within `facing`, and are no further apart than `gap`,
+   * in radii. This is asked of a great many, so it reads no more than it needs.
    */
-  #isFlatOn(over: Mark, id: number): boolean {
+  #isAgainst(over: Mark, id: number, facing: number, gap: number): boolean {
     const at = (id - 1) * FLOATS_PER_SPLAT;
     const read = (offset: number): number => this.splatData[at + offset] as number;
     const { position: p, normal: n } = over;
@@ -308,9 +378,8 @@ export class SplatStore {
     const touching = read(3) + over.radius;
     return (
       x * x + y * y + z * z < touching * touching &&
-      Math.abs(x * n.x + y * n.y + z * n.z) < PLANE_THICKNESS * over.radius &&
-      n.x * read(4) + n.y * read(5) + n.z * read(6) > SAME_PLANE &&
-      coversLayer(over.layer, Math.floor(read(7)))
+      Math.abs(x * n.x + y * n.y + z * n.z) < gap * over.radius &&
+      n.x * read(4) + n.y * read(5) + n.z * read(6) > facing
     );
   }
 
@@ -331,7 +400,14 @@ export class SplatStore {
       const word = first + (i >> 5);
       const known = this.#hidden[word] as number;
       if (known & (1 << (i & 31))) continue;
-      if (isUnderBody(sampleAt(frame, i), over.position, over.axis, SURE * over.radius)) {
+      if (
+        isUnderBody(
+          sampleAt(frame, SAMPLES[i] as Sample),
+          over.position,
+          over.axis,
+          SURE * over.radius,
+        )
+      ) {
         this.#hidden[word] = known | (1 << (i & 31));
       } else isAllHidden = false;
     }
@@ -360,7 +436,8 @@ export class SplatStore {
     for (let i = 0; i < SAMPLES.length && showing < enough; i++) {
       if ((this.#hidden[first + (i >> 5)] as number) & (1 << (i & 31))) continue;
       // Samples just outside the cell stand for the paint along its border.
-      if (this.#isNear(cell, sampleAt(frame, i), SAMPLE_SPACING * mark.radius)) showing++;
+      if (this.#isNear(cell, sampleAt(frame, SAMPLES[i] as Sample), SAMPLE_SPACING * mark.radius))
+        showing++;
     }
     return showing;
   }
@@ -371,10 +448,10 @@ export class SplatStore {
 
   /** The marks listed in a cell, newest first. */
   #idsIn(cell: Vec3): number[] {
-    const start = this.#slotStart(cell);
+    const start = (this.cellData[this.#indexOf(cell)] as number) * SLOTS_PER_CELL;
     const ids: number[] = [];
     for (let slot = start; slot < start + SLOTS_PER_CELL; slot++) {
-      const id = this.cellData[slot] as number;
+      const id = this.listData[slot] as number;
       if (id === 0) break;
       ids.push(id);
     }
@@ -388,9 +465,9 @@ export class SplatStore {
     return vec3(cell(p.x - o.x, n.x), cell(p.y - o.y, n.y), cell(p.z - o.z, n.z));
   }
 
-  #slotStart(cell: Vec3): number {
+  #indexOf(cell: Vec3): number {
     const { x, y } = this.gridSize;
-    return (cell.x + x * (cell.y + y * cell.z)) * SLOTS_PER_CELL;
+    return 4 * (cell.x + x * (cell.y + y * cell.z));
   }
 }
 
@@ -420,10 +497,30 @@ function gapTo(cell: number, count: number, value: number): number {
   return Math.max(start - value, value - start - CELL_SIZE, LOOKUP_LIFT) - LOOKUP_LIFT;
 }
 
-/** Whatever comes after a mark on a list, if it is on it. */
-function olderThan(id: number, ids: readonly number[]): readonly number[] {
-  const place = ids.indexOf(id);
-  return place === -1 ? [] : ids.slice(place + 1);
+/**
+ * Bits for the places around a mark where another is. Measured flat, as a surface may have curved away
+ * between the two. This is worked out for every pair that meets, so it is done with plain numbers.
+ */
+function joinsOf(mark: Mark, other: Mark, already: number): number {
+  if (already === ALL_JOINED || !coversLayer(other.layer, mark.layer)) return already;
+  const { position: q, normal: m, axis: b } = other;
+  const [x, y, z] = [mark.position.x - q.x, mark.position.y - q.y, mark.position.z - q.z];
+  const { along: u, across: v } = frameOf(mark);
+  const stretch = Math.sqrt(dot(b, b));
+  const furthest = (JOIN_DEPTH * BODY_RADIUS * other.radius) ** 2;
+  // Everything about a place around the mark is a sum of what the middle and the two directions give.
+  const along = [(x * b.x + y * b.y + z * b.z) / stretch, dot(u, b) / stretch, dot(v, b) / stretch];
+  const height = [x * m.x + y * m.y + z * m.z, dot(u, m), dot(v, m)];
+  let joins = already;
+  for (let i = 0; i < JOINS; i++) {
+    const { x: s, y: t } = JOIN_PLACES[i] as { x: number; y: number };
+    const [px, py, pz] = [x + s * u.x + t * v.x, y + s * u.y + t * v.y, z + s * u.z + t * v.z];
+    const l = (along[0] as number) + s * (along[1] as number) + t * (along[2] as number);
+    const h = (height[0] as number) + s * (height[1] as number) + t * (height[2] as number);
+    const acrossSquared = px * px + py * py + pz * pz - l * l - h * h;
+    if ((l * l) / stretch + acrossSquared * stretch < furthest) joins |= 1 << i;
+  }
+  return joins;
 }
 
 /** What a mark's samples are measured from, and along, in metres. */
@@ -444,8 +541,7 @@ function frameOf({ position, normal, axis, radius }: Mark): Frame {
   };
 }
 
-function sampleAt({ middle, along, across, side, fall }: Frame, index: number): Vec3 {
-  const sample = SAMPLES[index] as Sample;
+function sampleAt({ middle, along, across, side, fall }: Frame, sample: Sample): Vec3 {
   if (sample.down > 0) return addScaled(addScaled(middle, fall, sample.down), side, sample.across);
   return addScaled(addScaled(middle, along, sample.along), across, sample.across);
 }

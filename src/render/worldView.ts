@@ -35,6 +35,7 @@ const SETTLE_TIME = 0.3;
 const shadows = new ShadowUniforms();
 const uniforms = {
   uCells: { value: null as DataTexture | null },
+  uLists: { value: null as DataTexture | null },
   uSplats: { value: null as DataTexture | null },
   uPieces: { value: null as DataTexture | null },
   uShapes: { value: splatAtlas },
@@ -58,6 +59,7 @@ export class WorldView {
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
   readonly #paint: SplatStore;
   readonly #cells: DataTexture;
+  readonly #lists: DataTexture;
   readonly #splats: DataTexture;
   readonly #pieces: DataTexture;
   /** How many of the earliest pieces are as they will stay. Placing each of hundreds takes a while. */
@@ -71,10 +73,12 @@ export class WorldView {
 
   constructor(mesh: LevelMesh, paint: SplatStore) {
     this.#paint = paint;
-    this.#cells = createCellTexture(paint);
+    this.#cells = createIndexTexture(paint.cellData);
+    this.#lists = createIndexTexture(paint.listData);
     this.#splats = createSplatTexture(paint);
     this.#pieces = createPieceTexture(mesh.drawnUpTo.length);
     uniforms.uCells.value = this.#cells;
+    uniforms.uLists.value = this.#lists;
     uniforms.uSplats.value = this.#splats;
     uniforms.uPieces.value = this.#pieces;
     const { gridOrigin, gridSize } = paint;
@@ -111,14 +115,15 @@ export class WorldView {
     shadows.update(falling, time, threat);
     uniforms.uTime.value = time;
 
-    const { splats, cells } = this.#paint.takeDirty();
+    const { splats, cells, lists } = this.#paint.takeDirty();
     markDirty(this.#splats, splats);
     markDirty(this.#cells, cells);
+    markDirty(this.#lists, lists);
   }
 
   /** Sends all the paint to the GPU afresh, after it has forgotten everything. */
   sendAgain(): void {
-    for (const texture of [this.#cells, this.#splats]) {
+    for (const texture of [this.#cells, this.#lists, this.#splats]) {
       texture.clearUpdateRanges();
       texture.needsUpdate = true;
     }
@@ -138,6 +143,7 @@ export class WorldView {
   dispose(): void {
     this.mesh.geometry.dispose();
     this.#cells.dispose();
+    this.#lists.dispose();
     this.#splats.dispose();
     this.#pieces.dispose();
   }
@@ -161,11 +167,11 @@ function leaveBlank(texture: DataTexture): DataTexture {
 
 const rowsOf = (data: { length: number }): number => data.length / (TEXTURE_WIDTH * 4);
 
-function createCellTexture({ cellData }: SplatStore): DataTexture {
+function createIndexTexture(data: Uint16Array): DataTexture {
   const texture = new DataTexture(
-    cellData as Uint16Array<ArrayBuffer>,
+    data as Uint16Array<ArrayBuffer>,
     TEXTURE_WIDTH,
-    rowsOf(cellData),
+    rowsOf(data),
     RGBAIntegerFormat,
     UnsignedShortType,
   );

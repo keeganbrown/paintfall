@@ -15,18 +15,18 @@ export const SLOPE_RANGE = 1;
 const THICKNESS = 0.045;
 const LIP = 0.1;
 /** Behind the lip it sinks back a little, as wet paint does. */
-const RIDGE = 0.016;
-const RIDGE_AT = 0.11;
-const RIDGE_WIDTH = 0.07;
+const RIDGE = 0.007;
+const RIDGE_AT = 0.08;
+const RIDGE_WIDTH = 0.05;
 /** Broad and very shallow, so that light pools unevenly on it. */
-const SWELL = 0.011;
+const SWELL = 0.024;
 const SWELLS = 3;
 const SWELL_WAVE = [3, 7] as const;
 
 /**
  * Every splat shape, worked out once so that drawing one takes a single lookup: `SHAPE_COUNT` square
- * pictures, one after another, with four bytes for each texel. The first is the depth inside the edge,
- * the next two the slope of the paint's surface, and the last its thickness.
+ * pictures, one after another, with four bytes for each texel. The first is the depth inside the edge, and
+ * the next two the slope of the paint's surface. The last is unused.
  */
 export function bakeSplatShapes(): Uint8Array<ArrayBuffer> {
   const layerLength = ATLAS_SIZE * ATLAS_SIZE * 4;
@@ -75,7 +75,6 @@ function bake(shape: SplatShape, swell: Swell): Uint8Array {
       texels[i * 4] = signedByte((depths[i] as number) / DEPTH_RANGE);
       texels[i * 4 + 1] = signedByte(slopeX / SLOPE_RANGE);
       texels[i * 4 + 2] = signedByte(slopeY / SLOPE_RANGE);
-      texels[i * 4 + 3] = 255 * clamp(at(x, y) / (THICKNESS + RIDGE), 0, 1);
     }
   }
   return texels;

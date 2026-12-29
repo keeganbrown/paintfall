@@ -3,6 +3,8 @@ import { SHAPE_REACH } from '../core/paint/splatShape.ts';
 import {
   DRIP_REACH,
   DRIP_STEEPNESS,
+  FLOATS_PER_SPLAT,
+  JOINS,
   LOOKUP_LIFT,
   SLOTS_PER_CELL,
   SPREAD_TIME,
@@ -64,7 +66,9 @@ in float vGrey;
 in float vPiece;
 out vec4 fragColor;
 
+/** For each cell, the number of its list of splats, or zero if it has none. */
 uniform usampler2D uCells;
+uniform usampler2D uLists;
 uniform highp sampler2D uSplats;
 uniform sampler2DArray uShapes;
 uniform sampler2D uPalette;
@@ -82,8 +86,8 @@ uniform vec4 uSolidShape[${MAX_CASTER_SOLIDS}];
 
 const int WIDTH = ${TEXTURE_WIDTH};
 const int WIDTH_BITS = ${Math.log2(TEXTURE_WIDTH)};
-const int TEXELS_PER_CELL = ${SLOTS_PER_CELL / 4};
-const int TEXELS_PER_SPLAT = 4;
+const int SLOTS = ${SLOTS_PER_CELL};
+const int TEXELS_PER_SPLAT = ${FLOATS_PER_SPLAT / 4};
 const float LOOKUP_LIFT = ${float(LOOKUP_LIFT)};
 
 const float ATLAS_SIZE = ${float(ATLAS_SIZE)};
@@ -102,13 +106,25 @@ const float WRAPS_TO = -0.4;
 const float FLUTES_FADE = 0.012;
 /** Seconds for paint to spread out once it hits. */
 const float SPREAD_TIME = ${float(SPREAD_TIME)};
-/** Paint is a slightly different hue where it is thin. */
-const float THIN_TINT = 0.03;
 /** How gradually, in metres, a pool changes from its old colour to that of what has hit it. */
 const float POOL_BLEND = 0.1;
-/** Paint this near the edge of newer paint, in radii, is in its shade. */
-const float TUCK = 0.05;
-const float TUCK_SHADE = 0.2;
+/**
+ * Splats run together like the wet paint they are: this is how near, in radii, edges have to be to join,
+ * and over how much their surfaces level out.
+ */
+const float MERGE = 0.06;
+/** Colours melt into each other this far to either side of an edge, give or take, but less for drips. */
+const float MELT = 0.014;
+const float DRIP_MELT = 0.01;
+const float UNEVEN = 0.03;
+/** How much of the relief of each splat still shows where they have run together. */
+const float TRACE = 0.22;
+/** Lips are over, and paint is level, this far inside. */
+const float LEVEL = 0.21;
+/** Places around a splat for which the store says whether it has joined another there. */
+const float JOINS = ${float(JOINS)};
+/** Seconds for a lip to level out once it has. */
+const float JOIN_TIME = 0.4;
 /** Once this little is left to cover, nobody can tell what is underneath. */
 const float COVERED = 0.01;
 
@@ -176,32 +192,42 @@ vec3 paintOf(float hue) { return textureLod(uPalette, vec2(hue, 0.5), 0.0).rgb; 
  */
 float pixelSize(vec3 stepX, vec3 stepY) { return sqrt(length(stepX) * length(stepY)); }
 
-/** Everything painted on a pixel so far. */
-struct Coat {
-  /** Colour, already multiplied by how much of the pixel is covered, and that amount. */
-  vec4 paint;
-  /** How far the paint's surface leans away from what it is on, multiplied likewise. */
-  vec3 lean;
-  /** How well lit whatever lies underneath will be. */
-  float below;
-};
-
 /** What one splat is like where a pixel looks at it. Lengths are in splat radii. */
 struct Film {
   /** How far inside its edge the pixel is; negative outside it. */
   float depth;
   vec3 lean;
-  float thickness;
+  /** How far its colour melts into others at the edge. */
+  float melt;
+  /** How much of its lip has levelled out, where it has joined others. */
+  float flatness;
 };
 
-/** Looks up a splat's shape. Its size is how far one radius reaches along and across it. */
-Film splatShape(int id, vec3 offset, vec3 along, vec3 across, vec2 size, float pixel) {
-  vec2 at = vec2(dot(offset, along), dot(offset, across)) / (2.0 * SHAPE_REACH * size) + 0.5;
+/** All the paint found on a pixel so far, run together. */
+struct Pool {
+  Film film;
+  /** Colour, already multiplied by how much of it is settled, and that amount. */
+  vec4 paint;
+  /** What the lean would be if each splat lay whole on top of the last, multiplied likewise. */
+  vec3 trace;
+};
+
+/** How far a splat has joined others at a place around it, given a bit for each. */
+float joined(vec2 place, uint joins) {
+  float turn = atan(place.y, place.x) * (0.5 / 3.14159265) * JOINS + JOINS;
+  uint next = uint(turn);
+  vec2 ends = vec2((uvec2(joins) >> (uvec2(next, next + 1u) % uint(JOINS))) & 1u);
+  return mix(ends.x, ends.y, smoothstep(0.0, 1.0, fract(turn)));
+}
+
+/** Looks up a splat's shape at a place given in radii along and across it. */
+Film splatShape(int id, vec2 place, vec3 along, vec3 across, float pixel) {
+  vec2 at = place / (2.0 * SHAPE_REACH) + 0.5;
   float blur = log2(max(pixel * ATLAS_SIZE / (2.0 * SHAPE_REACH), 1.0));
   vec4 shape = textureLod(uShapes, vec3(at, float(id & (SHAPE_COUNT - 1))), blur);
   vec3 relief = signed(shape.xyz);
   vec3 lean = -SLOPE_RANGE * (relief.y * along + relief.z * across);
-  return Film(relief.x * DEPTH_RANGE, lean, shape.a);
+  return Film(relief.x * DEPTH_RANGE, lean, MELT, 0.0);
 }
 
 /**
@@ -236,6 +262,7 @@ void addDrip(inout Film film, vec3 at, float turn, bool isFloor, vec3 side, vec3
   float share = smoothstep(-DRIP_WEBBING, DRIP_WEBBING, depth - film.depth);
   film.depth = mix(film.depth, depth, share) + DRIP_WEBBING * share * (1.0 - share);
   film.lean = mix(film.lean, (fromSpine.x * side + fromSpine.y * down) / width, share);
+  film.melt = mix(film.melt, DRIP_MELT, share);
 }
 
 /** Whether paint in a layer is on the piece that this pixel is part of. Matches isOn in the core. */
@@ -267,7 +294,7 @@ vec3 foldedLean(vec3 lean, vec3 facing, vec3 normal, float turn) {
  * A splat folds over edges like paper. Once it is unfolded, everything about it can be measured on the
  * flat, and only the way it leans has to be folded back.
  */
-void lay(inout Coat coat, int id, vec3 normal, float pixel) {
+void lay(inout Pool pool, int id, vec3 normal, float pixel, float uneven) {
   int texel = (id - 1) * TEXELS_PER_SPLAT;
   vec4 place = texelFetch(uSplats, texelAt(texel), 0);
   vec3 offset = vRest - place.xyz;
@@ -290,11 +317,19 @@ void lay(inout Coat coat, int id, vec3 normal, float pixel) {
   bool isInReach = distanceSquared < SHAPE_REACH * SHAPE_REACH * size.x * size.x;
   if (!isInReach && !isUnderDrips) return;
 
-  vec3 flatOffset = unfold(offset, facing, normal, turn);
-  Film film = Film(-DEPTH_RANGE, vec3(0.0), 0.0);
+  Film film = Film(-DEPTH_RANGE, vec3(0.0), MELT, 0.0);
   if (isInReach) {
     vec3 along = smear.xyz / stretch;
-    film = splatShape(id, flatOffset, along, cross(facing, along), size, pixel / radius);
+    vec3 across = cross(facing, along);
+    vec3 flatOffset = unfold(offset, facing, normal, turn);
+    vec2 place = vec2(dot(flatOffset, along), dot(flatOffset, across)) / size;
+    film = splatShape(id, place, along, across, pixel / radius);
+    if (film.depth > 0.0 && film.depth < LEVEL) {
+      vec4 joins = texelFetch(uSplats, texelAt(texel + 4), 0);
+      float since = smoothstep(0.0, JOIN_TIME, uTime - joins.z);
+      float share = mix(joined(place, uint(joins.y)), joined(place, uint(joins.x)), since);
+      film.flatness = share * (1.0 - smoothstep(0.7 * LEVEL, LEVEL, film.depth));
+    }
   }
   if (isUnderDrips) {
     vec3 side = normalize(vec3(facing.z, 0.0, -facing.x));
@@ -309,17 +344,25 @@ void lay(inout Coat coat, int id, vec3 normal, float pixel) {
 
   film.depth -= 2.0 * DEPTH_RANGE * (1.0 - smoothstep(WRAPS_TO, WRAPS_FROM, turn));
   float edge = clamp(pixel / radius, 1e-4, DEPTH_RANGE);
-  if (film.depth < -max(edge, TUCK)) return;
-  float tint = THIN_TINT * (1.0 - film.thickness);
-  vec3 paint = paintOf(front.w - layer + tint);
+  if (film.depth < -max(edge, MERGE)) return;
+  film.lean = foldedLean(film.lean, facing, normal, turn);
+  vec3 paint = paintOf(front.w - layer);
   // Fresh paint that has hit old paint spreads out through it.
   float fresh = smoothstep(0.0, POOL_BLEND, 2.0 * spread * radius - sqrt(distanceSquared));
-  if (fresh < 1.0) paint = mix(paintOf(past.y + tint), paint, fresh);
+  if (fresh < 1.0) paint = mix(paintOf(past.y), paint, fresh);
 
-  float amount = smoothstep(-edge, edge, film.depth) * (1.0 - coat.paint.a);
-  coat.paint += vec4(paint * coat.below, 1.0) * amount;
-  coat.lean += foldedLean(film.lean, facing, normal, turn) * amount;
-  coat.below *= 1.0 - TUCK_SHADE * smoothstep(-TUCK, 0.0, film.depth);
+  // The newest paint is on top, but nothing has a hard edge except the pool as a whole.
+  float melt = max(film.melt, edge);
+  float settled = smoothstep(-melt, melt, film.depth + uneven * film.melt / MELT) + 1e-3;
+  settled *= 1.0 - pool.paint.a;
+  pool.paint += vec4(paint, 1.0) * settled;
+  pool.trace += film.lean * settled;
+
+  // A smooth union: whichever is deeper here has more of a say in how the surface lies.
+  float share = clamp(0.5 + 0.5 * (film.depth - pool.film.depth) / MERGE, 0.0, 1.0);
+  pool.film.depth = mix(pool.film.depth, film.depth, share) + MERGE * share * (1.0 - share);
+  pool.film.lean = mix(pool.film.lean, film.lean * (1.0 - film.flatness), share);
+  pool.film.melt = edge;
 }
 
 /**
@@ -414,13 +457,13 @@ void main() {
   // Look up the cell just in front of the surface, so faces on a cell boundary do not flicker.
   ivec3 cell = ivec3(floor((vRest + vNormal * LOOKUP_LIFT - uGridOrigin) / uCellSize));
   cell = clamp(cell, ivec3(0), uGridSize - 1);
-  int start = (cell.x + uGridSize.x * (cell.y + uGridSize.y * cell.z)) * TEXELS_PER_CELL;
-  uvec4 ids = texelFetch(uCells, texelAt(start), 0);
+  int index = cell.x + uGridSize.x * (cell.y + uGridSize.y * cell.z);
+  int list = int(texelFetch(uCells, texelAt(index), 0).x);
   // Only what is standing still is shaded: falling pieces are where the shadows come from.
   bool isShaded = vGrey == 0.0 && vNormal.y > 0.0 && isBelowAny(vRest.xz);
 
   // Most of what is on screen is plain white, so that is settled before anything slow.
-  if (ids.x == 0u && vGrey == 0.0 && !isShaded && uReveal == 0.0) {
+  if (list == 0 && vGrey == 0.0 && !isShaded && uReveal == 0.0) {
     fragColor = vec4(1.0);
     return;
   }
@@ -430,16 +473,20 @@ void main() {
   float pixel = pixelSize(stepX, stepY);
   vec3 light = lightNormal(normal, stepX, stepY, pixel);
 
-  Coat coat = Coat(vec4(0.0), vec3(0.0), 1.0);
-  for (int i = 0; i < TEXELS_PER_CELL * 4; i++) {
-    if (i > 0 && (i & 3) == 0) ids = texelFetch(uCells, texelAt(start + (i >> 2)), 0);
+  Pool pool = Pool(Film(-1.0, vec3(0.0), 0.0, 0.0), vec4(0.0), vec3(0.0));
+  float uneven = UNEVEN * sin(vRest.x * 9.0 + vRest.y * 5.0) * sin(vRest.z * 8.0 - vRest.y * 6.0);
+  uvec4 ids;
+  for (int i = 0; i < SLOTS && list > 0; i++) {
+    if ((i & 3) == 0) ids = texelFetch(uLists, texelAt((list * SLOTS + i) >> 2), 0);
     uint id = ids[i & 3];
-    if (id == 0u || coat.paint.a > 1.0 - COVERED) break;
-    lay(coat, int(id), normal, pixel);
+    if (id == 0u || (pool.paint.a > 1.0 - COVERED && pool.film.depth > pool.film.melt)) break;
+    lay(pool, int(id), normal, pixel, uneven);
   }
-  if (coat.paint.a > 0.0) {
-    vec3 paint = coat.paint.rgb / coat.paint.a;
-    color = mix(color, lit(paint, light, coat.lean / coat.paint.a), coat.paint.a);
+  if (pool.paint.a > 0.0) {
+    float edge = pool.film.melt;
+    vec3 paint = pool.paint.rgb / pool.paint.a;
+    vec3 lean = mix(pool.film.lean, pool.trace / pool.paint.a, TRACE);
+    color = mix(color, lit(paint, light, lean), smoothstep(-edge, edge, pool.film.depth));
   }
   if (isShaded) color = shadowed(color, vRest, normal, pixel);
 

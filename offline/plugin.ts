@@ -7,7 +7,7 @@ const WORKER = new URL('./serviceWorker.js', import.meta.url);
 /** Publishes a service worker that knows this build's page and every file a player needs. */
 export function offline(): Plugin {
   return {
-    name: 'whiteout-offline',
+    name: 'paintfall-offline',
     apply: 'build',
     // The page is only finished once Vite's own plugins have been over it.
     enforce: 'post',

@@ -2,9 +2,17 @@ import { clamp, smoothstep } from '../core/math.ts';
 import { createRng, type Rng } from '../core/rng.ts';
 import { prefersReducedMotion } from '../render/motionPreference.ts';
 import { paintColor } from '../render/palette.ts';
+import { drawDrip, dripAfter } from './drip.ts';
 import { createSplat, drawSplat, type Splat } from './splat.ts';
 import { drawDoor, drawSmoke } from './titleDoor.ts';
-import { type Box, LINE_HEIGHT, layOutWord, traceLetters, type WordLayout } from './wordmark.ts';
+import {
+  type Box,
+  type DripPlace,
+  LINE_HEIGHT,
+  layOutWord,
+  traceLetters,
+  type WordLayout,
+} from './wordmark.ts';
 
 const MAX_PIXEL_RATIO = 2;
 /** Seconds. After longer than this, such as in a hidden tab, the page picks up where it left off. */
@@ -35,6 +43,8 @@ const POINTER_SPACING = 0.2;
 const HUE_STEP = 0.013;
 
 type Shot = Readonly<{ splat: Splat; firedAt: number }>;
+/** Paint that landed at the very edge of a letter, and is on its way over it. */
+type RunningPaint = Readonly<{ place: DripPlace; shot: Shot }>;
 
 /**
  * The title page. The word is there from the start, white on white; what shows it is paint, thrown
@@ -43,7 +53,8 @@ type Shot = Readonly<{ splat: Splat; firedAt: number }>;
 export class TitlePage {
   readonly #canvas: HTMLCanvasElement;
   readonly #heading: HTMLElement;
-  readonly #rng = createRng(11);
+  /** Chosen by eye, for a first burst by which every letter can be read. */
+  readonly #rng = createRng(19);
   /** Paint that has dried, as big as the word. It lands everywhere; only the letters show it. */
   readonly #dry = createLayer();
   readonly #wet = createLayer();
@@ -54,6 +65,7 @@ export class TitlePage {
   #letters = new Path2D();
   #solid = new Path2D();
   #shots: Shot[] = [];
+  #running: RunningPaint[] = [];
   #hue = OPENING.firstHue;
   #lastPointer: Readonly<{ x: number; y: number }> | null = null;
   #time = 0;
@@ -149,7 +161,7 @@ export class TitlePage {
 
   /** Works along the word letter by letter, as anyone would, and not neatly. */
   #fireOpening(startAt = prefersReducedMotion ? LONG_AGO : 0): void {
-    const { letters, capHeight } = this.#word;
+    const { letters, capHeight, drips } = this.#word;
     const { delay, interval, firstHue, hueRange, columnsPerCap, rows } = OPENING;
     const spots = letters.flatMap((letter) => {
       const columns = Math.round(letter.width * columnsPerCap);
@@ -162,6 +174,14 @@ export class TitlePage {
       this.#hue = firstHue + (hueRange * i) / spots.length;
       this.#fire(x * capHeight, y * capHeight, startAt + this.#time + delay + i * interval);
     });
+    const finishedAt = startAt + this.#time + delay + spots.length * interval;
+    this.#running = drips.map((place, i) => {
+      // The same colour as the rest of its letter.
+      this.#hue = firstHue + (hueRange * (place.letter + 0.5)) / letters.length;
+      const firedAt = finishedAt + i * interval;
+      return { place, shot: this.#fire(place.x * capHeight, (place.y - 0.1) * capHeight, firedAt) };
+    });
+    this.#hue = firstHue + hueRange;
   }
 
   #follow({ clientX, clientY, target }: PointerEvent): void {
@@ -177,7 +197,7 @@ export class TitlePage {
     this.#fire(at.x, at.y, this.#time);
   }
 
-  #fire(x: number, y: number, firedAt: number): void {
+  #fire(x: number, y: number, firedAt: number): Shot {
     const colour = paintColor(this.#hue % 1);
     const splat = createSplat(
       {
@@ -189,8 +209,10 @@ export class TitlePage {
       },
       this.#rng.range(1, 1e6),
     );
-    this.#shots.push({ splat, firedAt });
+    const shot = { splat, firedAt };
+    this.#shots.push(shot);
     this.#isSettled = false;
+    return shot;
   }
 
   #draw(): void {
@@ -208,6 +230,7 @@ export class TitlePage {
     drawSmoke(context, this.door, prefersReducedMotion ? 0 : this.#time);
     drawDoor(context, this.door);
     context.translate(x, y);
+    this.#drawDrips(context);
     this.#drawBalls(context);
   }
 
@@ -245,6 +268,17 @@ export class TitlePage {
     this.#side.globalCompositeOperation = 'destination-in';
     this.#side.fillStyle = '#000';
     this.#side.fill(this.#solid);
+  }
+
+  #drawDrips(context: CanvasRenderingContext2D): void {
+    const { capHeight } = this.#word;
+    for (const { place, shot } of this.#running) {
+      const { colour, rimColour } = shot.splat;
+      const sheds = place.sheds && !prefersReducedMotion;
+      const drip = dripAfter(this.#age(shot), place.length, sheds);
+      const [x, y] = [place.x * capHeight, place.y * capHeight];
+      drawDrip(context, { x, y, capHeight, colour, rimColour }, drip);
+    }
   }
 
   /** Balls of paint shrink as they fly away from the viewer. Those that miss the word are lost. */

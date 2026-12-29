@@ -1,6 +1,8 @@
 import { type Comfort, parseComfort } from '../core/comfort.ts';
 
-const KEY = 'whiteout.comfort';
+const KEY = 'paintfall.comfort';
+/** From when the game was called something else. Nobody should have to choose again. */
+const OLD_KEY = 'whiteout.comfort';
 
 /**
  * Shows the player's choice of comfort, tells `onChange` of it now and whenever it changes, and
@@ -20,7 +22,7 @@ export function offerComfort(choices: HTMLElement, onChange: (comfort: Comfort) 
 
 function recall(): Comfort {
   try {
-    return parseComfort(localStorage.getItem(KEY));
+    return parseComfort(localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY));
   } catch {
     return 'off';
   }

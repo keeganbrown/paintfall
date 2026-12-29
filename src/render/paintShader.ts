@@ -114,11 +114,11 @@ const float POOL_BLEND = 0.1;
  */
 const float MERGE = 0.06;
 /** Colours melt into each other this far to either side of an edge, give or take, but less for drips. */
-const float MELT = 0.014;
-const float DRIP_MELT = 0.01;
+const float MELT = 0.004;
+const float DRIP_MELT = 0.003;
 const float UNEVEN = 0.03;
 /** How much of the relief of each splat still shows where they have run together. */
-const float TRACE = 0.22;
+const float TRACE = 0.45;
 /** Lips are over, and paint is level, this far inside. */
 const float LEVEL = 0.21;
 /** Places around a splat for which the store says whether it has joined another there. */

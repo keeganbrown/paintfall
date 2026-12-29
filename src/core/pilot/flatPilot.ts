@@ -18,7 +18,7 @@ import {
   vec3,
   ZERO,
 } from '../math.ts';
-import type { BodyInput, HandInput, HandName } from '../player/bodyInput.ts';
+import { type BodyInput, type HandInput, type HandName, sideOf } from '../player/bodyInput.ts';
 import type { Player } from '../player/player.ts';
 import { raycast, type Surface } from '../terrain/surface.ts';
 import { aimAt, Marksman } from './marksman.ts';
@@ -70,7 +70,6 @@ const REACH_UP = 0.25;
 const STANDABLE_SLOPE = 0.7;
 
 const otherHand = (hand: HandName): HandName => (hand === 'left' ? 'right' : 'left');
-const sideOf = (hand: HandName): number => (hand === 'left' ? -1 : 1);
 
 /**
  * Plays the VR game from a flat screen by puppeteering a virtual body: hands reach for walls and

@@ -22,7 +22,7 @@ import {
   yawOf,
   ZERO,
 } from '../../core/math.ts';
-import { type BodyInput, HAND_NAMES, type HandName } from '../../core/player/bodyInput.ts';
+import { type BodyInput, HAND_NAMES, type HandName, sideOf } from '../../core/player/bodyInput.ts';
 import type { Gait } from '../../core/player/gait.ts';
 import { type Player, toWorld } from '../../core/player/player.ts';
 import { GLIDE_SPEED } from '../../core/player/tuning.ts';
@@ -48,7 +48,6 @@ import {
   NO_HANDOVER,
   placeInVr,
   placeOnFlat,
-  sideOf,
   uprightness,
 } from '../../core/show/handPlacement.ts';
 import { drawShot, FULL_HOPPER, type Hopper, stepHopper } from '../../core/show/hopper.ts';

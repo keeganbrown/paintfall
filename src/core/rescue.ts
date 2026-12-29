@@ -24,7 +24,7 @@ const FORGETS_AT = 0.25;
 /** Metres per second at which a climber is pulling themselves along. */
 const STIRRING = 0.1;
 
-export type Struggle = Readonly<{
+type Struggle = Readonly<{
   /** Where the head was when they last got somewhere. */
   since: Vec3;
   /** Seconds spent trying to leave it. */
@@ -42,7 +42,7 @@ function isTrying(player: Player, input: BodyInput): boolean {
   return isWalking(input) || input.jump || isReaching || isPulling;
 }
 
-export function stepStruggle(
+function stepStruggle(
   struggle: Struggle | null,
   player: Player,
   input: BodyInput,
@@ -108,7 +108,7 @@ const LOOK_EVERY = 20;
 const STALLED = 0.15;
 
 /** Tries out everything a person might do, a few steps at a time, on a copy of them. */
-export class WaysOut {
+class WaysOut {
   readonly #terrain: Terrain;
   readonly #start: Player;
   readonly #from: Vec3;

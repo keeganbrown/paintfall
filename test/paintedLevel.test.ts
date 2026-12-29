@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest';
 import { generateLevel } from '../src/core/level/level.ts';
 import { addScaled, dot, length, normalize, sub, type Vec3, vec3 } from '../src/core/math.ts';
+import { LOOKUP_LIFT, type Mark } from '../src/core/paint/mark.ts';
 import { isInBody, unfold } from '../src/core/paint/splatShape.ts';
-import { LOOKUP_LIFT, type Mark, SplatStore } from '../src/core/paint/splatStore.ts';
+import { SplatStore } from '../src/core/paint/splatStore.ts';
 import { createRng } from '../src/core/rng.ts';
 import { broadNormal, nearestOf, raycast, Terrain } from '../src/core/terrain/surface.ts';
 

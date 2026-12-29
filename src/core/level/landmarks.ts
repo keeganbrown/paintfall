@@ -128,7 +128,7 @@ export function buildSummit(rng: Rng, base: Vec3, height: number): Landmark {
 }
 
 /** Clear height inside the shelter. Nothing that lands on its roof comes down anywhere near as far as a head. */
-export const SHELTER_HEADROOM = 3.2;
+const SHELTER_HEADROOM = 3.2;
 const SHELTER = {
   /** From the middle to each column, across and along. */
   column: 2.05,

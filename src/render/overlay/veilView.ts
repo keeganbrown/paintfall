@@ -13,6 +13,7 @@ import type { Veil } from '../../core/veil.ts';
 import { prefersReducedMotion } from '../motionPreference.ts';
 import { paintAllRound } from '../paintAllRound.ts';
 import { INK } from '../palette.ts';
+import { SMOOTH_NOISE } from '../smoothNoise.ts';
 
 const RADIUS = 1;
 /** Over the world and the player's hands, but under the level text. */
@@ -55,23 +56,7 @@ export class VeilView {
 }
 
 const fingersShader = /* glsl */ `
-float hash(vec3 p) {
-  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
-  p += dot(p, p.yxz + 33.33);
-  return fract((p.x + p.y) * p.z);
-}
-
-float noise(vec3 p) {
-  vec3 i = floor(p);
-  vec3 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  vec2 e = vec2(0.0, 1.0);
-  return mix(
-    mix(mix(hash(i + e.xxx), hash(i + e.yxx), f.x), mix(hash(i + e.xyx), hash(i + e.yyx), f.x), f.y),
-    mix(mix(hash(i + e.xxy), hash(i + e.yxy), f.x), mix(hash(i + e.xyy), hash(i + e.yyy), f.x), f.y),
-    f.z
-  );
-}
+${SMOOTH_NOISE}
 
 /** From 0 to 1: ink spreading in water, in fingers that split into finer ones. */
 float shadeAt(vec3 p) {

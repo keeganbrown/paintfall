@@ -1,11 +1,9 @@
+import { JOINS } from '../../core/paint/joins.ts';
+import { DRIP_REACH, DRIP_STEEPNESS, LOOKUP_LIFT } from '../../core/paint/mark.ts';
 import { ATLAS_SIZE, DEPTH_RANGE, SHAPE_COUNT, SLOPE_RANGE } from '../../core/paint/splatRelief.ts';
 import { SHAPE_REACH } from '../../core/paint/splatShape.ts';
 import {
-  DRIP_REACH,
-  DRIP_STEEPNESS,
   FLOATS_PER_SPLAT,
-  JOINS,
-  LOOKUP_LIFT,
   SLOTS_PER_CELL,
   SPREAD_TIME,
   TEXTURE_WIDTH,

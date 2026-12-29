@@ -1,7 +1,7 @@
 import { type Bone, Color, Group, Skeleton, SkinnedMesh } from 'three';
 import type { HandName } from '../../core/player/bodyInput.ts';
+import { sideOf } from '../../core/player/bodyInput.ts';
 import type { Fingers } from '../../core/show/fingers.ts';
-import { sideOf } from '../../core/show/handPlacement.ts';
 import { InkMaterial } from '../inkMaterial.ts';
 import { bodyModels } from './bodyModels.ts';
 import { createHandBones, type HandBones } from './handBones.ts';

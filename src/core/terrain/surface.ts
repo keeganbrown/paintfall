@@ -201,7 +201,7 @@ export class Terrain implements Surface {
 }
 
 /** Whether a point is nearer than `distance` to a solid's bounds, or inside them. */
-export function isWithin(distance: number, { x, y, z }: Vec3, { min, max }: Bounds): boolean {
+function isWithin(distance: number, { x, y, z }: Vec3, { min, max }: Bounds): boolean {
   if (distance <= 0)
     return x > min.x && x < max.x && y > min.y && y < max.y && z > min.z && z < max.z;
   const dx = Math.max(min.x - x, 0, x - max.x);

@@ -3,6 +3,9 @@ import { IDENTITY, type Quat, type Vec3, vec3, ZERO } from '../math.ts';
 export type HandName = 'left' | 'right';
 export const HAND_NAMES: readonly HandName[] = ['left', 'right'];
 
+/** Which way is outward for a hand: -1 for left, which is toward -x, and 1 for right. */
+export const sideOf = (hand: HandName): number => (hand === 'left' ? -1 : 1);
+
 /** A pose in tracking space: relative to the player's floor origin, before rig position and yaw. */
 export type Pose = Readonly<{ position: Vec3; orientation: Quat }>;
 

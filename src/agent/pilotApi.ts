@@ -26,7 +26,7 @@ import {
 } from '../core/player/bodyInput.ts';
 import { headPosition, toWorld } from '../core/player/player.ts';
 import { dangerTo } from '../core/senses.ts';
-import { heightOf } from '../core/sky/skyfall.ts';
+import { heightOf } from '../core/sky/drop.ts';
 import { raycast } from '../core/terrain/surface.ts';
 import type { EmulatedHeadset } from './emulatedHeadset.ts';
 

@@ -5,7 +5,7 @@ import { type Vec3, vec3 } from '../src/core/math.ts';
 import { RESTING_INPUT } from '../src/core/player/bodyInput.ts';
 import { spawnPlayer, stepPlayer } from '../src/core/player/player.ts';
 import { createRng } from '../src/core/rng.ts';
-import { endangers, HIT_MARGIN } from '../src/core/sky/skyfall.ts';
+import { endangers, HIT_MARGIN } from '../src/core/sky/drop.ts';
 import { footprintDistance, footprintsOf } from '../src/core/terrain/footprint.ts';
 import { solidBottom } from '../src/core/terrain/heights.ts';
 import { mergeBounds, type Solid, solidBounds } from '../src/core/terrain/solids.ts';

@@ -25,7 +25,7 @@ import { eyeRise, type Gait, STANDING, stepGait } from './core/player/gait.ts';
 import { headPosition, toWorld } from './core/player/player.ts';
 import { type Cue, Senses } from './core/senses.ts';
 import { easeFooting, type Footing, LEVEL } from './core/show/footing.ts';
-import { shadowStrength } from './core/sky/skyfall.ts';
+import { shadowStrength } from './core/sky/drop.ts';
 import { type Veil, veilOver } from './core/veil.ts';
 import { Haptics } from './input/haptics.ts';
 import { hasControllers, VrInput } from './input/vrInput.ts';

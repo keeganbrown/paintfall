@@ -10,7 +10,7 @@ import {
   vec3,
 } from '../math.ts';
 import type { Rng } from '../rng.ts';
-import type { Drop } from '../sky/skyfall.ts';
+import type { Drop } from '../sky/drop.ts';
 import { type Footprint, footprintsOf } from '../terrain/footprint.ts';
 import { mergeBounds, solidBounds } from '../terrain/solids.ts';
 import type { Particle } from './particles.ts';

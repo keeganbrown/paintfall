@@ -19,7 +19,8 @@ import {
   type SplatStore,
   TEXTURE_WIDTH,
 } from '../../core/paint/splatStore.ts';
-import { type Drop, heightOf, type Skyfall } from '../../core/sky/skyfall.ts';
+import { type Drop, heightOf } from '../../core/sky/drop.ts';
+import type { Skyfall } from '../../core/sky/skyfall.ts';
 import { createPaletteTexture } from '../palette.ts';
 import { type LevelMesh, PERMANENT } from './levelMesh.ts';
 import { paintFragmentShader, paintVertexShader } from './paintShader.ts';

@@ -1,5 +1,5 @@
 import { Vector4 } from 'three';
-import { type Drop, heightOf, shadowStrength } from '../../core/sky/skyfall.ts';
+import { type Drop, heightOf, shadowStrength } from '../../core/sky/drop.ts';
 import { type Footprint, footprintsOf, reachOf } from '../../core/terrain/footprint.ts';
 
 /** Pieces that can cast a shadow at once, and the parts they can have between them. */

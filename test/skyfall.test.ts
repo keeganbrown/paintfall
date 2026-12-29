@@ -2,13 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { generateLevel, type Level } from '../src/core/level/level.ts';
 import { findRest, type Island, looksHopeless } from '../src/core/level/placement.ts';
 import { add, distanceBetween, sub, UP, type Vec3, vec3, ZERO } from '../src/core/math.ts';
-import {
-  type Drop,
-  endangers,
-  heightOf,
-  Skyfall,
-  shadowStrength,
-} from '../src/core/sky/skyfall.ts';
+import { type Drop, endangers, heightOf, shadowStrength } from '../src/core/sky/drop.ts';
+import { Skyfall } from '../src/core/sky/skyfall.ts';
 import { solidBottom } from '../src/core/terrain/heights.ts';
 import { moveSolid, type Solid, solidBounds, solidDistance } from '../src/core/terrain/solids.ts';
 import { createSurface, Terrain } from '../src/core/terrain/surface.ts';

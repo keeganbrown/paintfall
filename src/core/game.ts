@@ -23,7 +23,8 @@ import { type BodyInput, HAND_NAMES, type HandName } from './player/bodyInput.ts
 import { headPosition, type Player, spawnPlayer, stepPlayer, toWorld } from './player/player.ts';
 import { Lookout, nearestSafeSpot, RESCUE } from './rescue.ts';
 import { createRng, type Rng } from './rng.ts';
-import { type Drop, Skyfall } from './sky/skyfall.ts';
+import type { Drop } from './sky/drop.ts';
+import { Skyfall } from './sky/skyfall.ts';
 import type { Hunter } from './swarm/hunter.ts';
 import { type Burst, Swarm } from './swarm/swarm.ts';
 import type { Terrain } from './terrain/surface.ts';

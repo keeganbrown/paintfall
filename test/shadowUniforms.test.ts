@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { buildKind, type Kind } from '../src/core/level/pieces.ts';
 import { vec3 } from '../src/core/math.ts';
 import { createRng } from '../src/core/rng.ts';
-import type { Drop } from '../src/core/sky/skyfall.ts';
+import type { Drop } from '../src/core/sky/drop.ts';
 import { footprintsOf } from '../src/core/terrain/footprint.ts';
 import { ShadowUniforms } from '../src/render/world/shadowUniforms.ts';
 

@@ -70,14 +70,13 @@ it('a fluted column feels further away the further back someone stands', () => {
   // Any dip on the way out would be a ledge in the air that could hold them.
   for (const flutes of [8, 12, 20]) {
     for (let angle = 0; angle < 2 * Math.PI; angle += 0.013) {
-      let last = Number.NEGATIVE_INFINITY;
+      let [furthest, deepestDip] = [Number.NEGATIVE_INFINITY, 0];
       for (let out = 0.8; out < 2.5; out += 0.005) {
         const gap = flutedDistance(out * Math.cos(angle), out * Math.sin(angle), 1, flutes);
-        expect(gap, `${flutes} flutes, at ${angle}, ${out} out`).toBeGreaterThanOrEqual(
-          last - 1e-9,
-        );
-        last = Math.max(last, gap);
+        furthest = Math.max(furthest, gap);
+        deepestDip = Math.max(deepestDip, furthest - gap);
       }
+      expect(deepestDip, `${flutes} flutes, at ${angle}`).toBeLessThanOrEqual(1e-9);
     }
   }
 });

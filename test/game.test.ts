@@ -66,10 +66,15 @@ describe('painting', () => {
   });
 });
 
-function play(game: Game, controls: (t: number) => FlatControls, seconds: number): GameEvent[] {
+function play(
+  game: Game,
+  controls: (t: number) => FlatControls,
+  seconds: number,
+  until: GameEvent['type'] | null = null,
+): GameEvent[] {
   const pilot = new FlatPilot();
   const events: GameEvent[] = [];
-  for (let t = 0; t < seconds; t += DT) {
+  for (let t = 0; t < seconds && !events.some(({ type }) => type === until); t += DT) {
     events.push(...game.step(pilot.pose(controls(t), game.player, game.surface, DT), DT));
   }
   return events;
@@ -89,11 +94,10 @@ describe('the falling sky', () => {
       // Loiter in the middle of the first island.
       const walk = { ...IDLE_CONTROLS, moveY: 1 };
       play(game, () => walk, 2.5);
-      for (const event of play(game, () => IDLE_CONTROLS, 90)) {
+      for (const event of play(game, () => IDLE_CONTROLS, 20, 'died')) {
         if (event.type !== 'died') continue;
         causes.add(event.cause);
         expect(event.level).toBe(9);
-        break;
       }
       if (causes.has('crushed')) {
         expect(game.journey.death).toEqual({ level: 9, cause: 'crushed' });

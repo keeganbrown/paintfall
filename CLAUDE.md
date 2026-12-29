@@ -134,12 +134,16 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   The glove is sculpted as a distance field (`render/handSculpt.ts`) and meshed once at page load by
   `render/sculpt.ts`; its fingers are splayed in the sculpt so that they do not fuse. Everything black
   shares one shader (`render/inkMaterial.ts`), which reflects an imagined studio to show its shape.
-- **Paint** (`core/paint/splatStore.ts`, `render/paintShader.ts`): splats are listed per 2 m cell in
-  a texture, newest first, at the position they have once their piece has landed, so paint falls with
-  it. Each pixel goes down the list for its own cell until it is covered, so short lists are fast
-  lists: the store forgets a splat once all of it is hidden under newer paint. It must be all of it, as a
-  splat folds onto whatever is near; `test/paintedLevel.test.ts` checks that nothing goes missing. The
-  store's array layout and the shader's indexing must change together, as must `unfold` in the two.
+- **Paint** (`core/paint/splatStore.ts`, `render/paintShader.ts`): space is divided into 1 m cells, and
+  each with paint in it has a list of the splats that reach it, newest first, at the position they have
+  once their piece has landed, so paint falls with it. Each pixel goes down the list for its own cell
+  until it is covered, so short lists are fast lists: the store forgets a splat once all of it is hidden
+  under newer paint. It must be all of it, as a splat folds onto whatever is near;
+  `test/paintedLevel.test.ts` checks that nothing goes missing. The store's array layout and the shader's
+  indexing must change together, as must `unfold` in the two.
+- **Splats run together**, with a shiny lip only around the outside of them all. A pixel cannot afford to
+  look for paint under every lip (it cost a quarter more on a heavily painted wall), so the store works
+  out where each splat has joined others (`joinsOf`), and the shader lets go of the lip there.
 - **Each splat knows which pieces it is on** (`core/paint/layers.ts`): the falling piece it hit, or
   everything that stood there at the time, never what lands later. This relies on pieces landing in the
   order they fall.

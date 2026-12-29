@@ -58,17 +58,16 @@ describe('the pictures of splats that shaders look up', () => {
   const texelAt = (picture: number, x: number, y: number) => {
     const texel = (v: number) => Math.floor(((v / SHAPE_REACH + 1) / 2) * ATLAS_SIZE);
     const start = 4 * ((picture * ATLAS_SIZE + texel(y)) * ATLAS_SIZE + texel(x));
-    const [depth, slopeX, slopeY, thickness] = pictures.subarray(start, start + 4);
-    return { depth, slopeX, slopeY, thickness };
+    const [depth, slopeX, slopeY] = pictures.subarray(start, start + 4);
+    return { depth, slopeX, slopeY };
   };
 
-  it('are of thick paint in the middle, and of nothing at all around it', () => {
+  it('are of paint in the middle, and of nothing at all around it', () => {
     for (let i = 0; i < SHAPE_COUNT; i++) {
       const middle = texelAt(i, 0, 0);
       expect(middle.depth).toBe(255);
-      expect(middle.thickness).toBeGreaterThan(150);
       const corner = texelAt(i, -0.99 * SHAPE_REACH, -0.99 * SHAPE_REACH);
-      expect(corner).toEqual({ depth: 1, slopeX: FLAT, slopeY: FLAT, thickness: 0 });
+      expect(corner).toEqual({ depth: 1, slopeX: FLAT, slopeY: FLAT });
     }
   });
 

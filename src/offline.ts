@@ -4,7 +4,7 @@
  */
 const isForAgent = new URLSearchParams(location.search).has('agent');
 
-/** The folder the game was in when it had another name. Nothing is published there any more. */
+/** The folder the game was in when it had another name. All that belongs there now is a way here. */
 const OLD_FOLDER = '/whiteout/';
 
 /** Sends away the worker that kept the game there, so that nobody goes on being shown the old one. */

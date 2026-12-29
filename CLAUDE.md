@@ -34,7 +34,8 @@ how to get it in front of Meta Quest players, and what is ready for that.
   merely removing it leaves it with whoever has it. Development and agents never use it.
 - **The game used to be called Whiteout**, and lived in `/whiteout/` on the same site. The new page and its
   worker clear away what browsers kept from there, and take over the comfort setting. That is the only
-  reason for the old name to be anywhere in here.
+  reason for the old name to be anywhere in here. GitHub does not forward the address of a site whose
+  repository is renamed: a page in a repository with the old name has to do it.
 - **`public/privacy.html` makes promises**: no accounts, no analytics, nothing sent. If the game ever stores
   or requests anything new, change that page first.
 - **The public address is written out** in `index.html`, `public/privacy.html`, `e2e/site.spec.ts` and `docs/`, as

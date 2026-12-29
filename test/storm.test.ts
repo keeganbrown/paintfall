@@ -35,22 +35,19 @@ describe('levels past the tenth', () => {
   /** The first level at which something is worse than it was at the tenth. */
   const beginningOf = (measure: (number: number) => number): number => {
     let number = 11;
-    while (measure(number) <= measure(10)) number++;
+    while (number < 100 && measure(number) <= measure(10)) number++;
     return number;
   };
   const volleys = (number: number): number => stormOf(number).volleyShare;
   const chasms = (number: number): number => landscapeOf(number).chasm;
   const leading = (number: number): number => stormOf(number).ledShare;
   const narrowness = (number: number): number => -landscapeOf(number).breadth;
-  // Falls get a little faster with every level, so look for where that picks up.
-  const haste = (number: number): number => {
-    const quickening = (n: number): number => 1 - stormOf(n + 1).fallTime / stormOf(n).fallTime;
-    return Math.max(0, quickening(number - 1) - quickening(number - 2) - 0.005);
-  };
+  // Everything falls a little faster with every level, but only once it hurries are there fewer pieces.
+  const haste = (number: number): number => -stormOf(number).pieces;
   const giants = (number: number): number => stormOf(number).hugeShare;
 
   it('get worse in one new way after another', () => {
-    const troubles = [volleys, chasms, leading, narrowness, haste, giants];
+    const troubles = [volleys, chasms, narrowness, haste, leading, giants];
     expect(troubles.map(beginningOf)).toEqual([11, 13, 15, 17, 19, 21]);
   });
 

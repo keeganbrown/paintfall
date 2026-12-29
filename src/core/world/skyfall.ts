@@ -510,7 +510,11 @@ export class Skyfall {
     const isLed = ledShare > 0 && this.#rng.next() < ledShare;
     const target = addScaled(origin, velocity, isLed ? fallTime : this.#rng.next() * fallTime);
     const aimRadius = this.#storm.aimRadius * (isLed ? LED_CLOSER : 1);
-    const beneath = islands.find((island) => isOver(island, origin));
+    // Those that are led can wait on the far side of a chasm for someone who is about to get there.
+    const landfall = vec3(target.x, origin.y, target.z);
+    const beneath =
+      islands.find((island) => isOver(island, origin)) ??
+      (isLed ? islands.find((island) => isOver(island, landfall)) : undefined);
     if (!beneath || this.#aimedAttemptsLeft === 0) {
       const island = this.#rng.pick(islands);
       const { x, z } = spotOn(this.#rng, island);

@@ -73,9 +73,10 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   climb; `Skyfall.targets` adds what is falling, for paint to hit. How often, how fast and how well
   aimed they are is all set by one curve in `storm.ts`, which gets harder with every level. Past level
   10 a new kind of trouble begins every other level: volleys in a row across the way ahead (11), wider
-  chasms and taller towers (13), pieces led to where someone is going (15), narrower islands (17), faster
-  and thicker falls of fewer pieces, so that the swarm comes sooner (19), and more giants
-  (21). No more than ten are ever in the air, so that all have shadows. If you change any of it, survey
+  chasms and taller towers (13), narrower islands (15), faster, thicker and closer falls of fewer pieces,
+  so that the swarm comes sooner (17), pieces led to where someone is going, even across a chasm (19), and
+  more giants (21). Chasms and islands change only a little, as people are safe over a chasm and pieces
+  find no footing on a small island: much more made the highest levels easier. No more than ten are ever in the air, so that all have shadows. If you change any of it, survey
   the autopilot. Where they may land is in `placement.ts`, which keeps the start, launch tower tops and exit clear so that a
   level can always be finished, and leaves no low gaps beside landmarks for climbers to get wedged in.
   Several pieces are ready at once, and whichever fits the next spot goes first, so shapes do not fall
@@ -235,8 +236,8 @@ npm run pilot -- --vr --seed 3 \
   `state().journey` says how far the run has got and how the last one ended (`death`).
 - `pilot.autopilot()` plays toward the exit by itself in either mode. It is good for reaching a
   later point quickly. It dodges what it can, at once, but still gets through level 10 on only about 70%
-  of its tries, level 20 on 30% and level 30 on 5%, so its failing does not prove that a level is
-  impossible. Made to take 0.6 s to react, as people do, it gets through 50%, 11% and 1.5%, which is what
+  of its tries, level 20 on 30% and level 30 on 4%, so its failing does not prove that a level is
+  impossible. Made to take 0.6 s to react, as people do, it gets through 50%, 9% and under 1%, which is what
   the levels are tuned by.
 
 ## Testing

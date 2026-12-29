@@ -59,8 +59,8 @@ const EYE_MARGIN = 1.3;
 /** Getting to a scene takes minutes at full size. */
 const PLAYED_SMALLER = 8;
 
-/** Seconds for the opening burst to land, spread and run. */
-const OPENING = 6;
+/** Milliseconds for the title page to be drawn, however slow the machine. */
+const SETTLED = 1500;
 
 function cover(
   path: string,
@@ -98,6 +98,8 @@ async function makeCover(browser: Browser, site: string, cover: Cover): Promise<
   const page = await browser.newPage({
     viewport: { width: width / density, height: height / density },
     deviceScaleFactor: density,
+    // The paint has then landed and run already, so that the picture is the same every time.
+    reducedMotion: 'reduce',
   });
   const style = `<style>
     #menu > :not(#title-paint, #title) { display: none !important }
@@ -109,7 +111,7 @@ async function makeCover(browser: Browser, site: string, cover: Cover): Promise<
     await route.fulfill({ contentType: 'text/html', body: html.replace('</head>', `${style}$&`) });
   });
   await page.goto(site);
-  await page.waitForTimeout(OPENING * 1000);
+  await page.waitForTimeout(SETTLED);
   await save(path, await page.screenshot());
   await page.close();
 }

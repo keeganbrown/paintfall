@@ -1,9 +1,9 @@
 import { rm } from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
-import { buildRelease, FOLDER, PublishedSite } from './publishedSite.ts';
+import { buildRelease, FOLDER, OLD_FOLDER, PublishedSite } from './publishedSite.ts';
 
 /** Where the site lives once published. Pages elsewhere can only point at it with this. */
-const PUBLIC_ADDRESS = 'https://keeganbrown.github.io/whiteout/';
+const PUBLIC_ADDRESS = 'https://keeganbrown.github.io/paintfall/';
 
 type Picture = Readonly<{ src: string; sizes: string }>;
 type Icon = Picture & Readonly<{ purpose: string }>;
@@ -145,6 +145,40 @@ test('what is kept for offline is one whole release or the other', async ({ page
   }).toPass();
   await isReadyToPlay(later);
   expect(await later.evaluate(() => caches.keys())).toHaveLength(1);
+});
+
+test('someone who played under the old name keeps their settings, and nothing else', async ({
+  page,
+}) => {
+  await site.close();
+  site = await PublishedSite.open(first, OLD_FOLDER);
+  const oldAddress = site.url;
+  await visit(page);
+  // This release has the new name, so it has to be told to leave what the old ones left.
+  await page.evaluate(async () => {
+    const kept = await caches.open('whiteout-0123456789ab');
+    await kept.put(location.href, new Response('The old game'));
+    localStorage.setItem('whiteout.comfort', 'strong');
+  });
+
+  site.moveTo(FOLDER);
+  // Browsers may show again, for ten minutes, exactly what they were shown before.
+  expect((await page.goto(`${oldAddress}?seed=2`))?.status()).toBe(404);
+  await visit(page);
+  await expect(page.locator('[name="comfort"][value="strong"]')).toBeChecked();
+  const kept = () => page.evaluate(() => caches.keys());
+  await expect.poll(async () => (await kept()).filter((name) => /whiteout/.test(name))).toEqual([]);
+  const scopes = () =>
+    page.evaluate(async () => {
+      const workers = await navigator.serviceWorker.getRegistrations();
+      return workers.map(({ scope }) => new URL(scope).pathname);
+    });
+  await expect.poll(scopes).toEqual([FOLDER]);
+
+  // What was cleared away was only the old: the game still starts without a connection.
+  await site.close();
+  await page.goto(`${site.url}?seed=3`);
+  await isReadyToPlay(page);
 });
 
 test('agents always get the site itself', async ({ page }) => {

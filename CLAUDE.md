@@ -1,4 +1,4 @@
-# Whiteout
+# Paintfall
 
 A WebXR game. The player starts in an all-white world where only the exit is visible, and finds the
 way by shooting paint at it, climbing it, and gliding over it. Also playable on a flat screen.
@@ -21,7 +21,7 @@ way by shooting paint at it, climbing it, and gliding over it. Also playable on 
 
 ## Publishing
 
-Merging to `main` publishes to <https://keeganbrown.github.io/whiteout/>. `.github/workflows/ci.yml`
+Merging to `main` publishes to <https://keeganbrown.github.io/paintfall/>. `.github/workflows/ci.yml`
 runs lint, types, all tests and the build on every pull request and on `main`, and publishes only if
 they pass on `main`. The site is a static folder; there is no backend. `docs/meta-submission.md` says
 how to get it in front of Meta Quest players, and what is ready for that.
@@ -32,6 +32,10 @@ how to get it in front of Meta Quest players, and what is ready for that.
   time. `e2e/site.spec.ts` builds two releases and moves a player from one to the other: keep it so. To
   withdraw the worker, publish one that deletes its caches and calls `registration.unregister()`;
   merely removing it leaves it with whoever has it. Development and agents never use it.
+- **The game used to be called Whiteout**, and lived in `/whiteout/` on the same site. The new page and its
+  worker clear away what browsers kept from there, and take over the comfort setting. That is the only
+  reason for the old name to be anywhere in here. GitHub does not forward the address of a site whose
+  repository is renamed: a page in a repository with the old name has to do it.
 - **`public/privacy.html` makes promises**: no accounts, no analytics, nothing sent. If the game ever stores
   or requests anything new, change that page first.
 - **The public address is written out** in `index.html`, `public/privacy.html`, `e2e/site.spec.ts` and `docs/`, as

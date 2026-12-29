@@ -3,16 +3,26 @@ import { Game } from '../src/core/game.ts';
 import { generateLevel } from '../src/core/level/level.ts';
 import { distanceBetween } from '../src/core/math.ts';
 import { Autopilot } from '../src/core/pilot/autopilot.ts';
-import { FlatPilot, IDLE_CONTROLS } from '../src/core/pilot/flatPilot.ts';
-import { headPosition, spawnPlayer, stepPlayer } from '../src/core/player/player.ts';
+import { type FlatControls, FlatPilot, IDLE_CONTROLS } from '../src/core/pilot/flatPilot.ts';
+import { headPosition, type Player, spawnPlayer, stepPlayer } from '../src/core/player/player.ts';
 import { Terrain } from '../src/core/terrain/surface.ts';
 
 const DT = 1 / 60;
 
 type Attempt = Readonly<{ game: Game; modes: ReadonlySet<string> }>;
+type Style = (wanted: FlatControls, player: Player) => FlatControls;
+
+const withKeys: Style = (wanted) => wanted;
+/** Without a way to ask to climb, but only to push against things, and to press jump to let go of them. */
+const withThumbs: Style = (wanted, { hold }) => ({
+  ...wanted,
+  climb: false,
+  autoClimb: true,
+  jump: hold !== null && !wanted.climb,
+});
 
 /** Lets the autopilot loose on a level after `delay` seconds, until it gets out, dies or gives up. */
-function attempt(seed: number, number: number, delay: number): Attempt {
+function attempt(seed: number, number: number, delay: number, style: Style): Attempt {
   const game = new Game(seed, number);
   const pilot = new FlatPilot();
   const autopilot = new Autopilot();
@@ -22,7 +32,8 @@ function attempt(seed: number, number: number, delay: number): Attempt {
   }
   const { level } = game;
   while (game.level === level && game.time < 240) {
-    const input = pilot.pose(autopilot.steer(game, DT), game.player, game.surface, DT);
+    const controls = style(autopilot.steer(game, DT), game.player);
+    const input = pilot.pose(controls, game.player, game.surface, DT);
     game.step(input, DT);
     expect(game.surface.distance(headPosition(game.player, input))).toBeGreaterThan(0);
     modes.add(game.player.mode);
@@ -35,16 +46,24 @@ describe('finishing levels', () => {
   const seeds = [...Array.from({ length: 17 }, (_, seed) => seed), 113, 273, 298];
   const cases = seeds.map((seed) => ({ seed, number: 1 + (seed % 5) }));
 
-  it.each(cases)('seed $seed level $number can be completed', ({ seed, number }) => {
+  function finish(seed: number, number: number, style: Style): void {
     // Being crushed is bad luck, not proof of a dead end, so set off again at another moment.
-    let { game, modes } = attempt(seed, number, 0);
+    let { game, modes } = attempt(seed, number, 0, style);
     for (let delay = 1; delay <= 4 && game.journey.death; delay++) {
-      ({ game, modes } = attempt(seed, number, delay));
+      ({ game, modes } = attempt(seed, number, delay, style));
     }
     expect(game.journey).toMatchObject({ cleared: 1, furthest: number + 1, death: null });
     expect(game.journey.metres).toBeGreaterThan(50);
     expect(modes).toContain('climbing');
     expect(modes).toContain('gliding');
+  }
+
+  it.each(cases)('seed $seed level $number can be completed', ({ seed, number }) => {
+    finish(seed, number, withKeys);
+  });
+
+  it.each(cases.slice(0, 10))('seed $seed level $number, on a phone', ({ seed, number }) => {
+    finish(seed, number, withThumbs);
   });
 });
 

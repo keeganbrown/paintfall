@@ -24,6 +24,12 @@ things, are in [CLAUDE.md](../CLAUDE.md). Paths are from `src` unless they say o
 - **On a flat screen paint lands on the crosshair** (`core/pilot/marksman.ts`). `FlatPilot` points its hands
   to allow for where they are, gravity and the player's own speed. That is input, like someone aiming by eye
   in a headset; how paint flies is the same for both.
+- **On a phone climbing needs no button** (`core/pilot/cling.ts`), as thumbs have enough to do. Whoever pushes
+  against a wall, or flies into one, takes hold; they hang there when the stick is let go, stand as soon as
+  there is ground to stand on, and let go when they press jump. While they face the wall the stick goes up it;
+  once they turn away it means what it does on the ground, so that nobody is stuck to what they only brushed
+  against. They lean out round whatever sticks out overhead, if they can reach the edge of it. This too is
+  only input. `test/finishing.test.ts` finishes levels this way.
 - **Nobody can be stuck** (`core/rescue.ts`). `followHead` in `player.ts` keeps a head that has really
   moved, in the player's room, from passing through walls. Someone who stands up where there is no headroom
   is `isStooping`: only their legs collide until they are out. `Skyfall` drops nothing that would shut the

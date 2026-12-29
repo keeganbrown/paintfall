@@ -122,6 +122,7 @@ npm run pilot -- --vr --seed 3 \
 - **To climb:** put a hand within 0.15 m of a surface (`state().hands.right.surfaceDistance`), set
   `grip: true`, then move that hand down.
 - **Flat:** `pilot.hold({ moveY: 1, yaw: 30, climb: true, fire: true, glide: true })`, then `run`.
+  `autoClimb: true` instead of `climb` holds on by itself, as on a phone.
 - `&comfort=strong` (or `light`; `--comfort` in the CLI) turns on the narrowing of the view in VR, and
   `state().narrowed` says how far it has closed.
 - **You cannot see white on white either.** `pilot.reveal()` shades unpainted surfaces,

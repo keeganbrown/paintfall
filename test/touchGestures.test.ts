@@ -46,7 +46,7 @@ it('aims while holding paint, with another finger walking', () => {
   touch.move(1, 100, 200);
   touch.move(2, 650, 300);
   const controls = touch.read();
-  expect(controls).toMatchObject({ fire: true, climb: false, moveY: 1 });
+  expect(controls).toMatchObject({ fire: true, moveY: 1 });
   expect(controls.yaw).toBeGreaterThan(0);
   touch.end(2);
   expect(touch.read()).toMatchObject({ fire: false, moveY: 1 });
@@ -58,4 +58,9 @@ it('jumps and glides with the same button', () => {
   expect(touch.read()).toMatchObject({ jump: true, glide: true });
   touch.releaseAll();
   expect(touch.read()).toMatchObject({ jump: false, glide: false });
+});
+
+it('leaves climbing to the game, as thumbs have enough to do', () => {
+  const touch = new TouchGestures();
+  expect(touch.read()).toMatchObject({ autoClimb: true, climb: false });
 });

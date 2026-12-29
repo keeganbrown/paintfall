@@ -478,11 +478,6 @@ button:focus-visible {
   font-size: 1rem;
 }
 
-.climb {
-  --from-right: 8rem;
-  --from-bottom: 1.25rem;
-}
-
 .jump {
   --from-right: 1.875rem;
   --from-bottom: 8.25rem;

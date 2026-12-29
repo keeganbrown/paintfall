@@ -1,5 +1,5 @@
 import { clamp } from '../core/math.ts';
-import type { FlatControls } from '../core/pilot/flatPilot.ts';
+import { type FlatControls, IDLE_CONTROLS } from '../core/pilot/flatPilot.ts';
 import type { FlatSource } from './flatSource.ts';
 
 const RADIANS_PER_PIXEL = 0.0022;
@@ -53,6 +53,7 @@ export class KeyboardMouse implements FlatSource {
     const held = (...codes: string[]): number => (codes.some((c) => this.#keys.has(c)) ? 1 : 0);
     const isSpaceHeld = held('Space') === 1;
     return {
+      ...IDLE_CONTROLS,
       yaw: this.#yaw,
       pitch: this.#pitch,
       moveX: held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft'),

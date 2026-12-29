@@ -2,7 +2,7 @@ import { clamp } from '../core/math.ts';
 import { type FlatControls, IDLE_CONTROLS } from '../core/pilot/flatPilot.ts';
 
 /** What a finger controls is decided by where it first lands. */
-export type TouchZone = 'stick' | 'look' | 'fire' | 'climb' | 'jump';
+export type TouchZone = 'stick' | 'look' | 'fire' | 'jump';
 
 /** Dragging this many pixels from where the thumb landed is full speed. */
 export const STICK_RADIUS = 50;
@@ -70,7 +70,7 @@ export class TouchGestures {
       moveY: y,
       run: isRunning,
       fire: isHeld('fire'),
-      climb: isHeld('climb'),
+      autoClimb: true,
       jump: isHeld('jump'),
       glide: isHeld('jump'),
     };

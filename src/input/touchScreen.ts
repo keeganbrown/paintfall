@@ -1,7 +1,7 @@
 import type { FlatSource } from './flatSource.ts';
 import { STICK_RADIUS, TouchGestures, type TouchZone } from './touchGestures.ts';
 
-const ZONES: readonly TouchZone[] = ['stick', 'look', 'fire', 'climb', 'jump'];
+const ZONES: readonly TouchZone[] = ['stick', 'look', 'fire', 'jump'];
 
 const zoneOf = (element: HTMLElement): TouchZone | undefined =>
   ZONES.find((zone) => zone === element.dataset.zone);

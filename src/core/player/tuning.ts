@@ -26,5 +26,7 @@ export const MAX_FLING_SPEED = 7.5;
 export const GLIDE_SPEED = 13;
 export const GLIDE_SINK = 1.8;
 export const GLIDE_ACCELERATION = 13;
+/** How quickly wings that open in the middle of a throw take the player off its course, and onto theirs. */
+export const TAKEOVER_ACCELERATION = 40;
 /** Horizontal metres travelled per metre of height lost. */
 export const GLIDE_RATIO = GLIDE_SPEED / GLIDE_SINK;

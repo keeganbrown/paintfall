@@ -195,7 +195,8 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
 - **The title page** (`src/title`) is a canvas of its own. The word is painted by splats that only the
   letters show. `body[data-state]` says which screen is up, and `style.css` arranges the rest.
 - **Movement feel** lives in `core/player/tuning.ts`, including how far letting go of a wall mid-pull
-  throws the player. Launch towers are sized in
+  throws the player. Wings that open during a throw take over from it at once (`Player.isThrown`), but
+  never cut a jump short, as Space does both on a flat screen. Launch towers are sized in
   `core/world/level.ts` for a much shorter glide than those numbers allow.
 
 ## Playing the game as an agent

@@ -42,6 +42,8 @@ Open the address it prints. To play the same world again, add `?seed=` and a num
 | Climb       | Hold right mouse or E, and use W A S D   | Grip near any surface, and pull. Let go to be thrown  |
 | Glide       | Hold Space while falling, steer with A D | Hold your arms out while falling, dip a hand to steer |
 
+Opening your wings in the middle of a throw turns it into flight at once, wherever it was taking you.
+
 ### Running it yourself for a phone
 
 With the phone on the same Wi-Fi as your computer, run `npm run dev:phone` and open the "Network"

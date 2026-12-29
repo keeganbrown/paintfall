@@ -46,6 +46,29 @@ export type Studio = Readonly<{
 const RATE = 32000;
 const FRAME = 1 / 72;
 
+/** Milliseconds. Even without a GPU to spare, nothing here takes half as long as this. */
+const STALLED = 60_000;
+const ATTEMPTS = 3;
+
+/** Once in a while the browser's offline renderer stops for good, whatever it is given to render. */
+async function evaluateDespiteStalls(page: Page, script: string): Promise<unknown> {
+  for (let attempt = 1; ; attempt++) {
+    let timer: NodeJS.Timeout | undefined;
+    const stall = new Promise<'stalled'>((resolve) => {
+      timer = setTimeout(() => resolve('stalled'), STALLED);
+    });
+    const evaluation = page.evaluate(script);
+    // Reloading the page breaks off one that has stalled, which is then no longer of interest.
+    evaluation.catch(() => {});
+    const outcome = await Promise.race([evaluation, stall]);
+    clearTimeout(timer);
+    if (outcome !== 'stalled') return outcome;
+    if (attempt === ATTEMPTS) throw new Error('The offline renderer keeps stalling');
+    console.warn(`The offline renderer stalled on attempt ${attempt}`);
+    await page.reload();
+  }
+}
+
 /** Records `seconds` of whatever `play` sets going. It runs in the page, so it can use only its arguments. */
 export async function record<T>(
   page: Page,
@@ -95,9 +118,12 @@ export async function record<T>(
     return { encoded, log, renderedIn };
   };
   const setup = { seconds, rate: RATE, frame: FRAME };
-  const { encoded, log, renderedIn } = (await page.evaluate(
-    `(${run})(${JSON.stringify(SOURCES)}, ${JSON.stringify(setup)}, ${play}, ${JSON.stringify(argument)})`,
-  )) as { encoded: [string, string]; log: unknown; renderedIn: number };
+  const script = `(${run})(${JSON.stringify(SOURCES)}, ${JSON.stringify(setup)}, ${play}, ${JSON.stringify(argument)})`;
+  const { encoded, log, renderedIn } = (await evaluateDespiteStalls(page, script)) as {
+    encoded: [string, string];
+    log: unknown;
+    renderedIn: number;
+  };
   const decode = (text: string): Float32Array =>
     new Float32Array(new Uint8Array(Buffer.from(text, 'base64')).buffer);
   return { rate: RATE, channels: [decode(encoded[0]), decode(encoded[1])], log, renderedIn };
@@ -114,6 +140,10 @@ export const cut = ({ rate, channels }: Recording, from: number, to: number): Re
 
 export const peakOf = ({ channels }: Recording): number =>
   channels.reduce((peak, samples) => samples.reduce((p, v) => Math.max(p, Math.abs(v)), peak), 0);
+
+/** The root mean square of what the left ear hears. */
+export const averageOf = ({ channels: [samples] }: Recording): number =>
+  Math.sqrt(samples.reduce((sum, v) => sum + v * v, 0) / samples.length);
 
 /** The biggest jump between one sample and the next. A click is a jump out of nowhere. */
 export function biggestJump({ channels }: Recording): number {

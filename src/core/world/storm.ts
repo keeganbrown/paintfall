@@ -44,11 +44,13 @@ const MAX_PIECES = 320;
  */
 const LAST_FAMILIAR = 10;
 const WORST = 32;
+/** Above 1, so that each is only a taste of itself to begin with. */
+const ONSET = 1.5;
 /** Meanwhile, what was already getting worse does so more slowly. */
 const SLOWER = 0.7;
 
-/** Several pieces at once, in a row across the way ahead. Rare to begin with, and then ever more often. */
-const VOLLEYS = { from: LAST_FAMILIAR, share: 0.5, curve: 1.7, fewest: 2, most: 3 };
+/** Several pieces at once, in a row across the way ahead. */
+const VOLLEYS = { from: LAST_FAMILIAR, share: 0.5, fewest: 2, most: 3 };
 /**
  * Chasms widen from the start, and again from here on, with taller towers to cross them from. Not by
  * much: nothing falls on people who are over a chasm, so wide ones make levels easier.
@@ -66,7 +68,7 @@ const GIANTS = { from: 20, fewest: 0.08, most: 0.25 };
 /** How far some trouble has come: from 0 at one level to 1 at `WORST`, and very slowly on from there. */
 function progress(levelNumber: number, { from }: { from: number }): number {
   const share = Math.max(0, levelNumber - from) / (WORST - from);
-  return share <= 1 ? share : 1 + 0.1 * (1 - 1 / share);
+  return share <= 1 ? share ** ONSET : 1 + 0.1 * (1 - 1 / share);
 }
 
 export function stormOf(levelNumber: number): Storm {
@@ -87,7 +89,7 @@ export function stormOf(levelNumber: number): Storm {
     aimRadius: between(GENTLEST.aimRadius, FIERCEST.aimRadius) * HASTE.aimRadius ** haste,
     ledShare: LEADING.most * progress(levelNumber, LEADING),
     pieces: Math.ceil(Math.min(MAX_PIECES, STORM_LENGTH / interval) * HASTE.pieces ** haste),
-    volleyShare: VOLLEYS.share * volleys ** VOLLEYS.curve,
+    volleyShare: VOLLEYS.share * volleys,
     hugeShare: GIANTS.fewest + (GIANTS.most - GIANTS.fewest) * giants,
     volleySize: Math.round(VOLLEYS.fewest + (VOLLEYS.most - VOLLEYS.fewest) * volleys),
   };

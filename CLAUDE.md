@@ -84,12 +84,19 @@ a thin shell around it. Keep it that way; it is why the rules can be tested in s
   `furyAt` holds how fast, how many and how sharp they are at a `pace` that rises for ever. They
   misjudge people on the move, less and less, so that running pays; climbers, who cannot dodge, get more
   of that luck. Paint bursts them.
-- **Hunters find their way** round and into things with `Wayfinder`: a map of the air around the player,
-  flooded outward from them a little per step whenever they move, and shared by all. What room there is
-  where is measured once, so the terrain must not change once the swarm is loose. If there is no way in,
-  they circle outside, and after a while soak through. If you change any of these numbers, survey how the autopilot fares, running,
-  walking, standing still and hiding, at several levels and starting points.
-- **The swarm is drawn** by `render/swarmView.ts` in four calls: the flock, the hunters, their trails and
+- **Hunters find their way** round and into things with `Wayfinder`: a map of the air around the player
+  (`airMap.ts`), flooded outward from them a little per step whenever they move, and shared by all. What
+  room there is where is measured once, so the terrain must not change once the swarm is loose. If the
+  player seems shut in, a much finer map looks for the smallest gap. Hunters take any that is half a metre
+  wide, and most that are little wider than themselves. They never pass through anything: feeling
+  their way they slide along it, and only one that has thrown itself at the player bursts on it. Nor do
+  they tire. With no way in at all, more and more of them circle close outside and knock. If you change
+  any of these numbers, survey how the autopilot fares, running, walking, standing still and hiding,
+  at several levels and starting points.
+- **Hunters mean to be seen** (`#swoop`): they swing round to in front of the player first. For those that
+  cannot be, as when climbing, a stroke of red shows at the edge of the view on the side one is coming from
+  (`core/show/edgeHint.ts`), and the warning is heard and felt on that side.
+- **The swarm is drawn** by `render/swarmView.ts` in a call each: the flock, the hunters, their trails and
   their bursts. A speck that leaves is hidden in the flock (`leftAt`) just as a hunter is drawn in its
   place. Far off, hunters are drawn larger than life and weaving about their path (`core/show/weave.ts`),
   as one coming straight at you hardly seems to move. `hunterSound.ts` gives the nearest few a voice each.

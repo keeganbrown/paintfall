@@ -88,6 +88,7 @@ test('what the player does is heard in proportion, and never harshly', async ({ 
     swarmed: { type: 'died', level: 1, cause: 'swarmed' },
     timeUp: { type: 'swarmBegan' },
     peel: { type: 'hunterLeft', hunter: { at } as Hunter },
+    knock: { type: 'hunterKnocked', at },
     pop: { type: 'hunterBurst', burst: { at, course: at, hue: null } },
   } as const satisfies Record<string, GameEvent | Cue>;
   const loudness = {} as Record<keyof typeof events, number>;
@@ -104,7 +105,7 @@ test('what the player does is heard in proportion, and never harshly', async ({ 
   expect(loudness.hardLanding).toBeGreaterThan(loudness.softLanding + 6);
   for (const own of [
     ...(['shot', 'splat', 'walk', 'run', 'grip', 'jump', 'throw'] as const),
-    ...(['peel', 'pop'] as const),
+    ...(['peel', 'knock', 'pop'] as const),
   ]) {
     expect(loudness.warning, `a warning over a ${own}`).toBeGreaterThan(loudness[own] + 2);
     expect(loudness.timeUp, `the swarm coming over a ${own}`).toBeGreaterThan(loudness[own] + 4);

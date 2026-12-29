@@ -1,10 +1,12 @@
 import { Group } from 'three';
 import type { GameEvent } from '../core/game.ts';
-import { add, rotateY, smoothstep, type Vec3, vec3, ZERO } from '../core/math.ts';
+import { add, rotateY, smoothstep, type Vec3, vec3, yawOf, ZERO } from '../core/math.ts';
+import type { Onlooker } from '../core/show/edgeHint.ts';
 import { ease } from '../core/show/spring.ts';
 import { weave } from '../core/show/weave.ts';
 import type { Peril, Swarm } from '../core/world/swarm.ts';
 import { BurstsView } from './burstsView.ts';
+import { EdgeHintView } from './edgeHintView.ts';
 import { FlockView } from './flockView.ts';
 import { HuntersView, type Seen } from './huntersView.ts';
 import { font, INK_ON_PAGE, TextPanel, writeLine } from './textPanel.ts';
@@ -32,6 +34,7 @@ export class SwarmView {
   readonly #hunters = new HuntersView();
   readonly #trails = new TrailsView();
   readonly #bursts = new BurstsView();
+  readonly #edgeHint = new EdgeHintView();
   readonly #seen: Seen[] = [];
   readonly #spare: Seen[] = [];
   #alarm = 0;
@@ -48,7 +51,7 @@ export class SwarmView {
     });
     this.group.add(
       ...[this.#hunters.mesh, this.#trails.mesh, this.#bursts.mesh, this.#flock.mesh],
-      mesh,
+      ...[this.#edgeHint.mesh, mesh],
     );
   }
 
@@ -72,16 +75,18 @@ export class SwarmView {
     return this.#alarm;
   }
 
-  /** `heading` is the compass direction the player faces. */
-  update(swarm: Swarm, levelTime: number, eyes: Vec3, heading: number): void {
+  /** `dt` is how much game time has passed since the last frame. */
+  update(swarm: Swarm, levelTime: number, onlooker: Onlooker, dt: number): void {
     this.group.visible = swarm.isLoose;
     if (!swarm.isLoose) return;
+    const { eyes, facing } = onlooker;
     this.#flock.update(swarm);
     this.#see(swarm, levelTime, eyes);
     this.#hunters.update(this.#seen);
     this.#trails.update(this.#seen, levelTime);
     this.#bursts.update(levelTime);
-    this.#showNotice(swarm.age, eyes, heading);
+    this.#edgeHint.update(swarm.hunters, onlooker, dt);
+    this.#showNotice(swarm.age, eyes, yawOf(facing));
   }
 
   /** Works out where to draw each hunter, without making anything new unless there are more than ever. */

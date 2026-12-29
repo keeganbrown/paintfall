@@ -45,6 +45,8 @@ export type GameEvent =
   /** One of the flock has peeled off, and is after the player. */
   | Readonly<{ type: 'hunterLeft'; hunter: Hunter }>
   | Readonly<{ type: 'hunterBurst'; burst: Burst }>
+  /** One has knocked against whatever is between it and the player. */
+  | Readonly<{ type: 'hunterKnocked'; at: Vec3 }>
   /** They were trapped with no way out, and are about to be put down somewhere close by. */
   | Readonly<{ type: 'rescued' }>
   | Readonly<{ type: 'levelCleared'; level: number }>
@@ -225,6 +227,9 @@ export class Game {
     if (this.#swarm.isLoose && !wasLoose) events.push({ type: 'swarmBegan' });
     for (const hunter of this.#swarm.left) events.push({ type: 'hunterLeft', hunter });
     for (const burst of this.#swarm.burst) events.push({ type: 'hunterBurst', burst });
+    for (const { hasKnocked, at } of this.#swarm.hunters) {
+      if (hasKnocked) events.push({ type: 'hunterKnocked', at: { ...at } });
+    }
     return this.#swarm.hasStruck;
   }
 

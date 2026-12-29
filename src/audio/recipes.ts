@@ -169,6 +169,17 @@ export const PEEL: Recipe = {
   ],
 };
 
+/** One trying a wall, from the other side of it: a small hard rap. */
+export const KNOCK: Recipe = {
+  varies: { pitch: 0.2, volume: 0.3 },
+  gap: 0.07,
+  echo: 0.35,
+  layers: [
+    { volume: 0.3, seconds: 0.05, note: { wave: 'triangle', from: 520, to: 240 } },
+    { volume: 0.35, seconds: 0.03, filter: { type: 'bandpass', from: 1600, to: 800, q: 1.2 } },
+  ],
+};
+
 /** One bursting: a dry snap with a wet end to it, like a grape underfoot. */
 export const POP: Recipe = {
   varies: { pitch: 0.22, volume: 0.25 },

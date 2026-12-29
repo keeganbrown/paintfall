@@ -51,28 +51,28 @@ In the core, each folder may use only those above it in this list, and the tools
 `spring.ts`. The parts of the shell know nothing of each other, and no two files may need each other.
 `test/architecture.test.ts` holds the code to all this, and says exactly who may use what.
 
-| `src/core/` |                                                                                           |
-| ----------- | ----------------------------------------------------------------------------------------- |
-| `terrain`   | Solids, how far anything is from them, and what stands on or passes between them          |
-| `level`     | Building a level out of pieces, and how hard each level is (`storm.ts`)                   |
-| `player`    | What a body does (`BodyInput`) and how it moves. Every number for that is in `tuning.ts`  |
-| `paint`     | Paintballs, splats, and the lists that pixels look them up in                             |
-| `sky`       | What falls next (`dropper.ts`), and what is in the air and about to hit (`skyfall.ts`)    |
-| `swarm`     | The flock, its hunters, and how they find their way                                       |
-| `pilot`     | Playing with a keyboard (`FlatPilot`) or by itself (`Autopilot`), through the same body   |
-| `show`      | Motion that is only for looks. No rule may depend on it                                   |
+| `src/core/` |                                                                                            |
+| ----------- | ------------------------------------------------------------------------------------------ |
+| `terrain`   | Solids, how far anything is from them, and what stands on or passes between them           |
+| `level`     | Building a level out of pieces, and how hard each level is (`storm.ts`)                    |
+| `player`    | What a body does (`BodyInput`) and how it moves. Every number for that is in `tuning.ts`   |
+| `paint`     | Paintballs, splats, and the lists that pixels look them up in                              |
+| `sky`       | What falls next (`dropper.ts`), and what is in the air and about to hit (`skyfall.ts`)     |
+| `swarm`     | The flock, its hunters, and how they find their way                                        |
+| `pilot`     | Playing with a keyboard (`FlatPilot`) or by itself (`Autopilot`), through the same body    |
+| `show`      | Motion that is only for looks. No rule may depend on it                                    |
 | files       | `game.ts` is the rules as a whole. The rest say what goes on round it: ink, words, comfort |
 
-| `src/`    |                                                                                             |
-| --------- | ------------------------------------------------------------------------------------------- |
-| `app.ts`  | Joins the game to the clock, the controls, the headset, the picture and the sound           |
-| `render`  | `gameView.ts` arranges all there is to see. Each folder draws one part of it                |
-| `audio`   | Every sound, made on the spot                                                               |
-| `input`   | Keyboard, touch, controllers, and what they make hands feel                                 |
-| `title`   | The title and pause pages                                                                   |
-| `levels`  | Builds the next level in a worker, ahead of time                                            |
-| `agent`   | `window.pilot`, for playing from scripts                                                    |
-| `main.ts` | Starts the game for a person or an agent                                                    |
+| `src/`    |                                                                                   |
+| --------- | --------------------------------------------------------------------------------- |
+| `app.ts`  | Joins the game to the clock, the controls, the headset, the picture and the sound |
+| `render`  | `gameView.ts` arranges all there is to see. Each folder draws one part of it      |
+| `audio`   | Every sound, made on the spot                                                     |
+| `input`   | Keyboard, touch, controllers, and what they make hands feel                       |
+| `title`   | The title and pause pages                                                         |
+| `levels`  | Builds the next level in a worker, ahead of time                                  |
+| `agent`   | `window.pilot`, for playing from scripts                                          |
+| `main.ts` | Starts the game for a person or an agent                                          |
 
 ## Rules
 
@@ -89,13 +89,13 @@ In the core, each folder may use only those above it in this list, and the tools
 
 ## If you change...
 
-|                                             |                                                                     |
-| ------------------------------------------- | ------------------------------------------------------------------- |
+|                                              |                                                                       |
+| -------------------------------------------- | --------------------------------------------------------------------- |
 | How anything falls, hunts, moves or is built | Survey how often the autopilot dies, before and after, at many levels |
-| Kinds of solid                              | Five places must agree. See "The world" in the architecture notes     |
-| The gun, or the hand's hold on it           | Change both. They fit to the millimetre                               |
-| Anything visual                             | Take a screenshot, close up and from afar, and look at it             |
-| What is stored or requested                 | `public/privacy.html` first, as it makes promises                     |
+| Kinds of solid                               | Five places must agree. See "The world" in the architecture notes     |
+| The gun, or the hand's hold on it            | Change both. They fit to the millimetre                               |
+| Anything visual                              | Take a screenshot, close up and from afar, and look at it             |
+| What is stored or requested                  | `public/privacy.html` first, as it makes promises                     |
 
 ## Playing the game as an agent
 

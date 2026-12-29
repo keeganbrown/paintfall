@@ -130,6 +130,7 @@ function startForPerson(options: Options, canvas: HTMLCanvasElement): void {
     vrButton.hidden = !vr;
     element('comfort').hidden = !vr;
     playButton.hidden = !here;
+    element('best-in-vr').hidden = vr;
     // The controls worth reading about are those of the way in that is offered.
     const isForHeadset = vr && (isHeadset || !here);
     document.body.dataset.help = isForHeadset ? 'headset' : document.body.dataset.controls;

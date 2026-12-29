@@ -385,7 +385,7 @@ test.describe('on a flat screen', () => {
 
   test('a person can play with mouse and keyboard', async ({ page }) => {
     await page.goto('/?seed=3');
-    await expect(page.getByRole('heading', { name: 'Whiteout' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Paintfall' })).toBeVisible();
     // The title is white on white until paint lands on it.
     await expect.poll(() => countPaintedPixels(page)).toBeGreaterThan(10_000);
 
@@ -401,7 +401,7 @@ test.describe('on a flat screen', () => {
     await page.evaluate(() => document.exitPointerLock());
     await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Resume' })).toBeFocused();
-    await expect(page.getByRole('heading', { name: 'Whiteout' })).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Paintfall' })).toBeHidden();
   });
 
   test('the way in is ink from the title to the game, and never the pause page', async ({
@@ -412,7 +412,7 @@ test.describe('on a flat screen', () => {
     const context = await browser.newContext({ ...phone, ...drawnCheaply, baseURL });
     const page = await context.newPage();
     await page.goto('/?seed=3');
-    await expect(page.getByRole('heading', { name: 'Whiteout' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Paintfall' })).toBeVisible();
     // Looks at every frame from the tap until the ink has lifted, as a flash can be over in a few.
     const frames = page.evaluate(
       () =>

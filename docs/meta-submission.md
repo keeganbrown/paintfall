@@ -1,4 +1,4 @@
-# Getting Whiteout in front of Quest players
+# Getting Paintfall in front of Quest players
 
 A checklist for each way Meta offers to show or distribute a WebXR game, with the texts and pictures to
 do it. Researched on 27 December 2026 from Meta's own pages; the dates in brackets are when Meta last
@@ -35,7 +35,7 @@ test on every headset it supports, so a Quest 2 or 3S matters as much as a 3.
       controllers, go quiet and resume ([Functional.2](https://developers.meta.com/vr/resources/vrc-quest-functional-2/)).
       The code does this.
 - [ ] **Hands while paused.** Meta wants an app's hands hidden, or resting at the sides, while its menu is up
-      ([Input.4](https://developers.meta.com/vr/resources/vrc-quest-input-4/), required in the Store). Whiteout
+      ([Input.4](https://developers.meta.com/vr/resources/vrc-quest-input-4/), required in the Store). Paintfall
       hides them, and they should grow back when the menu closes.
 - [ ] **No controllers.** Enter VR with bare hands, and put both controllers down in mid-game until they sleep.
       After about two seconds the world should say "Pick up your controllers." and wait. An emulator cannot
@@ -59,9 +59,9 @@ involved. It goes through a first look, then reviews of quality on every headset
 interaction, and of performance. They may write back and let you improve it. If refused, you may try again.
 Meta gives no times.
 
-**What it asks of the game**, and how Whiteout stands:
+**What it asks of the game**, and how Paintfall stands:
 
-| Meta asks                                                                                                     | Whiteout                                                                                    |
+| Meta asks                                                                                                     | Paintfall                                                                                   |
 | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | The address opens one experience, not a landing page or a collection                                          | Yes: the page is the game's own title                                                       |
 | Entertainment or use, "not only a technical demonstration"                                                    | Yes                                                                                         |
@@ -72,18 +72,18 @@ Meta gives no times.
 
 **What the form asks**, read on 27 December 2026. Everything is required.
 
-| Question                                         | Answer                                                                                       |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| Company or individual                            | You                                                                                          |
-| First name, last name, email, job title, country | You. Type them only into the form, never into this repository                                |
-| Do you have a Meta Quest developer account       | You. "No" is allowed as an answer                                                            |
-| Project title                                    | Whiteout                                                                                     |
-| Project URL                                      | `https://keeganbrown.github.io/whiteout/`                                                    |
-| Short description, at most 100 characters        | [Below](#descriptions)                                                                       |
-| Long description, at most 500 characters         | [Below](#descriptions)                                                                       |
-| Hand tracking                                    | No                                                                                           |
-| Built on IWSDK                                   | No                                                                                           |
-| Banner image URL, 2560 × 1440                    | `https://raw.githubusercontent.com/keeganbrown/whiteout/main/docs/store/cover-landscape.png` |
+| Question                                         | Answer                                                                                        |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| Company or individual                            | You                                                                                           |
+| First name, last name, email, job title, country | You. Type them only into the form, never into this repository                                 |
+| Do you have a Meta Quest developer account       | You. "No" is allowed as an answer                                                             |
+| Project title                                    | Paintfall                                                                                     |
+| Project URL                                      | `https://keeganbrown.github.io/paintfall/`                                                    |
+| Short description, at most 100 characters        | [Below](#descriptions)                                                                        |
+| Long description, at most 500 characters         | [Below](#descriptions)                                                                        |
+| Hand tracking                                    | No                                                                                            |
+| Built on IWSDK                                   | No                                                                                            |
+| Banner image URL, 2560 × 1440                    | `https://raw.githubusercontent.com/keeganbrown/paintfall/main/docs/store/cover-landscape.png` |
 
 Sending it says that you own the project and let Meta feature it, and **agrees to marketing messages from
 Meta**, which you can unsubscribe from.
@@ -100,7 +100,7 @@ Meta**, which you can unsubscribe from.
 [Web Launch](https://developers.meta.com/vr/documentation/web/web-launch/) (22 July 2026). Nothing to apply for.
 
 ```text
-https://www.oculus.com/open_url/?url=https%3A%2F%2Fkeeganbrown.github.io%2Fwhiteout%2F
+https://www.oculus.com/open_url/?url=https%3A%2F%2Fkeeganbrown.github.io%2Fpaintfall%2F
 ```
 
 - [ ] Try it with your own headset.
@@ -139,7 +139,7 @@ Web apps can only be free, with paid extras if you like. That comes from a
 - [ ] **The distribution agreement**, which only you can sign.
 - [ ] **The signing key.** Made once while packaging. Every update for ever needs the same one. Keep the file and
       its passwords in a password manager, **never in this repository**.
-- [ ] **The package's name**, such as `io.github.keeganbrown.whiteout`. It can never change.
+- [ ] **The package's name**, such as `io.github.keeganbrown.paintfall`. It can never change.
 - [ ] **Age rating** (IARC questionnaire, free, answers at once) and **age group**.
       [Suggested answers below](#ages).
 
@@ -165,7 +165,7 @@ this repository:
 
 ```sh
 npm install --global @meta-quest/bubblewrap-cli        # Meta tested version 1.24.1
-bubblewrap init --manifest=https://keeganbrown.github.io/whiteout/manifest.webmanifest --metaquest
+bubblewrap init --manifest=https://keeganbrown.github.io/paintfall/manifest.webmanifest --metaquest
 #   app mode: immersive     billing: no     package and key: your choice, for ever
 #   in the generated app/build.gradle: targetSdk = 34
 bubblewrap fingerprint add <the key's SHA-256>         # writes assetlinks.json: publish it
@@ -173,8 +173,8 @@ bubblewrap build                                       # app-release-signed.apk
 adb install app-release-signed.apk                     # then open it from Unknown Sources
 ```
 
-In `twa-manifest.json`, check that `horizonOSAppMode` is `immersive`, `startUrl` is `/whiteout/` and
-`fullScopeUrl` is `https://keeganbrown.github.io/whiteout/`. Meta's
+In `twa-manifest.json`, check that `horizonOSAppMode` is `immersive`, `startUrl` is `/paintfall/` and
+`fullScopeUrl` is `https://keeganbrown.github.io/paintfall/`. Meta's
 [own notes](https://github.com/meta-quest/agentic-tools/tree/main/skills/hz-store-pwa) say that games in a
 sub-folder can need the last two set by hand.
 
@@ -185,11 +185,11 @@ that it is always required: the dashboard will tell.
 ### The listing
 
 - [ ] Name, descriptions, keywords: [below](#texts).
-- [ ] Website: `https://keeganbrown.github.io/whiteout/`
-- [ ] Privacy policy: `https://keeganbrown.github.io/whiteout/privacy.html`. Meta re-checks that it is up, and may
+- [ ] Website: `https://keeganbrown.github.io/paintfall/`
+- [ ] Privacy policy: `https://keeganbrown.github.io/paintfall/privacy.html`. Meta re-checks that it is up, and may
       remove an app after three failures ([Privacy.1](https://developers.meta.com/vr/resources/vrc-quest-privacy-1/),
       11 December 2026).
-- [ ] Support: `https://github.com/keeganbrown/whiteout/issues`
+- [ ] Support: `https://github.com/keeganbrown/paintfall/issues`
 - [ ] Category Games; genres [Platformer, then Adventure](https://developers.meta.com/vr/resources/publish-taxonomy-guidelines/).
       Not Shooter: Meta means that for defeating enemies. Single player. Touch controllers.
       Play area: standing, until sitting is proved. Internet: not required once installed and opened once; if
@@ -219,7 +219,7 @@ the list of countries).
 and a gaming track, listed the web among the ways to build, and allowed existing projects if substantially updated
 ([Meta](https://developers.meta.com/blog/meta-connect-2026-vr-start-developer-competition/)). It was
 the second. No 2027 edition had been announced on 27 December 2026. **Its one hard rule would have
-kept Whiteout out: every entry had to be fully playable with hands.**
+kept Paintfall out: every entry had to be fully playable with hands.**
 
 - [ ] Apply once the game is on the new tab page: it is the best thing you could show them.
 
@@ -246,7 +246,7 @@ head tracking, preferably on Meta Quest. No fee is mentioned. [Form](https://the
 Meta's next headset comes in [spring 2027 at $1,299.99](https://www.meta.com/blog/meta-connect-2026-everything-we-announced/).
 It is worked with eyes and hands, and
 [has no controllers in the box](https://developers.meta.com/vr/essentials/bring-your-app-glasses/)
-(24 November 2026). Whiteout needs a trigger, a grip and two sticks. In the Store, an app that needs controllers
+(24 November 2026). Paintfall needs a trigger, a grip and two sticks. In the Store, an app that needs controllers
 stops at a dialog asking for them. On the web, players would press Enter VR and find themselves with no hands.
 The new tab page is reviewed on "all currently supported" headsets, which will include these.
 
@@ -277,13 +277,15 @@ Meta's own sources disagree on the limits: the [dashboard's page](https://develo
 [notes for agents](https://github.com/meta-quest/agentic-tools/tree/main/skills/hz-store-submit) say 30, 150 and
 4,000; the new tab form says 100 and 500. These fit the strictest.
 
-**Name:** Whiteout
+**Name:** Paintfall
 
-**The name is not free.** There is already a VR game called [Whiteout](https://eleanoretht.itch.io/whiteout),
-about climbing a mountain in a snowstorm, made for Meta Quest headsets and on itch.io since April 2025.
-There is also the well-known phone game Whiteout Survival. I found no "Whiteout" in the Meta Horizon Store, but could
-not search it properly. Meta says that users "should never mistake your experience for another"
-([metadata](https://developers.meta.com/vr/resources/publish-app-metadata/)). See the [open questions](#open-questions).
+Meta says that users "should never mistake your experience for another"
+([metadata](https://developers.meta.com/vr/resources/publish-app-metadata/)). Nothing else called Paintfall
+turned up in web searches on 28 December 2026, including a deeper one. `paintfall.com` is registered to someone.
+Two places can only be checked by you:
+
+- [ ] Search the Meta Horizon Store for the name, from your headset.
+- [ ] Search the [US trademark register](https://tmsearch.uspto.gov/), and that of your own country.
 
 **Tagline:** Everything is white. You have paint.
 
@@ -335,7 +337,7 @@ Add when it ships: "A narrower view while moving can be turned on in the menu, f
 
 **Intense.** Meta's [app policies](https://developers.meta.com/vr/policy/app-policies/#51-comfort-ratings)
 (9 December 2026): intense experiences "usually incorporate first person camera motion, acceleration, or
-significant camera movement and player motion". Whiteout has all of it: smooth walking and running, being thrown
+significant camera movement and player motion". Paintfall has all of it: smooth walking and running, being thrown
 off walls, long falls, fast gliding and heights. A wrong rating is a reason for refusal, and a mild one would be
 unfair to people who get ill.
 
@@ -396,9 +398,8 @@ site, except the icons and `share.png`. Sizes are from Meta's
 
 ## Open questions
 
-1. **Keep the name?** Recommended: keep Whiteout for the new tab page, where a picture and a line of text stand beside
-   it. Before the Store, search it from your headset, and if another Whiteout is there, choose a name that nobody else
-   has. Changing it after people know the game is far harder.
+1. **Is the name free?** As far as the web tells, yes. Make the [two checks](#descriptions) that are left before
+   sending any form: changing it after people know the game is far harder.
 2. **A domain of your own?** Recommended **if you mean to go to the Store, and then before sending any form**. It
    costs about the price of a lunch a year. The address is what Meta features, what players bookmark, and, in the
    Store, built into the package. It would also hold `assetlinks.json` without a second repository. GitHub keeps

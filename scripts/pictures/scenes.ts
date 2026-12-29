@@ -18,6 +18,7 @@ const SETTLING = 1.4;
 const WOBBLE = 1.5;
 const TOWER_HEIGHT = 9;
 const PATIENCE = 200;
+const RADIANS = Math.PI / 180;
 
 const HANDS_FREE = {
   walk: { x: 0, y: 0 },
@@ -37,9 +38,9 @@ export const SCENES: Readonly<Record<SceneName, Scene>> = {
     },
   },
   climb: {
-    ...{ seed: 9, level: 2 },
+    ...{ seed: 12, level: 1 },
     play: async (pilot) => {
-      const facing = -28;
+      const facing = 60;
       await pilot.run(1.2);
       await pilot.move({ head: { yaw: facing, pitch: 0 } }, 0.2);
       await walkUpTo(pilot, 3.6);
@@ -62,13 +63,13 @@ export const SCENES: Readonly<Record<SceneName, Scene>> = {
     },
   },
   sky: {
-    ...{ seed: 2, level: 8 },
+    ...{ seed: 5, level: 8 },
     play: async (pilot) => {
       await pilot.run(1.2);
       await paint(pilot, { from: 40, to: -40, strokes: 12, low: -14, high: 20 });
       await pilot.move({ right: { x: 0.18, y: 1.24, z: -0.42, yaw: 10, pitch: 10 } }, 0.3);
       await pilot.move({ head: { pitch: 7 } }, 0.3);
-      await playUntil(pilot, ({ time }) => time > 27.7);
+      await playUntil(pilot, isSomethingComingDown, 0.05);
     },
   },
   door: {
@@ -88,6 +89,13 @@ export const SCENES: Readonly<Record<SceneName, Scene>> = {
     },
   },
 };
+
+/** Low enough to be in view with its shadow, and not so near that it fills it. */
+const isSomethingComingDown = ({ sky, eye }: State): boolean =>
+  sky.falling.some(({ height, distance, landsAt }) => {
+    const aside = Math.atan2(landsAt.x - eye.x, eye.z - landsAt.z) / RADIANS;
+    return height > 4 && height < 6 && distance > 11 && distance < 18 && Math.abs(aside) < 20;
+  });
 
 type Strokes = Readonly<{ from: number; to: number; strokes: number; low: number; high: number }>;
 
@@ -134,7 +142,7 @@ async function reachWall(
 
 /** A place in the player's room, given from the way they face. */
 function beside(facing: number, right: number, forward: number): { x: number; z: number } {
-  const angle = (facing * Math.PI) / 180;
+  const angle = facing * RADIANS;
   return {
     x: right * Math.cos(angle) - forward * Math.sin(angle),
     z: -right * Math.sin(angle) - forward * Math.cos(angle),

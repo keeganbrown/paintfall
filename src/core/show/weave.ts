@@ -1,5 +1,5 @@
 import { smoothstep, type Vec3 } from '../math.ts';
-import type { MutableVec } from '../world/wayfinder.ts';
+import type { MutableVec } from '../world/airMap.ts';
 
 /** Metres to each side, and radians a second. */
 const WIDTH = 0.5;

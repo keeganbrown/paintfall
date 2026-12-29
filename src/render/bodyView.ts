@@ -57,6 +57,7 @@ import { AT_REST, ease, type Spring, type Springiness, stepSpring } from '../cor
 import { landHard, STILL, type Sway, stepSway } from '../core/show/sway.ts';
 import { stepTriggerPull, type TriggerPull } from '../core/show/triggerPull.ts';
 import type { Surface } from '../core/world/surface.ts';
+import { bodyModelsReady } from './bodyModels.ts';
 import { MUZZLE } from './gunGeometry.ts';
 import { GunView } from './gunView.ts';
 import { HandView } from './handView.ts';
@@ -158,12 +159,18 @@ export class BodyView {
   /** From 0 (put away) to 1 (in hand). */
   #drawn = 1;
   /** How much of the hands, and what they hold, is there: from 0 to 1. */
-  #presence = 1;
+  #presence = 0;
+  #isModelled = false;
+  /** Whether any time has passed. Before that, nobody has seen the hands be missing. */
+  #hasBegun = false;
   #gunHand: HandName = 'right';
   #muzzle: Muzzle = { position: ZERO, aim: fromYawPitch(0, 0) };
   #muzzleVelocity = ZERO;
 
   constructor() {
+    void bodyModelsReady.then(() => {
+      this.#isModelled = true;
+    });
     this.group.add(
       this.#hands.left.group,
       this.#hands.right.group,
@@ -189,15 +196,21 @@ export class BodyView {
   update(scene: BodyScene, dt: number): void {
     this.#stepMotion(scene, dt);
     paintColor(scene.hue, this.#paint);
-    // They go at once, and grow back.
-    this.#presence = scene.isAway ? 0 : ease(this.#presence, 1, RETURN_RATE, dt);
+    this.#presence = this.#nextPresence(scene, dt);
     for (const name of HAND_NAMES) this.#updateHand(name, scene, dt);
     this.#updateGun(scene, dt);
     this.#updateWings(scene);
     this.#gun.isInFront = !scene.isInVr;
     this.#gun.danger = scene.danger;
-    this.#sleeves.mesh.visible = !scene.isInVr;
+    this.#sleeves.mesh.visible = !scene.isInVr && this.#isModelled;
     this.#sleeves.danger = scene.danger;
+  }
+
+  /** Hands go at once, and grow back. They may also be a moment late the first time. */
+  #nextPresence({ isAway }: BodyScene, dt: number): number {
+    this.#hasBegun ||= dt > 0;
+    if (isAway || !this.#isModelled) return 0;
+    return this.#hasBegun ? ease(this.#presence, 1, RETURN_RATE, dt) : 1;
   }
 
   #stepMotion(scene: BodyScene, dt: number): void {

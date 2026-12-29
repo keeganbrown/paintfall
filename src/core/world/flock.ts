@@ -1,6 +1,6 @@
 import type { Vec3 } from '../math.ts';
 import { createRng } from '../rng.ts';
-import type { MutableVec } from './wayfinder.ts';
+import type { MutableVec } from './airMap.ts';
 
 /** How many specks wheel overhead once all of them have gathered. */
 export const FLOCK_SIZE = 1800;

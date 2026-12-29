@@ -1,11 +1,9 @@
 import { Color, ShaderMaterial } from 'three';
 import { INK } from './palette.ts';
+import { GROOVE_SPACING } from './tube.ts';
 
 /** Lit up when the player is standing in the shadow of something about to land on them. */
 const DANGER = new Color(0xd01808);
-
-/** Metres between one groove and the next, where `trim` goes up by one. */
-export const GROOVE_SPACING = 0.008;
 
 /**
  * GLSL that squeezes a vertex up against the near plane if `uInFront` is 1, keeping its order among
@@ -23,7 +21,7 @@ export const STUDIO = /* glsl */ `
 /** What is seen reflected from this height, from -1 to 1. "blur" is 0 for a mirror. */
 float studio(float height, float blur) {
   float overhead = smoothstep(0.52 - 0.5 * blur, 0.62 + 0.5 * blur, height);
-  overhead *= 0.62 + 0.38 * smoothstep(0.5, 1.0, height);
+  overhead *= 0.38 + 0.62 * smoothstep(0.55, 1.0, height);
   float line = exp(-pow((height - 0.16) / (0.055 + 0.4 * blur), 2.0)) * mix(0.34, 0.1, blur);
   float floorLight = 0.16 * smoothstep(-0.1, -0.95, height);
   return overhead + line + floorLight;

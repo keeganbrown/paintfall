@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import type { GameEvent } from '../src/core/game.ts';
-import type { Cue } from '../src/core/player/senses.ts';
-import type { Hunter } from '../src/core/world/hunter.ts';
+import type { Cue } from '../src/core/senses.ts';
+import type { Hunter } from '../src/core/swarm/hunter.ts';
 import {
   averageOf,
   biggestJump,

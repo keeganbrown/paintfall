@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { Game, type GameEvent } from '../src/core/game.ts';
+import { generateLevel, type Level } from '../src/core/level/level.ts';
+import { block } from '../src/core/level/masonry.ts';
+import type { Shape } from '../src/core/level/placement.ts';
 import { type Vec3, vec3 } from '../src/core/math.ts';
 import { type BodyInput, RESTING_INPUT } from '../src/core/player/bodyInput.ts';
 import { headPosition, type Player, spawnPlayer, stepPlayer } from '../src/core/player/player.ts';
-import { Lookout, nearestSafeSpot, RESCUE } from '../src/core/player/rescue.ts';
 import { BODY_RADIUS } from '../src/core/player/tuning.ts';
-import { generateLevel, type Level } from '../src/core/world/level.ts';
-import { block } from '../src/core/world/masonry.ts';
-import { flutedDistance } from '../src/core/world/outlines.ts';
-import type { Shape } from '../src/core/world/placement.ts';
-import { isShutIn, WayToSky } from '../src/core/world/shutIn.ts';
-import { Skyfall } from '../src/core/world/skyfall.ts';
-import { Terrain } from '../src/core/world/surface.ts';
+import { Lookout, nearestSafeSpot, RESCUE } from '../src/core/rescue.ts';
+import { Skyfall } from '../src/core/sky/skyfall.ts';
+import { flutedDistance } from '../src/core/terrain/outlines.ts';
+import { isShutIn, WayToSky } from '../src/core/terrain/shutIn.ts';
+import { Terrain } from '../src/core/terrain/surface.ts';
 
 const DT = 1 / 72;
 const floor = block(vec3(0, -2, 0), 20, 2, 20);

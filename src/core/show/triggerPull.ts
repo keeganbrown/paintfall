@@ -1,5 +1,5 @@
 import type { HandInput } from '../player/bodyInput.ts';
-import { ease, type Spring, type Springiness, stepSpring } from './spring.ts';
+import { ease, type Spring, type Springiness, stepSpring } from '../spring.ts';
 
 /** How far the trigger is shown to be pulled: 0 is at rest and 1 is all the way. */
 export type TriggerPull = Spring;

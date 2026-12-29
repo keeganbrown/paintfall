@@ -1,3 +1,4 @@
+import { generateLevel, type Level } from './level/level.ts';
 import type { CauseOfDeath, Journey } from './levelCard.ts';
 import {
   add,
@@ -20,13 +21,13 @@ import { flyPaintball, MUZZLE_SPEED, type Paintball } from './paint/paintball.ts
 import { SplatStore } from './paint/splatStore.ts';
 import { type BodyInput, HAND_NAMES, type HandName } from './player/bodyInput.ts';
 import { headPosition, type Player, spawnPlayer, stepPlayer, toWorld } from './player/player.ts';
-import { Lookout, nearestSafeSpot, RESCUE } from './player/rescue.ts';
+import { Lookout, nearestSafeSpot, RESCUE } from './rescue.ts';
 import { createRng, type Rng } from './rng.ts';
-import type { Hunter } from './world/hunter.ts';
-import { generateLevel, type Level } from './world/level.ts';
-import { type Drop, Skyfall } from './world/skyfall.ts';
-import type { Terrain } from './world/surface.ts';
-import { type Burst, Swarm } from './world/swarm.ts';
+import type { Drop } from './sky/drop.ts';
+import { Skyfall } from './sky/skyfall.ts';
+import type { Hunter } from './swarm/hunter.ts';
+import { type Burst, Swarm } from './swarm/swarm.ts';
+import type { Terrain } from './terrain/surface.ts';
 
 /** Things that happened during a step which the shell may want to show, or make felt. */
 export type GameEvent =

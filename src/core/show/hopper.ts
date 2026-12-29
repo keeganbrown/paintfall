@@ -1,5 +1,5 @@
 import { clamp, type Vec3 } from '../math.ts';
-import { AT_REST, ease, type Spring, type Springiness, stepSpring } from './spring.ts';
+import { AT_REST, ease, type Spring, type Springiness, stepSpring } from '../spring.ts';
 
 /**
  * Paint in the gun's glass hopper. It never really runs out: each shot takes a little, and it wells

@@ -10,9 +10,9 @@ import {
   vec3,
 } from '../math.ts';
 import type { Rng } from '../rng.ts';
-import { type Footprint, footprintsOf } from '../world/footprint.ts';
-import type { Drop } from '../world/skyfall.ts';
-import { mergeBounds, solidBounds } from '../world/solids.ts';
+import type { Drop } from '../sky/drop.ts';
+import { type Footprint, footprintsOf } from '../terrain/footprint.ts';
+import { mergeBounds, solidBounds } from '../terrain/solids.ts';
 import type { Particle } from './particles.ts';
 
 /** Parts whose underside is within this of the piece's base are what met the ground. */

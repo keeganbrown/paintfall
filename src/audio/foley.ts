@@ -2,9 +2,9 @@ import type { GameEvent } from '../core/game.ts';
 import type { CauseOfDeath } from '../core/levelCard.ts';
 import { clamp, type Vec3 } from '../core/math.ts';
 import type { HandName } from '../core/player/bodyInput.ts';
-import { type Cue, urgencyOf } from '../core/player/senses.ts';
 import { MAX_FLING_SPEED } from '../core/player/tuning.ts';
-import type { Burst } from '../core/world/swarm.ts';
+import { type Cue, urgencyOf } from '../core/senses.ts';
+import type { Burst } from '../core/swarm/swarm.ts';
 import type { Place, Playing, Recipe } from './kit.ts';
 import {
   CRUSHED,

@@ -14,8 +14,8 @@ import {
 import { flyPaintball, MUZZLE_SPEED, type Paintball } from '../src/core/paint/paintball.ts';
 import { type FlatControls, FlatPilot, IDLE_CONTROLS } from '../src/core/pilot/flatPilot.ts';
 import { type Player, spawnPlayer, toWorld } from '../src/core/player/player.ts';
-import type { Solid } from '../src/core/world/solids.ts';
-import { createSurface, raycast, type Surface } from '../src/core/world/surface.ts';
+import type { Solid } from '../src/core/terrain/solids.ts';
+import { createSurface, raycast, type Surface } from '../src/core/terrain/surface.ts';
 
 const DT = 1 / 72;
 const EYE = 1.6;

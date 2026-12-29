@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blend, meshOf, type Sculpt } from '../../src/render/sculpt.ts';
+import { blend, meshOf, type Sculpt } from '../../src/render/body/sculpt.ts';
 
 const RADIUS = 0.02;
 const BALL: Sculpt = {

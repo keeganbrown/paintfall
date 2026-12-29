@@ -1,18 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { add, distanceBetween, length, type Vec3, vec3, ZERO } from '../src/core/math.ts';
 import { createRng } from '../src/core/rng.ts';
-import { FLOCK_SIZE, hasGathered, placeInFlock } from '../src/core/world/flock.ts';
-import {
-  type Air,
-  Hunter,
-  type Leaving,
-  type Quarry,
-  TURNS_RED,
-} from '../src/core/world/hunter.ts';
-import { mergeBounds, type Solid, solidBounds } from '../src/core/world/solids.ts';
-import { createSurface, type Terrain } from '../src/core/world/surface.ts';
-import { furyAt, MOST_HUNTERS, paceAt, Swarm } from '../src/core/world/swarm.ts';
-import { Wayfinder } from '../src/core/world/wayfinder.ts';
+import { FLOCK_SIZE, hasGathered, placeInFlock } from '../src/core/swarm/flock.ts';
+import { furyAt, paceAt } from '../src/core/swarm/fury.ts';
+import { type Air, Hunter, type Leaving, TURNS_RED } from '../src/core/swarm/hunter.ts';
+import type { Quarry } from '../src/core/swarm/quarry.ts';
+import { MOST_HUNTERS, Swarm } from '../src/core/swarm/swarm.ts';
+import { Wayfinder } from '../src/core/swarm/wayfinder.ts';
+import { mergeBounds, type Solid, solidBounds } from '../src/core/terrain/solids.ts';
+import { createSurface, type Terrain } from '../src/core/terrain/surface.ts';
 
 const DT = 1 / 60;
 const box = (center: Vec3, half: Vec3): Solid => ({ kind: 'box', center, half });

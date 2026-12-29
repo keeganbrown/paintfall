@@ -1,6 +1,6 @@
 import type { CauseOfDeath, Journey } from './levelCard.ts';
 import { add, clamp, length, normalize, smoothstep, sub, UP, type Vec3, vec3 } from './math.ts';
-import { RESCUE } from './player/rescue.ts';
+import { RESCUE } from './rescue.ts';
 
 /**
  * Ink that closes over the player's view between levels, and is there when the game begins. It hides

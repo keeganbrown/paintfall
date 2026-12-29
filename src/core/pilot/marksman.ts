@@ -16,8 +16,8 @@ import {
 import { MUZZLE_SPEED } from '../paint/paintball.ts';
 import { type Player, toWorld } from '../player/player.ts';
 import { GRAVITY } from '../player/tuning.ts';
-import { type Spring, type Springiness, stepSpring } from '../show/spring.ts';
-import { raycast, type Surface } from '../world/surface.ts';
+import { type Spring, type Springiness, stepSpring } from '../spring.ts';
+import { raycast, type Surface } from '../terrain/surface.ts';
 
 /** As far as paint can be lobbed without the gun pointing well away from the target. */
 const REACH = 45;

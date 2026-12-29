@@ -4,10 +4,13 @@ import {
   approach,
   approachVec,
   dot,
+  fromYawPitch,
   horizontal,
   length,
   lerp,
+  multiply,
   normalize,
+  type Quat,
   rotateY,
   scale,
   sub,
@@ -17,7 +20,7 @@ import {
   yawOf,
   ZERO,
 } from '../math.ts';
-import { raycast, type Surface } from '../world/surface.ts';
+import { raycast, type Surface } from '../terrain/surface.ts';
 import { type BodyInput, HAND_NAMES, type HandName } from './bodyInput.ts';
 import { glideDirection } from './glidePose.ts';
 import {
@@ -451,3 +454,7 @@ function moveBody(
 
 export const headPosition = (player: Player, input: BodyInput): Vec3 =>
   toWorld(player, input.head.position);
+
+/** Which way someone is facing in the world, however they have turned in their room. */
+export const facingOf = ({ yaw }: Player, { head }: BodyInput): Quat =>
+  multiply(fromYawPitch(yaw, 0), head.orientation);

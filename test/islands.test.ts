@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { buildIsland, groundAlong, KINDS_OF_PLACE } from '../src/core/level/islands.ts';
 import { type Vec3, vec3 } from '../src/core/math.ts';
 import { STEP_HEIGHT } from '../src/core/player/tuning.ts';
 import { createRng } from '../src/core/rng.ts';
-import { solidTop } from '../src/core/world/heights.ts';
-import { buildIsland, groundAlong, KINDS_OF_PLACE } from '../src/core/world/islands.ts';
-import { mergeBounds, solidBounds } from '../src/core/world/solids.ts';
-import { Terrain } from '../src/core/world/surface.ts';
+import { solidTop } from '../src/core/terrain/heights.ts';
+import { mergeBounds, solidBounds } from '../src/core/terrain/solids.ts';
+import { Terrain } from '../src/core/terrain/surface.ts';
 
 const island = { center: vec3(5, 2, -100), halfWidth: 15, halfLength: 13 };
 const landing = vec3(2, 0, -90.5);

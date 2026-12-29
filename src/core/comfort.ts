@@ -1,13 +1,13 @@
 import { clamp, smoothstep } from './math.ts';
 import { GLIDE_SPEED, SNAP_TURN } from './player/tuning.ts';
-import { ease } from './show/spring.ts';
+import { ease } from './spring.ts';
 
 /**
  * In a headset, seeing the world slide past while standing still makes some people ill, and what they
  * see out of the corner of the eye is the worst of it. This closes the edges of the view while the
  * game is moving the player, and never while they are moving themselves.
  */
-export const COMFORTS = ['off', 'light', 'strong'] as const;
+const COMFORTS = ['off', 'light', 'strong'] as const;
 export type Comfort = (typeof COMFORTS)[number];
 
 export const parseComfort = (text: string | null | undefined): Comfort =>

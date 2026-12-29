@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { landscapeOf, stormOf } from '../src/core/world/storm.ts';
+import { landscapeOf, stormOf } from '../src/core/level/storm.ts';
 
 const isFalling = (values: number[]): boolean =>
   values.every((value, i) => i === 0 || value < (values[i - 1] as number));

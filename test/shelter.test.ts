@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { generateLevel, type Level } from '../src/core/level/level.ts';
 import { add, type Vec3, vec3, ZERO } from '../src/core/math.ts';
 import { RESTING_INPUT } from '../src/core/player/bodyInput.ts';
 import { spawnPlayer, stepPlayer } from '../src/core/player/player.ts';
 import { BODY_RADIUS } from '../src/core/player/tuning.ts';
-import { footprintDistance, footprintsOf } from '../src/core/world/footprint.ts';
-import { generateLevel, type Level } from '../src/core/world/level.ts';
-import { isShutIn } from '../src/core/world/shutIn.ts';
-import { Skyfall } from '../src/core/world/skyfall.ts';
-import { createSurface } from '../src/core/world/surface.ts';
+import { Skyfall } from '../src/core/sky/skyfall.ts';
+import { footprintDistance, footprintsOf } from '../src/core/terrain/footprint.ts';
+import { isShutIn } from '../src/core/terrain/shutIn.ts';
+import { createSurface } from '../src/core/terrain/surface.ts';
 
 const DT = 1 / 60;
 /** Where someone may be standing, in metres from the start: in the middle, or off to one side of their room. */

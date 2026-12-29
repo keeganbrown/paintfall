@@ -1,6 +1,7 @@
 import { Color, ShaderMaterial } from 'three';
+import { GROOVE_SPACING } from './body/tube.ts';
 import { INK } from './palette.ts';
-import { GROOVE_SPACING } from './tube.ts';
+import { SMOOTH_NOISE } from './smoothNoise.ts';
 
 /** Lit up when the player is standing in the shadow of something about to land on them. */
 const DANGER = new Color(0xd01808);
@@ -85,23 +86,7 @@ const float LIP = 0.0027;
 
 ${STUDIO}
 
-float hash(vec3 p) {
-  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
-  p += dot(p, p.yxz + 33.33);
-  return fract((p.x + p.y) * p.z);
-}
-
-float noise(vec3 p) {
-  vec3 i = floor(p);
-  vec3 f = p - i;
-  f = f * f * (3.0 - 2.0 * f);
-  vec2 e = vec2(0.0, 1.0);
-  return mix(
-    mix(mix(hash(i + e.xxx), hash(i + e.yxx), f.x), mix(hash(i + e.xyx), hash(i + e.yyx), f.x), f.y),
-    mix(mix(hash(i + e.xxy), hash(i + e.yxy), f.x), mix(hash(i + e.xyy), hash(i + e.yyy), f.x), f.y),
-    f.z
-  );
-}
+${SMOOTH_NOISE}
 
 /** Leans a normal as if the surface rose by "rise" for every metre that "field" goes up. */
 vec3 leaned(vec3 normal, vec3 stepX, vec3 stepY, float field, float rise) {

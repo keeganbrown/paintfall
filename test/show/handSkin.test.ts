@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { FINGERS } from '../../src/core/show/fingers.ts';
-import { lengthOf, sculptedAt } from '../../src/render/handBones.ts';
-import { skinAt } from '../../src/render/handSculpt.ts';
+import { lengthOf, sculptedAt } from '../../src/render/body/handBones.ts';
+import { skinAt } from '../../src/render/body/handSculpt.ts';
 
 it('hands skin over from bone to bone gradually, so that bending never folds it', () => {
   const STEP = 0.0005;

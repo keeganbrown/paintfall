@@ -25,8 +25,8 @@ import {
   yawBy,
   ZERO,
 } from '../math.ts';
-import type { BodyInput, HandInput, HandName } from '../player/bodyInput.ts';
-import { softLimit } from './spring.ts';
+import { type BodyInput, type HandInput, type HandName, sideOf } from '../player/bodyInput.ts';
+import { softLimit } from '../spring.ts';
 import { armSwing, type Sway, shownLag } from './sway.ts';
 
 /** Where to draw a hand, in tracking space. */
@@ -41,8 +41,6 @@ export type HandPlacement = Readonly<{
    */
   glove: Quat;
 }>;
-
-export const sideOf = (hand: HandName): number => (hand === 'left' ? -1 : 1);
 
 /** Poses are written for the right hand, and mirrored for the left. */
 const forSide = (q: Quat, side: number): Quat => (side > 0 ? q : { ...q, y: -q.y, z: -q.z });

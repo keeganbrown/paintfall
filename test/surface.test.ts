@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { FORWARD, scale, UP, vec3 } from '../src/core/math.ts';
-import { loopsDistance } from '../src/core/world/outlines.ts';
-import { type Solid, solidBounds, solidDistance } from '../src/core/world/solids.ts';
-import { createSurface, MAX_DISTANCE, raycast } from '../src/core/world/surface.ts';
+import { loopsDistance } from '../src/core/terrain/outlines.ts';
+import { type Solid, solidBounds, solidDistance } from '../src/core/terrain/solids.ts';
+import { createSurface, MAX_DISTANCE, raycast } from '../src/core/terrain/surface.ts';
 
 const box: Solid = { kind: 'box', center: vec3(0, 1, 0), half: vec3(2, 1, 1), yaw: 0 };
 

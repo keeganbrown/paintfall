@@ -9,12 +9,12 @@ import {
   type HandSituation,
 } from '../../src/core/show/fingers.ts';
 import { placeInVr } from '../../src/core/show/handPlacement.ts';
-import { AT_REST } from '../../src/core/show/spring.ts';
 import { stepTriggerPull } from '../../src/core/show/triggerPull.ts';
-import { createGunBody, createTrigger, placeTrigger } from '../../src/render/gunGeometry.ts';
-import { createHandBones, FINGER_SHAPES } from '../../src/render/handBones.ts';
-import { createHandGeometry } from '../../src/render/handGeometry.ts';
-import { poseHand } from '../../src/render/handPose.ts';
+import { AT_REST } from '../../src/core/spring.ts';
+import { createGunBody, createTrigger, placeTrigger } from '../../src/render/body/gunGeometry.ts';
+import { createHandBones, FINGER_SHAPES } from '../../src/render/body/handBones.ts';
+import { createHandGeometry } from '../../src/render/body/handGeometry.ts';
+import { poseHand } from '../../src/render/body/handPose.ts';
 
 const MILLIMETRE = 0.001;
 const WITH_GUN: HandSituation = {

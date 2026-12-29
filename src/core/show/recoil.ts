@@ -1,4 +1,4 @@
-import { AT_REST, kick, type Spring, type Springiness, stepSpring } from './spring.ts';
+import { AT_REST, kick, type Spring, type Springiness, stepSpring } from '../spring.ts';
 
 /** How far the gun has been knocked back: 0 at rest, about 1 just after a shot. Only for show. */
 export type Recoil = Spring;

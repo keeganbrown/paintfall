@@ -5,9 +5,9 @@ import { length, rotateY, smoothstep, sub } from '../core/math.ts';
 import type { Pose } from '../core/player/bodyInput.ts';
 import type { Player } from '../core/player/player.ts';
 import { GLIDE_SPEED, RUN_SPEED } from '../core/player/tuning.ts';
-import { ease } from '../core/show/spring.ts';
 import { heft, nearness } from '../core/show/touchdown.ts';
 import { CALM, shake, stepTremor, type Tremor } from '../core/show/tremor.ts';
+import { ease } from '../core/spring.ts';
 import { prefersReducedMotion } from './motionPreference.ts';
 
 export const FIELD_OF_VIEW = 75;

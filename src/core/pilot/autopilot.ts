@@ -1,4 +1,4 @@
-import type { Game } from '../game.ts';
+import type { Level } from '../level/level.ts';
 import {
   add,
   addScaled,
@@ -13,9 +13,9 @@ import {
 } from '../math.ts';
 import type { Player } from '../player/player.ts';
 import { RUN_SPEED } from '../player/tuning.ts';
-import type { Level } from '../world/level.ts';
-import type { Skyfall } from '../world/skyfall.ts';
-import { raycast } from '../world/surface.ts';
+import type { Skyfall } from '../sky/skyfall.ts';
+import type { Swarm } from '../swarm/swarm.ts';
+import { raycast, type Terrain } from '../terrain/surface.ts';
 import { type FlatControls, IDLE_CONTROLS } from './flatPilot.ts';
 
 const CHEST_HEIGHT = 1.25;
@@ -42,6 +42,15 @@ const DODGE = { at: 0.42, lasts: 0.45 };
 const SURE_MISS = 1;
 const DODGE_HEADINGS = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8);
 
+/** What it goes by. A `Game` is one. */
+type Situation = Readonly<{
+  level: Level;
+  player: Player;
+  surface: Terrain;
+  sky: Skyfall;
+  swarm: Swarm;
+}>;
+
 /**
  * Plays a level through the flat controls by following its route. It proves that generated levels
  * can be finished, and lets agents skip ahead to whatever they want to look at.
@@ -57,19 +66,19 @@ export class Autopilot {
   #dodge: Dodge | null = null;
   #dodgeLeft = 0;
 
-  steer(game: Game, dt: number): FlatControls {
-    const controls = this.#follow(game, dt);
-    if (!game.swarm.isLoose) return controls;
+  steer(situation: Situation, dt: number): FlatControls {
+    const controls = this.#follow(situation, dt);
+    if (!situation.swarm.isLoose) return controls;
     this.#dodgeLeft = Math.max(0, this.#dodgeLeft - dt);
-    if (this.#dodgeLeft === 0) this.#dodge = dodgeFrom(game);
+    if (this.#dodgeLeft === 0) this.#dodge = dodgeFrom(situation);
     if (this.#dodge && this.#dodgeLeft === 0) this.#dodgeLeft = DODGE.lasts;
     // A detour is a walk in the dark, at the end of which there may be no ground.
     const running = { ...controls, run: this.#detourLeft <= 0 };
-    return this.#dodge ? { ...running, ...this.#dodge(game.player) } : running;
+    return this.#dodge ? { ...running, ...this.#dodge(situation.player) } : running;
   }
 
   /** Along the route, out from under anything that is coming down. */
-  #follow({ level, player, surface, sky, swarm }: Game, dt: number): FlatControls {
+  #follow({ level, player, surface, sky, swarm }: Situation, dt: number): FlatControls {
     if (level !== this.#level) this.#begin(level);
     const target = this.#currentTarget(level, player);
     const wayOut = escapeHeading(player, sky);
@@ -156,7 +165,7 @@ type Dodge = (player: Player) => Partial<FlatControls>;
  * takes the player furthest from its path. Off the ground there is no changing course so quickly, and the
  * best thing is to keep going.
  */
-function dodgeFrom({ swarm, player, surface }: Game): Dodge | null {
+function dodgeFrom({ swarm, player, surface }: Situation): Dodge | null {
   const { origin, velocity, mode } = player;
   const chest = add(origin, vec3(0, CHEST_HEIGHT, 0));
   const peril = swarm.warningTo(add(origin, vec3(0, HEAD_HEIGHT, 0)), player);

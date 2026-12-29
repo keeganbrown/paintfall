@@ -12,9 +12,9 @@ import {
   vec3,
 } from '../src/core/math.ts';
 import { createRng } from '../src/core/rng.ts';
-import { solidBottom, solidTop } from '../src/core/world/heights.ts';
-import { type Solid, STANDING, solidBounds, solidDistance } from '../src/core/world/solids.ts';
-import { MeshBuilder } from '../src/render/solidMesh.ts';
+import { solidBottom, solidTop } from '../src/core/terrain/heights.ts';
+import { type Solid, STANDING, solidBounds, solidDistance } from '../src/core/terrain/solids.ts';
+import { MeshBuilder } from '../src/render/world/solidMesh.ts';
 
 const center = vec3(1, 2, -3);
 const arch = { inner: 1.5, outer: 2.2, halfAngle: 1.2, halfHeight: 0.6 };

@@ -1,20 +1,10 @@
-import {
-  addScaled,
-  clamp,
-  cross,
-  distanceBetween,
-  dot,
-  length,
-  normalize,
-  scale,
-  UP,
-  type Vec3,
-  vec3,
-  ZERO,
-} from '../math.ts';
-import type { Bounds } from '../world/solids.ts';
+import { clamp, distanceBetween, dot, type Vec3, vec3 } from '../math.ts';
+import type { Bounds } from '../terrain/solids.ts';
+import { Coverage } from './coverage.ts';
+import { JOIN_GAP, joinsOf } from './joins.ts';
 import { coversLayer, type Layer } from './layers.ts';
-import { BODY_RADIUS, isUnderBody, reachOf, smearAxis } from './splatShape.ts';
+import { LOOKUP_LIFT, type Mark, reachOfMark } from './mark.ts';
+import { isUnderBody, smearAxis } from './splatShape.ts';
 
 /** Paint hitting something. */
 export type Splat = Readonly<{
@@ -29,25 +19,6 @@ export type Splat = Readonly<{
   at: number;
   /** Which pieces of the world it is on. */
   layer: Layer;
-}>;
-
-/** Paint on a surface, as it is stored. */
-export type Mark = Readonly<{
-  position: Vec3;
-  /** Nothing of it is further than this from its position. */
-  reach: number;
-  normal: Vec3;
-  radius: number;
-  /** See `smearAxis`. */
-  axis: Vec3;
-  hue: number;
-  layer: Layer;
-  /** What it looked like before the latest paint pooled into it. New marks grow from nothing. */
-  oldRadius: number;
-  oldHue: number;
-  /** Level time when the latest and the first paint hit. */
-  hitAt: number;
-  bornAt: number;
 }>;
 
 /** A run of changed array elements that the GPU copy needs to pick up. */
@@ -74,12 +45,12 @@ export const SLOTS_PER_CELL = 64;
  * How many cells can have paint in them. Most of a level is empty air, so this is far fewer than there
  * are, but enough for half an hour of firing without a pause, never twice at the same spot.
  */
-export const MAX_LISTS = 65536;
+const MAX_LISTS = 65536;
 
 /** Hues share a number with layers, so they must not be rounded up to the next one. */
 const LAST_HUE = 0.999;
 
-export const MAX_SPLAT_RADIUS = 1.1;
+const MAX_SPLAT_RADIUS = 1.1;
 /** New paint this close to an old splat's centre (as a fraction of its radius) pools into it. */
 const POOLING_DISTANCE = 0.3;
 const POOLING_GROWTH = 0.25;
@@ -92,47 +63,12 @@ const GRID_MARGIN = 1;
 
 /** Seconds for paint to spread out once it hits. */
 export const SPREAD_TIME = 0.18;
-/** Drips run down surfaces at least this steep, as far as this many radii below the middle. */
-export const DRIP_STEEPNESS = 0.7;
-export const DRIP_REACH = 1.75;
-
-/** Surfaces are looked up in the cell just in front of them. The shader does the same. */
-export const LOOKUP_LIFT = 0.01;
-
-/** Where to check whether a mark is hidden, in radii from its middle: all over it, and its drips. */
-type Sample = Readonly<{ along: number; across: number; down: number }>;
-/** Just outside the edge of a splat, in radii, fingers aside. */
-const JOIN_RADIUS = 0.92;
-const SAMPLE_SPACING = 0.3;
-const SAMPLE_REACH = 1.25;
-/** Samples count as hidden only well within newer paint, or there could be a gap between two of them. */
-const SURE = 0.9;
-const DRIP_SAMPLES = { depths: [1.1, 1.4, 1.7], sides: [-0.5, 0, 0.5] };
-const SAMPLES = createSamples();
-/**
- * Splats that meet run together, and have a lip only around the outside of them all. To know where that
- * is, pixels would have to look for other paint under every lip, so it is worked out here instead: at this
- * many places around a splat, whether just outside its edge is well inside another.
- */
-export const JOINS = 12;
-const ALL_JOINED = (1 << JOINS) - 1;
-const JOIN_PLACES = Array.from({ length: JOINS }, (_, i) => {
-  const angle = (i / JOINS) * 2 * Math.PI;
-  return { x: JOIN_RADIUS * Math.cos(angle), y: JOIN_RADIUS * Math.sin(angle) };
-});
-/** How far inside, as a share of the other splat's body, whose lobes go further than it. */
-const JOIN_DEPTH = 1.05;
-/** How far apart, in radii, the surfaces of two splats may be, as on a dome, for them to join. */
-const JOIN_GAP = 0.35;
-/** Which samples are hidden is kept in the bits of this many whole numbers, 32 in each. */
-const WORDS = Math.ceil(SAMPLES.length / 32);
-
 /**
  * All the paint in a level, laid out so that it can be uploaded straight to the GPU.
  *
  * Space is divided into cells, and those with paint each have a list of the splats that reach into them,
- * newest first. A pixel finds its paint by looking up its own cell. When a cell is full, whatever is best hidden by newer
- * paint makes way.
+ * newest first. A pixel finds its paint by looking up its own cell. When a cell is full, whatever is best
+ * hidden by newer paint makes way.
  */
 export class SplatStore {
   /** Per splat, eight texels: see `#write` and `#join`. */
@@ -146,8 +82,7 @@ export class SplatStore {
   #total = 0;
   /** List zero is never used, as it stands for having none. */
   #listsUsed = 1;
-  /** Per splat: a bit for each of its samples that is under newer paint. */
-  readonly #hidden = new Uint32Array(MAX_SPLATS * WORDS);
+  readonly #coverage = new Coverage(MAX_SPLATS);
   /** Per splat: a bit for each place around it where it has joined another. */
   readonly #joins = new Uint16Array(MAX_SPLATS);
   /** Ids of paint that is still spreading, and so hides nothing yet. Oldest first. */
@@ -186,16 +121,24 @@ export class SplatStore {
     const turn = (index * Math.SQRT2) % 1;
     const axis = smearAxis(normal, direction, turn);
     this.#write(index, {
-      ...{ position, normal, axis, radius, hue, layer },
-      ...{ reach: reachOfMark(normal, axis, radius), oldRadius: 0, oldHue: hue },
-      ...{ hitAt: at, bornAt: at },
+      position,
+      reach: reachOfMark(normal, axis, radius),
+      normal,
+      radius,
+      axis,
+      hue,
+      layer,
+      oldRadius: 0,
+      oldHue: hue,
+      hitAt: at,
+      bornAt: at,
     });
   }
 
   /**
    * Finds out what is hidden by paint that has finished spreading since last time. Doing it only once
-   * for each mark, and only for what is right underneath, keeps shots cheap however much paint there is. Call it
-   * every step, and it is not done in the same one as the next shot.
+   * for each mark, and only for what is right underneath, keeps shots cheap however much paint there is.
+   * Call it every step, and it is not done in the same one as the next shot.
    */
   settle(now: number): void {
     const isSpread = (id: number): boolean => now - this.#read(id - 1).hitAt > SPREAD_TIME;
@@ -253,8 +196,7 @@ export class SplatStore {
     this.splatData.set([mark.oldRadius, mark.oldHue, mark.hitAt, mark.bornAt], start + 12);
     if (mark.oldRadius === 0) this.splatData.fill(0, start + JOINS_AT, start + FLOATS_PER_SPLAT);
     this.#dirtySplats.push({ start, count: FLOATS_PER_SPLAT });
-    // A pool that grows has its samples in new places, so what was known of them no longer holds.
-    this.#hidden.fill(0, index * WORDS, (index + 1) * WORDS);
+    this.#coverage.reset(index);
     if (mark.oldRadius === 0) this.#joins[index] = 0;
     this.#spreading.push(index + 1);
     for (const cell of this.#cellsWithin(p, reach)) this.#listInCell(index + 1, cell);
@@ -350,7 +292,7 @@ export class SplatStore {
         joins = joinsOf(over, mark, joins);
         const isUnder = place !== -1 && i > place && coversLayer(over.layer, mark.layer);
         const isFlat = isUnder && this.#isAgainst(over, other, SAME_PLANE, PLANE_THICKNESS);
-        if (isFlat && this.#hideSamples(other, mark, over)) this.#forget(other, mark);
+        if (isFlat && this.#coverage.hide(other - 1, mark, over)) this.#forget(other, mark);
       });
     }
     this.#join(id, joins, now);
@@ -391,55 +333,19 @@ export class SplatStore {
     }
   }
 
-  /** Notes which samples of a mark are under another. Returns whether all of them now are. */
-  #hideSamples(id: number, mark: Mark, over: Mark): boolean {
-    const frame = frameOf(mark);
-    const first = (id - 1) * WORDS;
-    let isAllHidden = true;
-    for (let i = 0; i < SAMPLES.length; i++) {
-      const word = first + (i >> 5);
-      const known = this.#hidden[word] as number;
-      if (known & (1 << (i & 31))) continue;
-      if (
-        isUnderBody(
-          sampleAt(frame, SAMPLES[i] as Sample),
-          over.position,
-          over.axis,
-          SURE * over.radius,
-        )
-      ) {
-        this.#hidden[word] = known | (1 << (i & 31));
-      } else isAllHidden = false;
-    }
-    return isAllHidden;
-  }
-
   /**
    * Which place on a full list to give up. Of those that show equally little it is the newest, since
    * what that uncovers is more likely to be older paint than a bare gap.
    */
   #leastShowing(ids: readonly number[], cell: Vec3): number {
+    const isNear = (p: Vec3, within: number): boolean => this.#isNear(cell, p, within);
     let [least, place] = [Number.POSITIVE_INFINITY, 0];
     for (let i = 0; i < ids.length && least > 0; i++) {
-      const showing = this.#samplesShowing(ids[i] as number, cell, least);
+      const index = (ids[i] as number) - 1;
+      const showing = this.#coverage.countShowing(index, this.#read(index), isNear, least);
       if (showing < least) [least, place] = [showing, i];
     }
     return place;
-  }
-
-  /** How many samples of a mark, within a cell, are not under newer ones. Stops at `enough`. */
-  #samplesShowing(id: number, cell: Vec3, enough: number): number {
-    const mark = this.#read(id - 1);
-    const frame = frameOf(mark);
-    const first = (id - 1) * WORDS;
-    let showing = 0;
-    for (let i = 0; i < SAMPLES.length && showing < enough; i++) {
-      if ((this.#hidden[first + (i >> 5)] as number) & (1 << (i & 31))) continue;
-      // Samples just outside the cell stand for the paint along its border.
-      if (this.#isNear(cell, sampleAt(frame, SAMPLES[i] as Sample), SAMPLE_SPACING * mark.radius))
-        showing++;
-    }
-    return showing;
   }
 
   #idsNear(p: Vec3): number[] {
@@ -471,77 +377,9 @@ export class SplatStore {
   }
 }
 
-function reachOfMark(normal: Vec3, axis: Vec3, radius: number): number {
-  return radius * Math.max(reachOf(axis), isSteep(normal) ? DRIP_REACH : 0);
-}
-
-const isSteep = (normal: Vec3): boolean => Math.abs(normal.y) < DRIP_STEEPNESS;
-
-function createSamples(): readonly Sample[] {
-  const steps = Math.floor(SAMPLE_REACH / SAMPLE_SPACING);
-  const line = Array.from({ length: 2 * steps + 1 }, (_, i) => (i - steps) * SAMPLE_SPACING);
-  const grid = line
-    .flatMap((along) => line.map((across) => ({ along, across, down: 0 })))
-    .filter(({ along, across }) => Math.hypot(along, across) <= SAMPLE_REACH);
-  const { depths, sides } = DRIP_SAMPLES;
-  return [
-    ...grid,
-    ...depths.flatMap((down) => sides.map((across) => ({ along: 0, across, down }))),
-  ];
-}
-
 /** Along one axis, metres from a value to the nearest that is looked up in a cell. */
 function gapTo(cell: number, count: number, value: number): number {
   if (cell === 0 || cell === count - 1) return 0;
   const start = cell * CELL_SIZE;
   return Math.max(start - value, value - start - CELL_SIZE, LOOKUP_LIFT) - LOOKUP_LIFT;
-}
-
-/**
- * Bits for the places around a mark where another is. Measured flat, as a surface may have curved away
- * between the two. This is worked out for every pair that meets, so it is done with plain numbers.
- */
-function joinsOf(mark: Mark, other: Mark, already: number): number {
-  if (already === ALL_JOINED || !coversLayer(other.layer, mark.layer)) return already;
-  const { position: q, normal: m, axis: b } = other;
-  const [x, y, z] = [mark.position.x - q.x, mark.position.y - q.y, mark.position.z - q.z];
-  const { along: u, across: v } = frameOf(mark);
-  const stretch = Math.sqrt(dot(b, b));
-  const furthest = (JOIN_DEPTH * BODY_RADIUS * other.radius) ** 2;
-  // Everything about a place around the mark is a sum of what the middle and the two directions give.
-  const along = [(x * b.x + y * b.y + z * b.z) / stretch, dot(u, b) / stretch, dot(v, b) / stretch];
-  const height = [x * m.x + y * m.y + z * m.z, dot(u, m), dot(v, m)];
-  let joins = already;
-  for (let i = 0; i < JOINS; i++) {
-    const { x: s, y: t } = JOIN_PLACES[i] as { x: number; y: number };
-    const [px, py, pz] = [x + s * u.x + t * v.x, y + s * u.y + t * v.y, z + s * u.z + t * v.z];
-    const l = (along[0] as number) + s * (along[1] as number) + t * (along[2] as number);
-    const h = (height[0] as number) + s * (height[1] as number) + t * (height[2] as number);
-    const acrossSquared = px * px + py * py + pz * pz - l * l - h * h;
-    if ((l * l) / stretch + acrossSquared * stretch < furthest) joins |= 1 << i;
-  }
-  return joins;
-}
-
-/** What a mark's samples are measured from, and along, in metres. */
-type Frame = Readonly<{ middle: Vec3; along: Vec3; across: Vec3; side: Vec3; fall: Vec3 }>;
-
-function frameOf({ position, normal, axis, radius }: Mark): Frame {
-  const stretch = Math.sqrt(length(axis));
-  const forward = normalize(axis);
-  const fallLine = isSteep(normal) ? addScaled(scale(UP, -1), normal, normal.y) : ZERO;
-  const fall = scale(normalize(fallLine), radius);
-  return {
-    // Lifted into the cell that it is looked up in.
-    middle: addScaled(position, normal, LOOKUP_LIFT),
-    along: scale(forward, radius * stretch),
-    across: scale(cross(normal, forward), radius / stretch),
-    side: cross(normal, fall),
-    fall,
-  };
-}
-
-function sampleAt({ middle, along, across, side, fall }: Frame, sample: Sample): Vec3 {
-  if (sample.down > 0) return addScaled(addScaled(middle, fall, sample.down), side, sample.across);
-  return addScaled(addScaled(middle, along, sample.along), across, sample.across);
 }

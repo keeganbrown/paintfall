@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { distanceBetween, scale, UP, type Vec3, vec3 } from '../src/core/math.ts';
+import { JOINS } from '../src/core/paint/joins.ts';
+import type { Mark } from '../src/core/paint/mark.ts';
 import { isUnderBody } from '../src/core/paint/splatShape.ts';
 import {
   CELL_SIZE,
   FLOATS_PER_SPLAT,
-  JOINS,
   MAX_SPLATS,
-  type Mark,
   SLOTS_PER_CELL,
   type Splat,
   SplatStore,

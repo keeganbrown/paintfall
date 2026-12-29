@@ -1,0 +1,40 @@
+import type { Mesh } from 'three';
+import type { Vec3 } from '../../core/math.ts';
+import { VR_CONTROLS } from '../../core/vrControls.ts';
+import { font, INK_ON_PAGE, QUIET_ON_PAGE, TextPanel, writeLine } from './textPanel.ts';
+
+/** In millimetres. */
+const SIZE = { width: 1120, height: 960 };
+const ROW = SIZE.height / VR_CONTROLS.length;
+const TYPE = { action: 76, control: 58 };
+const COLUMN = 290;
+const MARGIN = 10;
+
+/** In metres from the player's feet: left of the way out, and turned to face them. */
+const PLACE = { x: -1.1, y: 1.5, z: -2.15 };
+
+/** VR players cannot see the web page, so the controls hang in the air beside the first spawn. */
+export class SignView {
+  readonly mesh: Mesh;
+
+  constructor() {
+    const panel = new TextPanel(SIZE.width, SIZE.height);
+    panel.draw(drawControls);
+    this.mesh = panel.mesh;
+    this.mesh.rotation.y = Math.atan2(-PLACE.x, -PLACE.z);
+  }
+
+  placeBeside(spawn: Vec3): void {
+    this.mesh.position.set(spawn.x + PLACE.x, spawn.y + PLACE.y, spawn.z + PLACE.z);
+  }
+}
+
+function drawControls(context: CanvasRenderingContext2D): void {
+  VR_CONTROLS.forEach(([action, control], row) => {
+    const baseline = (row + 0.5) * ROW + TYPE.action * 0.36;
+    context.font = font(600, TYPE.action);
+    writeLine(context, action, MARGIN, baseline, INK_ON_PAGE);
+    context.font = font(450, TYPE.control);
+    writeLine(context, control, COLUMN, baseline, QUIET_ON_PAGE);
+  });
+}

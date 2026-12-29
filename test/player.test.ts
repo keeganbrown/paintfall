@@ -325,6 +325,63 @@ describe('gliding', () => {
     expect(simulate(high, 3, [floor], armsOut(-0.2)).origin.x).toBeLessThan(-3);
   });
 
+  describe('out of a throw', () => {
+    /** Lets go of a hold, high up, while pulling themselves along at `pull`. */
+    const lettingGo = (pull: Vec3): Player => ({
+      ...high,
+      mode: 'climbing',
+      velocity: pull,
+      hold: { hand: 'right', anchor: high.origin },
+      gripping: { left: false, right: true },
+    });
+
+    it('begins as soon as the arms are out, without waiting for the top', () => {
+      const thrown = simulate(lettingGo(vec3(0, 5, 0)), 0.1, [floor], RESTING_INPUT);
+      expect(thrown.velocity.y).toBeGreaterThan(5);
+      expect(simulate(thrown, DT, [floor], armsOut()).mode).toBe('gliding');
+      const later = simulate(thrown, 0.5, [floor], armsOut());
+      expect(later.mode).toBe('gliding');
+      expect(later.velocity.y).toBeLessThan(0);
+      expect(later.velocity.z).toBeLessThan(-5);
+    });
+
+    it.each([
+      ['backward', vec3(0, 2, 4)],
+      ['sideways', vec3(4, 2, 0)],
+    ])('goes where the wings point, even if thrown %s', (_, pull) => {
+      const { velocity } = simulate(lettingGo(pull), 0.4, [floor], armsOut());
+      expect(velocity.z).toBeLessThan(-2);
+      expect(Math.abs(velocity.x)).toBeLessThan(0.01);
+    });
+
+    it('keeps the speed of a throw that is already going the right way', () => {
+      let flying = simulate(lettingGo(vec3(0, 2, -4)), DT, [floor], armsOut());
+      for (let i = 0; i < 30; i++) {
+        const before = flying.velocity.z;
+        flying = simulate(flying, DT, [floor], armsOut());
+        expect(flying.velocity.z).toBeLessThan(before);
+      }
+    });
+
+    it('is no different from any other glide once it is under way', () => {
+      const banked = (start: Player): number => {
+        const cruising = simulate(start, 3, [floor], armsOut());
+        return simulate(cruising, 0.3, [floor], armsOut(0.3)).velocity.x;
+      };
+      expect(banked(lettingGo(vec3(0, 4, 3)))).toBeCloseTo(banked(high), 1);
+    });
+  });
+
+  it('does not cut a jump short, as one button does both on a flat screen', () => {
+    const peak = (input: BodyInput): number => {
+      let player = spawnPlayer(vec3(0, 0, 0));
+      do player = simulate(player, DT, [floor], { ...input, jump: true });
+      while (player.velocity.y > 0);
+      return player.origin.y;
+    };
+    expect(peak(armsOut())).toBeCloseTo(peak(RESTING_INPUT));
+  });
+
   it('falls again when the arms drop', () => {
     const gliding = simulate(high, 2, [floor], armsOut());
     const dropped = simulate(gliding, 1, [floor], RESTING_INPUT);

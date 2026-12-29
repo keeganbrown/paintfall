@@ -35,6 +35,7 @@ import {
   RUN_SPEED,
   SNAP_TURN,
   STEP_HEIGHT,
+  TAKEOVER_ACCELERATION,
   TERMINAL_SPEED,
   WALK_SPEED,
 } from './tuning.ts';
@@ -61,6 +62,8 @@ export type Player = Readonly<{
    * something and stands up. Until they are out from under it, only their legs bump into things.
    */
   isStooping: boolean;
+  /** Going wherever they threw themselves on letting go of a hold. Unlike a jump, wings can cut it short. */
+  isThrown: boolean;
   /** Edge detection for one-shot inputs. */
   turnHeld: boolean;
   jumpHeld: boolean;
@@ -76,6 +79,7 @@ export function spawnPlayer(position: Vec3, yaw = 0): Player {
     gripping: { left: false, right: false },
     head: null,
     isStooping: false,
+    isThrown: false,
     turnHeld: false,
     jumpHeld: false,
   };
@@ -88,6 +92,8 @@ const DOWN = scale(UP, -1);
 /** Movement is split into steps this small so that nothing tunnels through thin walls. */
 const MAX_MOVE_STEP = 0.12;
 const DEPENETRATION_PASSES = 4;
+/** Metres per second away from where the wings point that nobody would notice. */
+const ON_COURSE = 0.01;
 /** Overlaps smaller than this are only rounding. */
 const TOUCHING = 0.01;
 /** The head is out of room if it overlaps something by more than this, whatever is tried. */
@@ -160,7 +166,7 @@ const holdAt = (player: Player, input: BodyInput, hand: HandName): Hold => ({
 /** Works out which hands are gripping. The most recent grip bears the weight. */
 function updateHold(player: Player, input: BodyInput, surface: Surface): Player {
   const gripping = { ...player.gripping };
-  let { hold, velocity } = player;
+  let { hold, velocity, isThrown } = player;
   for (const hand of HAND_NAMES) {
     const wantsGrip = input.hands[hand].grip;
     const justGrabbed =
@@ -172,14 +178,18 @@ function updateHold(player: Player, input: BodyInput, surface: Surface): Player 
       // Catching hold stops a fall dead, so that it does not count against the next throw.
       if (!hold) velocity = ZERO;
       hold = holdAt(player, input, hand);
+      isThrown = false;
     }
   }
   if (hold && !gripping[hold.hand]) {
     const other: HandName = hold.hand === 'left' ? 'right' : 'left';
     hold = gripping[other] ? holdAt(player, input, other) : null;
-    if (!hold) velocity = fling(velocity);
+    if (!hold) {
+      velocity = fling(velocity);
+      isThrown = true;
+    }
   }
-  return { ...player, velocity, gripping, hold };
+  return { ...player, velocity, gripping, hold, isThrown };
 }
 
 /** The throw a player gets from letting go while pulling themselves along at `pull`. */
@@ -253,11 +263,17 @@ function roam(player: Player, input: BodyInput, surface: Surface, dt: number): P
   const wasGrounded = player.mode === 'grounded';
   const jumping = wasGrounded && input.jump && !player.jumpHeld;
   const grounded = wasGrounded && !jumping;
-  const wings = grounded || player.velocity.y >= 0 ? null : glideDirection(input);
+  const canFly = player.isThrown || player.mode === 'gliding' || player.velocity.y < 0;
+  const wings = canFly && !grounded ? glideDirection(input) : null;
 
   let velocity: Vec3;
-  if (wings) velocity = glideVelocity(player, rotateY(wings, player.yaw), dt);
-  else if (grounded) velocity = strideVelocity(player, input);
+  let { isThrown } = player;
+  if (wings) {
+    const direction = rotateY(wings, player.yaw);
+    const drift = isThrown ? straighten(player.velocity, direction, dt) : player.velocity;
+    velocity = glideVelocity(drift, direction, dt);
+    isThrown &&= length(astray(drift, direction)) > ON_COURSE;
+  } else if (grounded) velocity = strideVelocity(player, input);
   else velocity = fallVelocity(player, input, jumping, dt);
 
   const move = scale(velocity, dt);
@@ -268,9 +284,11 @@ function roam(player: Player, input: BodyInput, surface: Surface, dt: number): P
   const { origin } = moved;
   if (moved.grounded) {
     const isStooping = hasNoRoom({ ...player, origin }, input, surface);
-    return { ...player, origin, velocity: horizontal(velocity), isStooping, mode: 'grounded' };
+    velocity = horizontal(velocity);
+    return { ...player, origin, velocity, isStooping, isThrown: false, mode: 'grounded' };
   }
-  return { ...player, origin, velocity, isStooping: false, mode: wings ? 'gliding' : 'airborne' };
+  const mode = wings ? 'gliding' : 'airborne';
+  return { ...player, origin, velocity, isStooping: false, isThrown, mode };
 }
 
 /** Walking or running, wherever the stick points relative to the head. */
@@ -292,11 +310,24 @@ function fallVelocity(player: Player, input: BodyInput, jumping: boolean, dt: nu
   return vec3(steered.x, Math.max(vy, -TERMINAL_SPEED), steered.z);
 }
 
-function glideVelocity(player: Player, direction: Vec3, dt: number): Vec3 {
+/** Whatever part of a horizontal movement is not toward `direction`. */
+function astray(velocity: Vec3, direction: Vec3): Vec3 {
+  const drift = horizontal(velocity);
+  return addScaled(drift, direction, -Math.max(0, dot(drift, direction)));
+}
+
+/** Loses the part of a throw that is not the way the wings point, and keeps the rest. */
+function straighten(velocity: Vec3, direction: Vec3, dt: number): Vec3 {
+  const wrong = astray(velocity, direction);
+  const left = approachVec(wrong, ZERO, TAKEOVER_ACCELERATION * dt);
+  return add(velocity, sub(left, wrong));
+}
+
+function glideVelocity(before: Vec3, direction: Vec3, dt: number): Vec3 {
   const gain = GLIDE_ACCELERATION * dt;
-  const cruise = approachVec(horizontal(player.velocity), scale(direction, GLIDE_SPEED), gain);
+  const cruise = approachVec(horizontal(before), scale(direction, GLIDE_SPEED), gain);
   // Opening the wings arrests a fall faster than it builds forward speed.
-  const vy = approach(player.velocity.y, -GLIDE_SINK, 2 * gain);
+  const vy = approach(before.y, -GLIDE_SINK, 2 * gain);
   return vec3(cruise.x, vy, cruise.z);
 }
 
